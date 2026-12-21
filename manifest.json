@@ -5,7 +5,7 @@
   "main": "DRP-Lyrics-Native.js",
   "preview": "preview.png",
   "readme": "README.md",
-  "branch": "main",
+  "branch": "HEAD",
   "authors": [
     {
       "name": "DRPtape",
