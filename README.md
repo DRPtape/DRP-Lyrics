@@ -2,7 +2,7 @@
 
 **Синхронные тексты для Spotify Desktop** · [English](#english)
 
-![Большой плеер DRP Lyrics с подсветкой текста](https://raw.githubusercontent.com/dan00077z-glitch/DRP-Lyrics/main/preview.png)
+![Большой плеер DRP Lyrics с подсветкой текста](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/preview.png)
 
 Открой **Spicetify Marketplace → Расширения**, найди **DRP Lyrics** и нажми **Установить**. Подтверди перезагрузку интерфейса. Включи трек и нажми **DRP Lyrics** на панели воспроизведения.
 
@@ -12,6 +12,8 @@
 - Если у трека только Canvas, в DRP останется обложка.
 
 ### Как обновить
+
+Автор расширения теперь [DRPtape](https://github.com/DRPtape). Если в **Marketplace → Установленное** осталась карточка с прежним именем автора, удали её и установи **DRP Lyrics** от **DRPtape** из раздела **Расширения**. Это разовая смена адреса проекта.
 
 Если DRP уже установлен вручную, один раз установи его из Marketplace и перезагрузи интерфейс. При загрузке новая версия заменит работающий экземпляр DRP в этом окне и использует сохранённые настройки того же профиля. Старый файл останется на диске. Если удалить версию Marketplace, ручная установка может снова стать активной.
 
@@ -26,6 +28,8 @@ Marketplace устанавливает расширение. Вспомогат�
 ## English
 
 Find **DRP Lyrics** under **Spicetify Marketplace → Extensions**, install it and reload Spotify. Start a track and click **DRP Lyrics** on the playback bar. Enjoy word highlighting when available, a compact sidebar, a pop-out window, 13 full-screen layouts, and local lyric editing. The settings UI is in Russian.
+
+The publisher is now [DRPtape](https://github.com/DRPtape). If Marketplace still lists the previous publisher, remove the old entry and install **DRP Lyrics** by **DRPtape** once to switch to the current URL.
 
 If you installed a previous version manually, install the Marketplace edition once. The newer version takes over the running DRP instance in the same profile. Your manual file stays on disk. Open **Редактор → Плеер → Обновления** to check for updates. Save edits before reloading. The CDN may need time to refresh.
 

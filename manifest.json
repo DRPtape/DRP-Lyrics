@@ -1,15 +1,15 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics with word highlighting, 13 player layouts and a lyrics editor. Тексты песен с подсветкой слов и редактором.",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "preview.png",
   "readme": "README.md",
   "branch": "main",
   "authors": [
     {
-      "name": "dan00077z-glitch",
-      "url": "https://github.com/dan00077z-glitch"
+      "name": "DRPtape",
+      "url": "https://github.com/DRPtape"
     }
   ],
   "tags": [

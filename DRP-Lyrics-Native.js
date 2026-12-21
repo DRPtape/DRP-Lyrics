@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.15.0 · Spicetify extension
+// DRP Lyrics Native 0.15.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.15.0';
+  const drpVersion='0.15.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.15.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.15.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -2445,7 +2445,7 @@
       releaseCheck.disabled=true;
       releaseStatus.textContent='Проверяю версию…';
       try{
-        const response=await fetch('https://raw.githubusercontent.com/dan00077z-glitch/DRP-Lyrics/main/manifest.json',{
+        const response=await fetch('https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/manifest.json',{
           signal:request.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'
         });
         if(!response.ok)throw Error();
