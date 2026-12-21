@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.15.1 · Spicetify extension
+// DRP Lyrics Native 0.15.2 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.15.1';
+  const drpVersion='0.15.2';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.15.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.15.2 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -332,15 +332,18 @@
         const simple=lead(t.artist)+' '+(cleanTitle(t.title)||t.title);
         const region=/[а-яё]/i.test(simple)?'kz':'gb';
         for(const [term,country] of [[first,'us'],[simple,region]]){
+          // Both adapters use the same catalog. Its quota is independent of AMLL.
+          if(cooldown.get('itunes')>Date.now())throw Error('Rate limited');
           const wait=appleNext-Date.now();
           if(wait>0)await new Promise((resolve,reject)=>{
             const timer=setTimeout(resolve,wait);
             ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Error('Cancelled'));},{once:true});
           });
           if(ctx.signal.aborted)throw Error('Cancelled');
+          if(cooldown.get('itunes')>Date.now())throw Error('Rate limited');
           appleNext=Date.now()+3100;
           const url='https://itunes.apple.com/search?term='+encode(term)+'&media=music&entity=song&country='+country+'&limit=30&explicit=Yes';
-          const results=(await web(url,ctx))?.results;
+          const results=(await web(url,{...ctx,key:'itunes'}))?.results;
           if(!Array.isArray(results))break;
           for(const row of results.slice(0,30)){
             if(row?.kind!=='song'||!Number.isSafeInteger(row.trackId)||row.trackId<=0||!number(row.trackTimeMillis))continue;
@@ -460,9 +463,9 @@
       async apple(t,ctx){
         // Apple supplies catalog IDs. Only the community database supplies the TTML.
         const spotifyId=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
-        let appleId,failed=false;
+        let appleId,catalogError;
         try{appleId=await appleSong(t,ctx);}
-        catch(err){if(ctx.signal.aborted||cooldown.get(ctx.key)>Date.now())throw err;failed=true;}
+        catch(err){if(ctx.signal.aborted)throw err;catalogError=err;}
         for(const [field,id] of [['appleMusicId',appleId],['spotifyId',spotifyId]]){
           if(!id)continue;
           const row=(await web('https://api.amll.dev/v1/lyrics/get?'+field+'='+id,ctx))?.data;
@@ -472,7 +475,7 @@
           ctx.info.via=field==='appleMusicId'?'Apple Music':'Spotify';
           return rows;
         }
-        if(failed)throw Error('error');
+        if(catalogError)throw catalogError;
         return [];
       },
       async musixmatch(t,ctx){
@@ -585,7 +588,7 @@
           while(cache.size>72)cache.delete(cache.keys().next().value);
         }catch(err){
           if((key==='apple'||key==='pax')&&info.url)details[key]=info;
-          states[key]=(cooldown.get(key)||0)>Date.now()?'limited':
+          states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':
             ['auth','restricted','connector'].includes(err.message)?err.message:'error';
         }finally{
           clearTimeout(timer);pending.delete(controller);
@@ -623,14 +626,20 @@
     // An older manual installation can start before the Marketplace script.
     // Its own disposer removes playback handlers, buttons and the old shadow root.
     const previous=window[id];
-    if(previous&&(typeof previous!=='function'||!(versionOrder(drpVersion,previous.drpVersion??'0.0.0')>0)))return;
+    if(previous){
+      if(typeof previous!=='function')return;
+      const order=versionOrder(drpVersion,previous.drpVersion??'0.0.0');
+      const preferMarket=order===0&&!windowsDownloads&&previous.distribution==='windows';
+      if(!(order>0||preferMarket))return;
+    }
     const S=window.Spicetify;
     const player=()=>window.Spicetify?.Player;
     if (!document.body || !player()?.getProgress || !S.Playbar?.Button || !S.Platform?.History) {
       setTimeout(init,500); return;
     }
     if(previous){
-      if(!document.getElementById(id)?.shadowRoot)return;
+      // The playbar is already live even if the optional sidebar has never mounted.
+      // Its registered disposer owns the detached card as well.
       previous();
       if(window[id])return;
     }
@@ -673,19 +682,32 @@
     const aligns={left:['Слева','0%'],center:['По центру','50%'],right:['Справа','100%']};
     const preset=(name,detail,bars,ms,lag,decorate,ease='cubic-bezier(.22,1,.36,1)')=>({name,detail,bars,ms,lag,decorate,ease});
     const zoom=factor=>(a,b)=>{a.scale=String(factor);b.scale='1';};
-    const drift=(a,b)=>{a.translate='36px '+a.translate.split(' ')[1];};
+    const drift=(a,b,s,d,unit)=>{a.translate=(36*unit)+'px '+s+'px';};
     const tilt=(a,b)=>{a.rotate='x -24deg';b.rotate='x 0deg';};
     const motionsByName={
       flow:preset('Flow','Волна','20 33 24',1050,36,null,'cubic-bezier(.28,1.1,.42,1)'),
       slide:preset('Slide','Скольжение','28 36 28',710,0),
       scale:preset('Scale','Приближение','17 37 17',860,15,zoom(.86)),
-      fade:preset('Fade','Растворение','14 27 14',490,0,(a,b)=>{a.translate='0px 10px';a.opacity=0;}),
+      fade:preset('Fade','Растворение','14 27 14',490,0,(a,b,s,d,unit)=>{a.translate='0px '+(Math.sign(s)*10*unit)+'px';a.opacity=0;}),
       cinema:preset('Cinema','Мягкий фокус','7 35 7',1100,0,(a,b)=>{zoom(1.055)(a,b);a.filter='blur(5px)';}),
       spring:preset('Spring','Пружина','17 30 23',940,24,null,'cubic-bezier(.28,1.43,.42,1)'),
       swipe:preset('Swipe','Сдвиг вбок','10 33 12',700,24,drift),
       flip:preset('Flip','Поворот','28 34 21',810,32,tilt),
-      cascade:preset('Cascade','Каскад','35 25 15',900,88,(a,b,s,d)=>{a.translate=(Math.max(0,d)*12)+'px '+s+'px';zoom(.94)(a,b);})
+      cascade:preset('Cascade','Каскад','35 25 15',900,88,(a,b,s,d,unit)=>{a.translate=(Math.max(0,d)*12*unit)+'px '+s+'px';zoom(.94)(a,b);})
     };
+    // Keep the preview, full player and compact card on the same timeline.
+    function lineTransition(preset,speed,shift,dist,unit){
+      const first={translate:'0px '+shift+'px'}, last={translate:'0px 0px'};
+      preset.decorate?.(first,last,shift,dist,unit);
+      const timing={duration:preset.ms*100/speed,easing:preset.ease,
+        delay:Math.min(4,Math.max(0,dist))*preset.lag*100/speed,fill:'backwards'};
+      return [[first,last],timing];
+    }
+    const motionDemo='<div class="motion-demo"><div class="demo-lines" aria-hidden="true">'+
+      '<span>Дальний свет</span><strong>В ритме города</strong><span>За окном</span></div>'+
+      '<button type="button" class="demo-play" aria-label="Повторить анимацию" title="Повторить анимацию">'+
+      '<svg viewBox="0 0 24 24"><path d="M3 5v6h6M3.3 11a9 9 0 1 1 2.2 7"/></svg></button></div>'+
+      '<p class="motion-status" role="status"></p>';
     const defaults={theme:'album',cardTheme:'lilac',customColor:'#6573dd',stage:'cinema',buttons:'disc',progress:'dot',showStop:true,screenMotion:true,face:'wide',align:'left',motion:'flow',glow:true,blur:true,sweep:true,lift:true,breathe:true,calm:false,backdrop:true,size:104,weight:800,space:.55};
     const cardThemes={lilac:['Лаванда','#8478c1','#191724'],...themes,custom:['Свой цвет','#6573dd','#101223']};
     const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст']};
@@ -725,7 +747,8 @@
       if(k==='progress')sample='<span class="track-sample"></span>';
       if(k==='theme')sample='<span class="swatch" style="background:radial-gradient(ellipse at 18% 0%,'+o[1]+',transparent 90%),'+o[2]+';color:'+o[3]+'">Aa</span>';
       if(k==='face')sample='<span class="type-sample" style="font-family:'+o[1].replaceAll('"','&quot;')+'">Aa</span>';
-      if(k==='motion')sample='<span class="bars">'+o.bars.split(' ').map(w=>'<i style="width:'+w+'px"></i>').join('')+'</span>';
+      if(k==='motion')sample='<svg class="bars" aria-hidden="true" viewBox="0 0 48 32">'+
+        o.bars.split(' ').map((w,i)=>'<path d="M'+(24-w/2)+' '+(8+i*8)+'h'+w+'"/>').join('')+'</svg>';
       return '<button data-choice="'+k+'" data-value="'+value+'" aria-pressed="false">'+sample+'<b>'+name+'</b>'+(o.detail?'<small>'+o.detail+'</small>':'')+'</button>';
     }).join('')+'</div>';
     function range(k,label){
@@ -915,9 +938,9 @@
       group('Типографика',range('size','Размер')+grid('weight')+range('space','Интервал между строками')+grid('align'),'шрифт кегль вес жирность начертание выравнивание'),
       '<button class="reset-look subtle">Вернуть исходное оформление</button></div>',
       '<div data-page="motion">',
+      group('Смена строк',motionDemo+grid('motion'),'эффект анимация прокрутка предпросмотр'),
       group('Динамика',range('speed','Скорость прокрутки')+range('softness','Размытие дальних строк')+range('liftPower','Сила подъёма слов')+range('glowPower','Интенсивность свечения'),'анимация плавность яркость'),
       group('Открытие и закрытие',toggle('screenMotion','Плавный переход на весь экран'),'анимация окно экран'),
-      group('Смена строк',grid('motion'),'эффект анимация прокрутка'),
       group('Эффекты',toggle('sweep','Подсветка по словам')+toggle('lift','Подъём и растяжение слов')+toggle('glow','Свечение строки и слов')+toggle('blur','Размытие дальних строк')+toggle('calm','Уменьшить движение'),'караоке анимация'),
       '</div><div data-page="player">',
       group('Обновления','<div class="release-line"><div><b>DRP Lyrics '+drpVersion+'</b><small>'+
@@ -1312,11 +1335,17 @@
     .choice-grid small{font-size:10.5px;color:#ffffff99}
     .swatch,.type-sample{display:grid;place-items:center;height:49px;border-radius:8px;font-size:23px;font-weight:800;margin-bottom:6px;letter-spacing:-.03em}
     .type-sample{height:30px;margin-bottom:1px}
-    .bars{display:flex;flex-direction:column;gap:4px;justify-content:center;align-items:center;height:37px;margin-bottom:2px}
-    .bars i{height:3px;border-radius:5px;background:currentColor;opacity:.38;transition:transform .32s;max-width:100%}
-    .bars i:nth-child(2){height:4px;opacity:1}
+    .motion-demo{display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:11px;background:linear-gradient(112deg,#18352c,#171c20)}
+    .demo-lines{flex:1;min-width:0;padding:7px 0;overflow:hidden;mask-image:linear-gradient(transparent,#000 29% 71%,transparent)}
+    .demo-lines>*{display:block;line-height:21px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:left center;opacity:.56}
+    .demo-lines strong{font-size:15px;opacity:1;color:white}
+    .demo-play{width:32px;height:32px;flex:none;border-radius:50%;background:#ffffff17}
+    .drawer .motion-status{padding:7px 2px 9px;font-size:11px;color:#ffffffb8}
+    .motion .bars{display:block;width:48px;max-width:100%;height:34px;margin:0 auto 2px;stroke-width:3}
+    .bars path{opacity:.42}
+    .bars path:nth-child(2){stroke-width:4;opacity:1}
     [aria-pressed=true] .bars{color:var(--green)}
-    .motion button:hover .bars i:nth-child(2){transform:translateY(-2px) scaleX(1.14)}
+    .motion button:hover .bars{color:var(--green)}
     .face button,.align button,.weight button{align-items:center;justify-content:center;text-align:center;padding:8px 3px}
     .weight,.align{display:flex;background:#0003;border-radius:10px;padding:3px;gap:2px}
     .weight button,.align button{flex:1;background:none;box-shadow:none;color:#fff9}
@@ -2146,6 +2175,7 @@
     const embeddedFonts=[],drafts=new Map();
     let editing=false,tab='gallery',draftTrack='',currentLines=[],artURL='',pageAnim=null;
     let look={...defaults}, overrides={};
+    let systemQuiet=reduced.matches;
     const quiet=()=>reduced.matches||look.calm;
     function localWrite(key,value){
       try{
@@ -2211,8 +2241,41 @@
       if(editing)syncPrefs();
       layout();
     }
+    const demoRows=all('.demo-lines > *'),demoPlay=q('.demo-play'),motionNote=q('.motion-status');
+    let demoAnimations=[];
+    function stopPreview(){
+      for(const a of demoAnimations)a.cancel();
+      demoAnimations=[];
+    }
+    function motionStatus(){
+      demoPlay.disabled=quiet();
+      motionNote.textContent=reduced.matches?'Анимация отключена в настройках движения системы.':
+        look.calm?'Чтобы увидеть переходы, выключи «Уменьшить движение» в разделе «Эффекты».':
+        motionsByName[look.motion].name+' · '+look.speed+' % · Применяется сразу';
+    }
+    function previewMotion(){
+      stopPreview();
+      if(!editing||quiet()||!demoPlay.offsetWidth)return;
+      const preset=motionsByName[look.motion];
+      demoRows.forEach((row,i)=>{
+        const [frames,options]=lineTransition(preset,look.speed,row.offsetHeight,i-1,.52);
+        // Let the middle line take focus as the previous one moves up.
+        frames[0].opacity??=i===0?1:i===1?.56:0;
+        frames[1].opacity=i===1?1:.56;
+        demoAnimations.push(row.animate(frames,options));
+      });
+    }
+    // The system preference can change between frames before a change event is dispatched.
+    function syncMotionPreference(){
+      if(systemQuiet===reduced.matches)return;
+      systemQuiet=reduced.matches;
+      stopPreview();cancelMotion();
+      if(editing)motionStatus();
+      layout();
+    }
+    demoPlay.onclick=previewMotion;
     function syncPrefs(){
-      syncStudio();
+      syncStudio();motionStatus();
       for(const el of all('[data-choice]'))el.setAttribute('aria-pressed',String(String(look[el.dataset.choice])===el.dataset.value));
       for(const el of all('[data-flag]'))el.checked=look[el.dataset.flag];
       for(const el of all('[data-range]')){
@@ -2239,6 +2302,7 @@
         localWrite(lookKey,JSON.stringify(overrides));
       }
       applyLook();
+      if(k==='motion'||k==='calm'||k==='speed')previewMotion();
     }
     for(const btn of all('[data-choice]'))btn.onclick=()=>adjust(btn.dataset.choice,btn.dataset.choice==='weight'?+btn.dataset.value:btn.dataset.value);
     for(const el of all('[data-range]'))el.oninput=()=>adjust(el.dataset.range,Number(el.value));
@@ -2247,7 +2311,7 @@
     q('.reset-look').onclick=()=>useDesign({});
     q('.relocate').onclick=()=>{if(!compact.matches){moveTo(!left);syncPrefs();}};
     function selectPage(name,animate=true){
-      tab=name;
+      stopPreview();tab=name;
       if(!editing)return;
       const search=find.value.trim().toLowerCase();
       if(name==='player'&&!search&&Date.now()-lastVersionCheck>6*3600000)checkRelease();
@@ -2270,6 +2334,7 @@
       const scroller=q('.drawer-scroll');
       scroller.scrollTop=0;
       pageAnim?.cancel();
+      if(name==='motion'&&!search)previewMotion();
       if(animate&&!quiet()&&scroller.animate)pageAnim=scroller.animate(
         [{opacity:.22,filter:'blur(5px)',transform:'translateY(9px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],
         {duration:310,easing:'cubic-bezier(.2,.8,.25,1)'});
@@ -2286,7 +2351,7 @@
         syncPrefs();syncTrack();find.value='';selectPage(tab,false);
         q('.dismiss').focus({preventScroll:true});
       }else{
-        pageAnim?.cancel();
+        pageAnim?.cancel();stopPreview();
         edit.focus({preventScroll:true});
       }
     }
@@ -3243,7 +3308,7 @@
       if(remember)previousDesign={...overrides};
       overrides=validDesign(values);
       localWrite(lookKey,JSON.stringify(overrides));
-      cancelMotion();finishSlide();applyLook();paint();
+      stopPreview();cancelMotion();finishSlide();applyLook();paint();
     }
     for(const btn of designButtons)btn.onclick=()=>{
       const preset=gallery[btn.dataset.design];
@@ -4170,7 +4235,8 @@
       lens.style.height=height+'px';
       if(motion){
         const preset=motionsByName[look.motion];
-        const duration=(wide?preset.ms:750)*100/look.speed,easing=wide?preset.ease:'cubic-bezier(.22,1,.36,1)';
+        const duration=preset.ms*100/look.speed,easing=preset.ease;
+        const center=band.findIndex(r=>r.b===b);
         if(!wide&&lens.animate){
           motions.push(lens.animate([{transform:'translateY('+(oldY+delta)+'px)',height:oldHeight+'px'},
             {transform:'translateY('+target+'px)',height:height+'px'}],{duration,easing}));
@@ -4178,11 +4244,8 @@
         band.forEach(({b:el},i)=>{
           const shift=delta+(carry.get(el)||0);
           if(Math.abs(shift)<.5)return;
-          const dist=delta>=0?i-band.findIndex(r=>r.b===b):band.findIndex(r=>r.b===b)-i;
-          const first={translate:'0px '+shift+'px'}, last={translate:'0px 0px'};
-          if(wide)preset.decorate?.(first,last,shift,dist);
-          motions.push(el.animate([first,last],
-            {duration,easing,delay:wide?Math.min(4,Math.max(0,dist))*preset.lag*100/look.speed:0,fill:'backwards'}));
+          const dist=delta>=0?i-center:center-i;
+          motions.push(el.animate(...lineTransition(preset,look.speed,shift,dist,wide?1:.52)));
         });
       }
       dirty=false;
@@ -4190,6 +4253,7 @@
     }
     function paint(){
       if(stopped||!host.isConnected)return;
+      syncMotionPreference();
       const now=performance.now(),pos=progressMs();
       if(wide&&(now-lastControls>=150||read(()=>player()?.isPlaying(),false)!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
@@ -4236,7 +4300,9 @@
           const intensity=attack*release*(.48+.52*sustain);
           const pulse=Math.round(intensity*1000);
           const state=(move||glow)&&pulse?pulse*(move?1:-1)*(glow?2:1):0;
-          if(state!==w.pulse){
+          // While paused the timestamp stays fixed, but effect levels can change.
+          if(state!==w.pulse||state&&(w.liftPower!==look.liftPower||w.glowPower!==look.glowPower)){
+            w.liftPower=look.liftPower;w.glowPower=look.glowPower;
             w.pulse=state;
             const lift=move?intensity*look.liftPower/100:0;
             const style=w.el.style;
@@ -4331,7 +4397,7 @@
     syncPlayer();
     const timer=setInterval(()=>{syncPlayer();update();},900);
     window[id]=()=>{
-      stopped=true;versionRequest?.abort();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
+      stopped=true;stopPreview();versionRequest?.abort();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
       pairing?.abort();probe?.abort();probe=null;connector=null;cancelLookup();engine.clear();
       for(const face of embeddedFonts)document.fonts.delete(face);
       document.removeEventListener('fullscreenchange',fullChange);
@@ -4342,6 +4408,7 @@
       window.removeEventListener('resize',viewportChange);window.removeEventListener('blur',cancelGrip);delete window[id];
     };
     window[id].drpVersion=drpVersion;
+    window[id].distribution=windowsDownloads?'windows':'marketplace';
     update();frame=requestAnimationFrame(animate);
   }
   /*
