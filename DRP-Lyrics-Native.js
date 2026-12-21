@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.15.2 · Spicetify extension
+// DRP Lyrics Native 0.15.3 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.15.2';
+  const drpVersion='0.15.3';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.15.2 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.15.3 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -1536,6 +1536,22 @@
     .progress [data-value=steps] .track-sample{height:9px;margin-block:11px 14px}
     .progress [data-value=beam] .track-sample{background:linear-gradient(90deg,color-mix(in srgb,var(--card-color) 50%,white) 58%,#fff4 58%)}
     @media(prefers-reduced-motion:reduce){.color-trigger:after,.swatches button,.deck-right>button,:host(.wide) .expand{transition:none}}
+
+    /* Fade the controls in place. Some service footers also contain the only artwork. */
+    :host(.wide.cinema) .deck,
+    :host(.wide:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
+    :host(.wide) .video-bar{transition:opacity .18s ease-out}
+    :host(.wide.cinema.controls-idle) .deck,
+    :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
+    :host(.wide.controls-idle) .video-bar{
+      opacity:0;pointer-events:none!important;transition:opacity .34s ease-in-out
+    }
+    :host(.wide.service) .deck{
+      transition:background-color .28s,border-color .28s,box-shadow .28s
+    }
+    :host(.wide.service.controls-idle) .deck{
+      background-color:transparent;border-color:transparent;box-shadow:none
+    }
     /* Lyrics and cover controls stay independent from the editor palette. */
     :host(.wide.cinema){--side:var(--art-width)}
     :host(.wide.cinema) .row{--rest:inherit;line-height:var(--cinema-leading)}
@@ -3048,6 +3064,53 @@
     const sidePreference=()=>service?sideKey+':'+service:sideKey;
     let closingStage=false,closeTimer=0;
     palette.hidden=deck.hidden=true;
+
+    // Use the player paint loop so playback updates never restart the idle countdown.
+    const controlsIdleMs=2500;
+    let idleAt=Infinity,controlsHidden=false,heldPointer=null,keyboardNav=false;
+    function setControlsHidden(hidden){
+      if(controlsHidden===hidden)return;
+      controlsHidden=hidden;
+      host.classList.toggle('controls-idle',hidden);
+    }
+    function wakeControls(event){
+      if(!wide||stopped)return;
+      if(event?.type==='pointerdown')heldPointer=event.pointerId;
+      keyboardNav=event?.type==='keydown'&&(event.key==='Tab'||keyboardNav);
+      idleAt=performance.now()+controlsIdleMs;
+      setControlsHidden(false);
+    }
+    function updateIdleControls(now){
+      if(!wide||closingStage)return;
+      if(editing||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
+          (keyboardNav&&root.activeElement?.closest?.('.deck,.timeline,.transport,.sound,.video-bar'))){
+        idleAt=now+controlsIdleMs;
+        setControlsHidden(false);
+        return;
+      }
+      setControlsHidden(now>=idleAt);
+    }
+    function leaveControls(event){
+      if(!wide||event.pointerType==='touch')return;
+      keyboardNav=false;
+      idleAt=0;
+      updateIdleControls(performance.now());
+    }
+    function releaseControls(event){
+      if(heldPointer!==event.pointerId)return;
+      heldPointer=null;
+      wakeControls();
+    }
+    function blurStage(event){
+      cancelGrip();
+      heldPointer=null;
+      volumeDrag=drag=false;
+      leaveControls(event);
+    }
+    for(const type of ['pointerenter','pointermove','pointerdown','wheel'])
+      host.addEventListener(type,wakeControls,{capture:true,passive:true});
+    host.addEventListener('pointerleave',leaveControls);
+
     function showPalette(open){
       if(open===!palette.hidden)return;
       palette.hidden=!open;
@@ -3099,6 +3162,7 @@
       const next=skin||(cinema?look.stage:'inline');
       host.classList.toggle('text-only',cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();return;}
+      wakeControls();
       closeVideoMenu();
       finishSlide();closeOptions();
       for(const [el,marker] of stageMoves)marker.replaceWith(el);
@@ -3829,6 +3893,7 @@
     }
     cover.onpointercancel=cover.onlostpointercapture=e=>{if(grip?.id===e.pointerId)cancelGrip();};
     function viewportChange(){
+      wakeControls();
       if(!videoMenu.hidden)closeVideoMenu();
       finishSlide();
       arrangeStage();
@@ -3876,7 +3941,7 @@
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
-      if(wide&&was!==isFull&&!closingStage){releaseSurface();animateStage('resize');}
+      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();animateStage('resize');}
       q('.full path').setAttribute('d',isFull?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
       layout();
     }
@@ -3910,6 +3975,8 @@
       volumeDrag=false;
       if(!on){closeVideoMenu();clearVideo();}
       wide=on;dismissed=!on;revision++;
+      heldPointer=null;keyboardNav=false;setControlsHidden(false);
+      if(on)wakeControls();
       const ticket=revision;
       if(on){
         restoreFocus=document.activeElement===host?expand:document.activeElement;
@@ -4255,6 +4322,7 @@
       if(stopped||!host.isConnected)return;
       syncMotionPreference();
       const now=performance.now(),pos=progressMs();
+      if(wide)updateIdleControls(now);
       if(wide&&(now-lastControls>=150||read(()=>player()?.isPlaying(),false)!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
       if(!safeItem()||!rows.length){if(dirty)align(false);return;}
@@ -4326,6 +4394,7 @@
       if((pip||!document.hidden)&&(dirty||wide||ts-lastFrame>=15)){lastFrame=ts;paint();}
     }
     const keydown=e=>{
+      if(wide)wakeControls(e);
       if(wide&&e.key==='Escape'&&(videoZoom||!videoMenu.hidden)){
         e.preventDefault();e.stopImmediatePropagation();
         if(videoZoom)zoomVideo(false);else closeVideoMenu(true);
@@ -4380,7 +4449,9 @@
     playButton.element?.setAttribute('aria-label','DRP Lyrics');
     window.addEventListener('keydown',keydown,true);
     window.addEventListener('resize',viewportChange);
-    window.addEventListener('blur',cancelGrip);
+    window.addEventListener('blur',blurStage);
+    window.addEventListener('focus',wakeControls);
+    for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseControls,true);
     document.addEventListener('fullscreenchange',fullChange);
     document.fonts?.addEventListener?.('loadingdone',resize);
     const observer=window.ResizeObserver?new window.ResizeObserver(resize):null;
@@ -4405,7 +4476,9 @@
       if(ownsFull())leaveFull();
       playButton.deregister();spacer?.remove();host.remove();
       read(()=>subscribed?.removeEventListener('songchange',update));window.removeEventListener('keydown',keydown,true);
-      window.removeEventListener('resize',viewportChange);window.removeEventListener('blur',cancelGrip);delete window[id];
+      window.removeEventListener('resize',viewportChange);window.removeEventListener('blur',blurStage);window.removeEventListener('focus',wakeControls);
+      for(const type of ['pointerup','pointercancel'])window.removeEventListener(type,releaseControls,true);
+      delete window[id];
     };
     window[id].drpVersion=drpVersion;
     window[id].distribution=windowsDownloads?'windows':'marketplace';

@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics with word highlighting, 13 player layouts and a lyrics editor. Тексты песен с подсветкой слов и редактором.",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "main": "DRP-Lyrics-Native.js",
   "preview": "preview.png",
   "readme": "README.md",

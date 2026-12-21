@@ -11,6 +11,8 @@
 - Выбирай источники текста, загружай свои LRC и TTML, исправляй слова и подстраивай тайминг. Синхронизация по словам зависит от песни и источника.
 - Если у трека только Canvas, в DRP останется обложка.
 
+С версии 0.15.3 нижняя панель большого плеера скрывается через 2,5 секунды без движения мыши или при выходе курсора из окна. Подвигай мышью, коснись экрана или нажми клавишу, чтобы вернуть управление. Обложка и текст остаются на месте.
+
 В **Редактор → Движение → Смена строк** доступны девять переходов для большого окна и карточки. Нажми на эффект, чтобы увидеть его на примере даже на паузе. Круговая стрелка повторит переход без перемотки трека.
 
 ### Как обновить
@@ -32,6 +34,8 @@ Marketplace устанавливает расширение. Вспомогат�
 ## English
 
 Find **DRP Lyrics** under **Spicetify Marketplace → Extensions**, install it and reload Spotify. Start a track and click **DRP Lyrics** on the playback bar. Enjoy word highlighting when available, a compact sidebar, a pop-out window, 13 full-screen layouts, and local lyric editing. The settings UI is in Russian.
+
+Since 0.15.3, the player controls fade after 2.5 seconds of inactivity or when the pointer leaves the window. Move the pointer, tap or press a key to bring them back. Cover art and lyrics stay in place.
 
 The publisher is now [DRPtape](https://github.com/DRPtape). If Marketplace still lists the previous publisher, remove the old entry and install **DRP Lyrics** by **DRPtape** once to switch to the current URL.
 
