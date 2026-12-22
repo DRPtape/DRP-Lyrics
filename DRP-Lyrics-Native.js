@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.25.2 · Spicetify extension
+// DRP Lyrics Native 0.25.3 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.25.2';
+  const drpVersion='0.25.3';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.25.2 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.25.3 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -762,7 +762,7 @@
       rain:['Дождь','#79a4d5','#111827','#e7f2ff'], black:['Чёрный','#212126','#030303','#fff']
     };
     const faces={wide:['Wide','"DRP Wide",var(--title)'],spotify:['Spotify','var(--title)'],system:['Системный','system-ui,sans-serif'],
-      serif:['С засечками','Georgia,serif'],mono:['Моно','Consolas,monospace'],narrow:['Узкий','"Arial Narrow",Arial,sans-serif']};
+      serif:['С засечками','Georgia,serif'],mono:['Моно','Consolas,monospace'],narrow:['Узкий','"Arial Narrow","DRP Oswald",sans-serif']};
     const weights={500:['Средний'],700:['Жирный'],800:['Heavy'],900:['Black']};
     const aligns={left:['Слева','0%'],center:['По центру','50%'],right:['Справа','100%']};
     const preset=(name,detail,ms,lag,decorate,ease='cubic-bezier(.22,1,.36,1)')=>({name,detail,ms,lag,decorate,ease});
@@ -1016,6 +1016,9 @@
       soft:['Мягкий','"Segoe UI Variable Text","Segoe UI",sans-serif']});
     const typeLibrary={"tiktok": ["TikTok Sans", "reels", "300 900"], "montserrat": ["Montserrat", "reels", "100 900"], "oswald": ["Oswald", "reels", "200 700"], "rubik": ["Rubik", "reels", "300 900"], "manrope": ["Manrope", "reels", "200 800"], "comfortaa": ["Comfortaa", "reels", "300 700"], "playfair": ["Playfair Display", "pins", "400 900"], "cormorant": ["Cormorant Garamond", "pins", "300 700"], "caveat": ["Caveat", "pins", "400 700"], "lobster": ["Lobster", "pins", "400"], "pacifico": ["Pacifico", "pins", "400"], "badscript": ["Bad Script", "pins", "400"], "russo": ["Russo One", "retro", "400"], "rubikmono": ["Rubik Mono One", "retro", "400"], "pressstart": ["Press Start 2P", "retro", "400"], "softfocus": ["Soft Focus", "art", "400"], "angelpixel": ["Angel Pixel", "art", "400"], "angeldots": ["Angel Dots", "art", "400"], "star222": ["Star 222", "art", "400"], "vertical": ["Vertical", "art", "400"], "diagonal": ["Diagonal", "art", "400"], "halftone": ["Halftone", "art", "400"], "bands": ["Bands", "art", "400"], "wavetape": ["Wave Tape", "art", "400"]};
     function weightBounds(key){
+      // DirectWrite groups Arial Narrow with Arial Black at weight 900.
+      // Bound only the rendered weight, so switching faces keeps the user's setting.
+      if(key==='narrow')return [400,700];
       const [lo,hi=lo]=(typeLibrary[key]?.[2]||(key==='wide'?'200 900':'100 900')).split(' ').map(Number);
       return [lo,hi];
     }
@@ -1729,6 +1732,12 @@
     .swatches button[aria-pressed=true]{outline:2px solid #fff;outline-offset:2px}
     .swatches button[aria-pressed=true]:after{content:"";width:7px;height:4px;border-left:2px solid white;border-bottom:2px solid white;transform:rotate(-45deg) translate(1px,-1px);filter:drop-shadow(0 1px 1px #0009)}
     .palette .custom-color{margin-top:7px;padding-top:6px;font-size:12px}
+    .palette .signal-options{gap:5px;flex-wrap:wrap}
+    .palette .signal-picker{width:32px}
+    .signal-auto{gap:5px;padding:5px 8px;min-height:25px;font:650 11px var(--body);border-radius:16px;background:#ffffff0d}
+    .signal-auto:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--cover-signal);box-shadow:0 0 8px var(--cover-signal)}
+    .signal-auto:hover{background:#ffffff1a}
+    .signal-auto[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--cover-signal);background:color-mix(in srgb,var(--cover-signal) 13%,transparent)}
     .custom-color{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 13px var(--body);margin-top:13px;padding-top:10px;border-top:1px solid #fff2}
     :is(.color-picker,.signal-picker){width:46px;height:24px;border:none;background:none;padding:0}
     :is(.color-picker,.signal-picker)::-webkit-color-swatch-wrapper{padding:0}
@@ -2779,7 +2788,7 @@
       box-shadow:inset 0 1px 0 #ffffff35,inset 0 0 0 1px #ffffff18
     }
     :host(:not(.wide)) .identity{flex-wrap:nowrap;gap:7px;min-height:26px}
-    :host(:not(.wide)) .rename{flex:0 1 auto;min-width:min(38%,45px);max-width:48%}
+    :host(:not(.wide)) .rename{flex:0 0 auto;min-width:0;max-width:46%}
     :host(:not(.wide)) .rename:has(~.source-credit[hidden]){max-width:100%}
     :host(:not(.wide)) .source-credit{
       flex:0 1 auto;min-width:0;max-width:none;line-height:1.35;
@@ -2800,7 +2809,7 @@
     }
     @container (max-width:333px){
       :host(:not(.wide)) .identity{gap:5px}
-      :host(:not(.wide)) .rename{min-width:min(36%,46px)}
+      :host(:not(.wide)) .rename{max-width:42%}
       :host(:not(.wide)) .source-credit{padding-inline:6px}
     }
     @container (max-width:275px){
@@ -3198,7 +3207,13 @@
         <button class="edit" title="Редактировать оформление и текст" aria-label="Редактировать оформление и текст" aria-controls="drp-editor" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
         <button class="full" title="На весь экран (F)" aria-label="На весь экран (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </header>
-      <div id="card-palette" class="palette" role="group" aria-label="Цвет карточки Spotify" hidden>${palettes()}<label class="custom-color">Индикатор воспроизведения<input type="color" class="signal-picker" aria-label="Цвет индикатора"></label></div>
+      <div id="card-palette" class="palette" role="group" aria-label="Цвет карточки Spotify" hidden>${palettes()}
+        <div class="custom-color signal-options" role="group" aria-label="Индикатор воспроизведения">
+          <span>Индикатор</span>
+          <button type="button" class="signal-auto" aria-pressed="true">Цвет обложки</button>
+          <input type="color" class="signal-picker" aria-label="Цвет индикатора">
+        </div>
+      </div>
       <div class="view">
         <div class="song-tabs" role="group" aria-label="Информация о треке">
           <button data-pane="queue" aria-pressed="false">Далее</button>
@@ -3349,6 +3364,8 @@
     }
     function loadFamily(k){
       if(!window.FontFace||!document.fonts)return;
+      // Use the existing offline condensed face where Arial Narrow is missing.
+      if(k==='narrow')k='oswald';
       const wideFont=k==='wide',meta=typeLibrary[k];
       if(!wideFont&&!meta)return;
       let parts=embeddedFonts.get(k);
@@ -3364,8 +3381,9 @@
           document.fonts.add(face);
           face.load().then(()=>{
             if(stopped)return;
-            if(k===look.face){wordGeneration++;resize();}
-            if(k===look.face||shownPanel)liveStamp='';
+            const selected=k===look.face||(k==='oswald'&&look.face==='narrow');
+            if(selected){wordGeneration++;resize();}
+            if(selected||shownPanel)liveStamp='';
             if(shownPanel)positionPanelRow();
           },()=>{
             document.fonts.delete(face);
@@ -3382,6 +3400,7 @@
     function showArt(url){
       if(url===artURL)return;
       artURL=url;
+      updateCoverSignal(url);
       const images=[q('.art'),q('.bg'),q('.thumbnail')];
       function commit(value,blend=false){
         if(stopped||url!==artURL)return;
@@ -3839,6 +3858,8 @@
   "Свой цвет карточки": "Custom card color",
   "Индикатор воспроизведения": "Playback indicator",
   "Цвет индикатора": "Indicator color",
+  "Цвет обложки": "Match cover art",
+  "Индикатор": "Indicator",
   "Информация о треке": "Track info",
   "Далее": "Up next",
   "Текст": "Lyrics",
@@ -5701,8 +5722,79 @@
       const path=e.composedPath();
       if(!path.includes(palette)&&!path.includes(colorTrigger))showPalette(false);
     }
-    const signalPicker=q('.signal-picker');
+    const signalPicker=q('.signal-picker'),signalAuto=q('.signal-auto');
+    const defaultSignal='#aaa1e6';
+    let coverSignal=defaultSignal;
+    signalAuto.onclick=()=>adjust('indicatorColor',null);
     signalPicker.oninput=()=>adjust('indicatorColor',signalPicker.value);
+    function syncSignal(){
+      const color=look.indicatorColor||coverSignal;
+      host.style.setProperty('--cover-signal',coverSignal);
+      host.style.setProperty('--indicatorColor',color);
+      signalAuto.setAttribute('aria-pressed',String(!look.indicatorColor));
+      if(signalPicker.value!==color)signalPicker.value=color;
+      if(editing){
+        const field=q('[data-color=indicatorColor]'),hex=q('[data-hex=indicatorColor]');
+        if(field.value!==color)field.value=color;
+        if(root.activeElement!==hex)hex.value=color.toUpperCase();
+      }
+    }
+    // Group similar pixels before choosing a hue. An average of all hues often turns grey.
+    function sampleSignal(img){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=24;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0,24,24);
+      const pixels=ctx.getImageData(0,0,24,24).data,bins=new Map();
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i+3]<128)continue;
+        const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+        const key=(r>>5)*64+(g>>5)*8+(b>>5);
+        const bin=bins.get(key)||[0,0,0,0];
+        bin[0]+=r;bin[1]+=g;bin[2]+=b;bin[3]++;
+        bins.set(key,bin);
+      }
+      let best=0,rgb=null;
+      for(const [rs,gs,bs,n] of bins.values()){
+        const color=[rs/n,gs/n,bs/n],hi=Math.max(...color),chroma=hi-Math.min(...color);
+        const score=Math.sqrt(n)*(10+chroma)*(.35+hi/255);
+        if(score>best){best=score;rgb=color;}
+      }
+      return rgb;
+    }
+    function luminousSignal(rgb){
+      const high=Math.max(...rgb);
+      if(high-Math.min(...rgb)<12)return '#e8ecf1';
+      // Lift dark covers while keeping the hue and leaving light artwork intact.
+      const lift=Math.max(0,85-Math.min(...rgb)*255/high);
+      return '#'+rgb.map(v=>Math.round(lift+(255-lift)*v/high).toString(16).padStart(2,'0')).join('');
+    }
+    async function updateCoverSignal(url){
+      coverSignal=defaultSignal;
+      syncSignal();
+      if(!url||!window.Image)return;
+      let rgb;
+      try{
+        const probe=new window.Image();
+        probe.crossOrigin='anonymous';
+        probe.src=url;
+        await probe.decode();
+        if(stopped||url!==artURL)return;
+        rgb=sampleSignal(probe);
+      }catch{} // Some CDN responses permit display only. Keep the actual cover untouched.
+      if(!rgb&&!stopped&&url===artURL&&S.colorExtractor){
+        const id=url.match(/\/image\/([a-f0-9]{40})$/i)?.[1];
+        if(id)try{
+          const palette=await S.colorExtractor('spotify:image:'+id);
+          const hex=[palette?.VIBRANT,palette?.LIGHT_VIBRANT,...Object.values(palette||{})]
+            .find(v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v));
+          if(hex)rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
+        }catch{}
+      }
+      if(!rgb||stopped||url!==artURL)return;
+      coverSignal=luminousSignal(rgb);
+      syncSignal();
+    }
     colorTrigger.onclick=()=>showPalette(palette.hidden);
     for(const field of colorInputs)field.oninput=()=>{
       if(!/^#[\da-f]{6}$/i.test(field.value))return;
@@ -5881,7 +5973,7 @@
       const accent=s.accentColor||(s.cardTheme==='custom'?s.customColor:cardThemes[s.cardTheme][1]);
       return {activeColor:active,wordColor:s.wordColor||active,pendingColor:s.pendingColor||'#ffffff',
         pastColor:s.pastColor||'#ffffff',futureColor:s.futureColor||'#ffffff',lineGlowColor:s.lineGlowColor||active,wordGlowColor:s.wordGlowColor||active,
-        topColor:s.topColor||tone,baseColor:s.baseColor||shade,accentColor:accent,indicatorColor:s.indicatorColor||'#aaa1e6',
+        topColor:s.topColor||tone,baseColor:s.baseColor||shade,accentColor:accent,indicatorColor:s.indicatorColor||coverSignal,
         railColor:s.railColor||'#ffffff',clockTint:s.clockTint||'#ffffff',
         controlColor:s.controlColor||'#ffffff',barColor:s.barColor||(s.progress==='beam'?accent:'#ffffff'),
         titleColor:s.titleColor||'#ffffff',artistColor:s.artistColor||'#dddddf'};
@@ -5902,7 +5994,7 @@
       renderStyleTools(prop);
       const c=colorsOf(look),glow=c.lineGlowColor;
       for(const [k,v] of Object.entries(c))prop(k,v);
-      if(signalPicker.value!==c.indicatorColor)signalPicker.value=c.indicatorColor;
+      syncSignal();
       prop('word-space',look.wordSpace/100+'em');prop('text-width',look.textWidth+'%');
       prop('edge-fade',look.edgeFade+'%');prop('clock-scale',look.clockScale/100);
       prop('rail-width',look.railWidth/100);prop('rail-gap',look.railGap/100);
@@ -6939,7 +7031,8 @@
       if(editing)showArtType(look.face);
       const meta=typeLibrary[look.face];
       q('.type-meta').textContent=faces[look.face][0]+
-        (meta?' · '+(!meta[2].includes(' ')?'Одно начертание':'Вес '+meta[2].replace(' ','–')):'');
+        (meta?' · '+(!meta[2].includes(' ')?'Одно начертание':'Вес '+meta[2].replace(' ','–')):
+          look.face==='narrow'?' · Вес '+effectiveWeight():'');
       const [low,max]=weightBounds(look.face);
       q('.choice-grid.weight').hidden=low===max;
       for(const btn of all('[data-choice=weight]')){
@@ -8186,6 +8279,18 @@
     try{
       playButton=new S.Playbar.Button('DRP Lyrics',icon,toggleStage);
       playButton.element?.setAttribute('aria-label','DRP Lyrics');
+      // Paint only our own button. Keep Spotify's keyboard focus and active dot.
+      if(playButton.element?.style){
+        Object.assign(playButton.element.style,{
+          display:'inline-grid',placeItems:'center',boxSizing:'border-box',
+          width:'32px',height:'32px',padding:'0',border:'0',borderRadius:'10px',
+          color:'#fff',background:'linear-gradient(180deg,#565656 0%,#333 34%,#212121 62%,#111 100%)',
+          boxShadow:'inset 0 1px 0 #ffffff45,inset 0 0 0 1px #ffffff12,0 1px 3px #0005'
+        });
+        if(playButton.iconElement?.style)Object.assign(playButton.iconElement.style,{
+          display:'grid',placeItems:'center',width:'100%',height:'100%',lineHeight:'0'
+        });
+      }
       window.addEventListener('keydown',keydown,true);
       window.addEventListener('resize',viewportChange);
       window.addEventListener('blur',blurStage);
