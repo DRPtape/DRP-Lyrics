@@ -1,6 +1,6 @@
 {
   "name": "DRP Lyrics",
-  "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
+  "description": "Synced lyrics & editor · Синхронные тексты и редактор",
   "version": "0.25.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
