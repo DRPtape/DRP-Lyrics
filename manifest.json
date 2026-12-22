@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.25.4",
+  "version": "0.25.5",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,9 +23,9 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-YRkH7xtvasjLlE1QLF/mkMDYcuoJzZ8DosgOYY4ZFMuMARvZdyX2A/9kT0rowqqc",
+  "drpIntegrity": "sha384-JDkSi+T6I19M11y110TptmEIFaTqzfeEXaYgGNYMCJexV+eb9H+7Nq//G6Zt7fjx",
   "drpNotes": [
-    "Если большая обложка недоступна, DRP проверяет другие размеры и миниатюру текущего трека в Spotify.",
-    "Индикатор подбирает цвет по доступной обложке. Ручной выбор цвета сохраняется."
+    "Все 17 эффектов слов теперь используют белую подсветку с мягким свечением. Цвет карточки на неё не влияет.",
+    "Предпросмотр повторяет эффект плеера. Выбранные вручную цвета слов и свечения сохраняются."
   ]
 }
