@@ -20,10 +20,12 @@
 | --- | --- |
 | Оставить текст на виду | Выбери боковую карточку, мини-окно или большой плеер. |
 | Изменить оформление | Настрой текст, цвета и панель. В **Галерее** нажми **＋ Создать свой профиль**. Кнопки можно перемещать через **Shift + P**. |
+| Сравнить шрифты | Открой **Стиль → Шрифт**, набери свою фразу и сравни 24 варианта. В подборках «Титры», «Постер» и «Ретро» есть 15 новых шрифтов с кириллицей. |
+| Примерить плеер | В **Плеер → Быстрые стили** выбери один из шести вариантов. Чтобы вернуться к прежнему сочетанию, нажми **Отменить примерку**. |
 | Настроить движение | В **Редактор → Движение** выбери переход на вкладке **Строки** и подсветку на вкладке **Слова**. Можно сочетать 12 переходов и 17 эффектов. Оба примера работают на паузе. |
 | Исправить текст | Смени источник или загрузи файл LRC или TTML. Поправь слова и время появления строк в редакторе. |
 
-Подсветка отдельных слов зависит от разметки трека. В большом плеере панель управления скрывается через 2,5 секунды бездействия. Чтобы вернуть её, подвигай мышью или нажми клавишу.
+Подсветка отдельных слов зависит от разметки трека. По умолчанию в большом плеере панель управления скрывается через 2,5 секунды бездействия. Это можно изменить в **Плеер → Геометрия панели**. Чтобы вернуть её, подвигай мышью или нажми клавишу.
 
 ## Обновления
 
@@ -41,7 +43,7 @@
 
 **DRP Lyrics** adds synced lyrics to Spotify Desktop. Install **DRP Lyrics** by **DRPtape** from **Spicetify Marketplace → Extensions**, reload Spotify, then play a track and click **DRP Lyrics** on the playback bar. The settings are in Russian.
 
-Click a line to jump to it. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, combine 12 line transitions with 17 word effects, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
+Try six quick player styles and compare 24 typefaces using your own sample text. The 15 new font families include Cyrillic and Latin and work offline. Click a line to jump to it. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, combine 12 line transitions with 17 word effects, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
 
 For updates, open **Редактор → Плеер → Обновления**. If your installed card shows the previous publisher, remove it and reinstall the DRPtape edition once.
 
