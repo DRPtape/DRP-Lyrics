@@ -1,4 +1,4 @@
-![DRP Lyrics](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/drp-lyrics.jpg)
+![DRP Lyrics](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/header.webp)
 
 **Синхронные тексты для Spotify Desktop** · [English](#english) · [Сообщить об ошибке](https://github.com/DRPtape/DRP-Lyrics/issues)
 

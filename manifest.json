@@ -3,7 +3,7 @@
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
   "version": "0.15.3",
   "main": "DRP-Lyrics-Native.js",
-  "preview": "drp-lyrics.jpg",
+  "preview": "card.webp",
   "readme": "README.md",
   "branch": "HEAD",
   "authors": [
