@@ -1,44 +1,52 @@
-# DRP Lyrics
+![DRP Lyrics](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/drp-lyrics.jpg)
 
-**Синхронные тексты для Spotify Desktop** · [English](#english)
+**Синхронные тексты для Spotify Desktop** · [English](#english) · [Сообщить об ошибке](https://github.com/DRPtape/DRP-Lyrics/issues)
 
-![Большой плеер DRP Lyrics с подсветкой текста](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/preview.png)
+Следи за словами в такт музыке. Нажми на строчку, чтобы вернуться к любимому куплету, или открой большой плеер и пой вместе с исполнителем.
 
-Открой **Spicetify Marketplace → Расширения**, найди **DRP Lyrics** и нажми **Установить**. Подтверди перезагрузку интерфейса. Включи трек и нажми **DRP Lyrics** на панели воспроизведения.
+## Как установить
 
-- Следи за словами в боковой карточке, мини-окне или большом плеере. Нажми на строку, чтобы перейти к ней.
-- Попробуй 13 оформлений, настрой цвета, движение текста, положение обложки и размер шрифта.
-- Выбирай источники текста, загружай свои LRC и TTML, исправляй слова и подстраивай тайминг. Синхронизация по словам зависит от песни и источника.
-- Если у трека только Canvas, в DRP останется обложка.
+1. В Spotify открой **Spicetify Marketplace → Расширения**.
+2. Найди **DRP Lyrics** от **DRPtape**, нажми **Установить** и перезагрузи интерфейс.
+3. Включи трек и нажми **DRP Lyrics** на панели воспроизведения.
 
-С версии 0.15.3 нижняя панель большого плеера скрывается через 2,5 секунды без движения мыши или при выходе курсора из окна. Подвигай мышью, коснись экрана или нажми клавишу, чтобы вернуть управление. Обложка и текст остаются на месте.
+Если в боковом меню нет Marketplace, начни с [установки Spicetify](https://spicetify.app/docs/getting-started).
 
-В **Редактор → Движение → Смена строк** доступны девять переходов для большого окна и карточки. Нажми на эффект, чтобы увидеть его на примере даже на паузе. Круговая стрелка повторит переход без перемотки трека.
+![Большой плеер с обложкой слева и подсветкой текущего слова справа](https://raw.githubusercontent.com/DRPtape/DRP-Lyrics/main/player.png)
 
-### Как обновить
+## Настрой под себя
 
-Автор расширения теперь [DRPtape](https://github.com/DRPtape). Если в **Marketplace → Установленное** осталась карточка с прежним именем автора, удали её и установи **DRP Lyrics** от **DRPtape** из раздела **Расширения**. Это разовая смена адреса проекта.
+| Что хочется сделать | Как это работает |
+| --- | --- |
+| Оставить текст на виду | Выбери боковую карточку, мини-окно или большой плеер. |
+| Изменить оформление | Попробуй 13 вариантов, выбери шрифт, цвета и положение обложки. |
+| Настроить движение | В **Редактор → Движение → Смена строк** сравни 9 переходов. Предпросмотр работает даже на паузе. |
+| Исправить текст | Смени источник или загрузи файл LRC или TTML. Поправь слова и время появления строк в редакторе. |
 
-Если DRP уже установлен вручную, один раз установи его из Marketplace и перезагрузи интерфейс. При загрузке новая версия заменит работающий экземпляр DRP в этом окне и использует сохранённые настройки того же профиля. Старый файл останется на диске. Если удалить версию Marketplace, ручная установка может снова стать активной.
+Подсветка отдельных слов зависит от разметки трека. В большом плеере панель управления скрывается через 2,5 секунды бездействия. Чтобы вернуть её, подвигай мышью или нажми клавишу.
 
-В 0.15.2 исправлен запуск с закрытой панелью «Сейчас играет». Из двух копий DRP загрузится более новая. При совпадении версий приоритет у Marketplace. Если остался старый интерфейс, сохрани правки, полностью выйди из Spotify и открой его заново. Если это не помогло, переустанови только карточку DRP Lyrics от DRPtape в Marketplace.
+## Обновления
 
-Дальше открой **Редактор → Плеер → Обновления**. Если доступна новая версия, сохрани незавершённые правки и нажми **Обновить**. Spotify перезагрузит интерфейс. Иногда обновление ещё распространяется через CDN. В таком случае проверь версию позже.
+Открой **Редактор → Плеер → Обновления**. Сохрани незавершённые правки перед перезагрузкой Spotify.
 
-### Данные и ограничения
+Если в Marketplace указан старый автор, удали прежнюю карточку и один раз установи **DRP Lyrics** от **DRPtape**. При переходе с ручной установки настройки того же профиля сохранятся. Файл ручной установки останется на диске и может снова активироваться после удаления версии Marketplace.
 
-Оформление и правки хранятся в текущем профиле. Для поиска текста включённые источники получают данные песни, например название и исполнителя. Порядок и выбор сервисов доступны в разделе «Источники». При проверке версии DRP запрашивает публичный manifest.json без данных песни. Поиск на YouTube открывается только по нажатию. Локальные видео остаются на устройстве.
+## Данные и источники
 
-Marketplace устанавливает расширение. Вспомогательная программа DRP Connect для отдельных источников и ключи API в поставку не входят. Воспроизведением управляет Spotify. DRP Lyrics — независимое расширение.
+Настройки, правки и локальные видео остаются на устройстве. Включённые сервисы получают сведения о треке для поиска текста. Выбрать их и изменить порядок можно в разделе **Источники**. Для проверки обновлений расширение запрашивает публичный файл manifest.json без данных песни. Поиск на YouTube открывается по нажатию.
+
+Для некоторых источников нужны отдельная программа DRP Connect или ключи API. Они не входят в версию Marketplace.
 
 ## English
 
-Find **DRP Lyrics** under **Spicetify Marketplace → Extensions**, install it and reload Spotify. Start a track and click **DRP Lyrics** on the playback bar. Enjoy word highlighting when available, a compact sidebar, a pop-out window, 13 full-screen layouts, and local lyric editing. The settings UI is in Russian.
+**DRP Lyrics** adds synced lyrics to Spotify Desktop. Install **DRP Lyrics** by **DRPtape** from **Spicetify Marketplace → Extensions**, reload Spotify, then play a track and click **DRP Lyrics** on the playback bar. The settings are in Russian.
 
-Since 0.15.3, the player controls fade after 2.5 seconds of inactivity or when the pointer leaves the window. Move the pointer, tap or press a key to bring them back. Cover art and lyrics stay in place.
+Click a line to jump to it. Switch between the sidebar, a pop-out and the full player. Choose from 13 layouts and nine line transitions, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
 
-The publisher is now [DRPtape](https://github.com/DRPtape). If Marketplace still lists the previous publisher, remove the old entry and install **DRP Lyrics** by **DRPtape** once to switch to the current URL.
+For updates, open **Редактор → Плеер → Обновления**. If your installed card shows the previous publisher, remove it and reinstall the DRPtape edition once.
 
-If you installed a previous version manually, install the Marketplace edition once. The newer version takes over the running DRP instance in the same profile. Your manual file stays on disk. From 0.15.2, this also works when Now Playing is closed at startup. When versions match, the Marketplace edition takes priority. The nine line effects include a preview that works while playback is paused. Open **Редактор → Плеер → Обновления** to check for updates. Save edits before reloading. The CDN may need time to refresh.
+Enabled providers receive track metadata to find lyrics. Settings and edits stay in your profile. Some providers require a separate helper or API keys. Neither is bundled.
 
-Enabled lyric providers receive track metadata to look up lyrics. Preferences and edits stay in the current profile. Some providers require a separate desktop helper or credentials. Neither is bundled. The extension includes the Unbounded font under the SIL Open Font License, included in the script.
+---
+
+DRP Lyrics is an independent Spicetify extension. The bundled Unbounded font is distributed under the SIL Open Font License included in the script.
