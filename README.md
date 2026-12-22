@@ -20,7 +20,7 @@
 | --- | --- |
 | Оставить текст на виду | Выбери боковую карточку, мини-окно или большой плеер. |
 | Изменить оформление | Настрой текст, цвета и панель. В **Галерее** нажми **＋ Создать свой профиль**. Кнопки можно перемещать через **Shift + P**. |
-| Настроить движение | В **Редактор → Движение → Смена строк** сравни 9 переходов. Предпросмотр работает даже на паузе. |
+| Настроить движение | В **Редактор → Движение** выбери переход на вкладке **Строки** и подсветку на вкладке **Слова**. Можно сочетать 12 переходов и 17 эффектов. Оба примера работают на паузе. |
 | Исправить текст | Смени источник или загрузи файл LRC или TTML. Поправь слова и время появления строк в редакторе. |
 
 Подсветка отдельных слов зависит от разметки трека. В большом плеере панель управления скрывается через 2,5 секунды бездействия. Чтобы вернуть её, подвигай мышью или нажми клавишу.
@@ -41,7 +41,7 @@
 
 **DRP Lyrics** adds synced lyrics to Spotify Desktop. Install **DRP Lyrics** by **DRPtape** from **Spicetify Marketplace → Extensions**, reload Spotify, then play a track and click **DRP Lyrics** on the playback bar. The settings are in Russian.
 
-Click a line to jump to it. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, choose from nine line transitions, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
+Click a line to jump to it. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, combine 12 line transitions with 17 word effects, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
 
 For updates, open **Редактор → Плеер → Обновления**. If your installed card shows the previous publisher, remove it and reinstall the DRPtape edition once.
 
