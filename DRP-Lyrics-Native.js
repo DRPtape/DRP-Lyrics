@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.22.0 · Spicetify extension
+// DRP Lyrics Native 0.23.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.22.0';
+  const drpVersion='0.23.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.22.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.23.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -815,7 +815,7 @@
       '<p class="motion-status" role="status"></p>';
     const defaults={theme:'album',cardTheme:'lilac',customColor:'#6573dd',stage:'cinema',buttons:'disc',progress:'dot',showStop:true,screenMotion:true,face:'wide',align:'left',motion:'flow',wordMotion:'fill',lineMotion:true,lineGlow:true,lineGlowPower:100,autoPlain:false,wordPower:100,wordSpeed:100,wordEdge:100,glow:true,blur:true,sweep:true,lift:true,breathe:true,calm:false,backdrop:true,size:104,weight:800,space:.55};
     const cardThemes={lilac:['Лаванда','#8478c1','#191724'],...themes,custom:['Свой цвет','#6573dd','#101223']};
-    const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст']};
+    const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст'],framed:['В рамке'],poster:['Под обложкой'],mono:['Монохром']};
     const buttonDesigns={disc:['Круг'],glass:['Стекло'],classic:['Классика'],outline:['Контур'],color:['Акцент'],square:['Квадрат'],dark:['Тушь'],halo:['Неон'],pearl:['Перламутр']};
     const trackDesigns={dot:['Точка'],line:['Линия'],steps:['Штрихи'],beam:['Сияние'],wave:['Волна'],tape:['Кассета'],gradient:['Градиент'],dots:['Бусины'],needle:['Курсор'],double:['Две линии']};
     const palettes=()=>'<div class="swatches">'+Object.entries(cardThemes).map(([v,[name,color,base]])=>
@@ -983,7 +983,7 @@
       italic:false,tracking:0,leading:100,restScale:97,focus:40,pastOpacity:36,futureOpacity:36,
       wordSpace:0,textWidth:100,edgeFade:16,motionPower:100,stagger:100,
       railWidth:100,railGap:100,railPad:9,railRadius:18,railOpacity:13,railLift:0,clockScale:100,idleSeconds:2.5,
-      spinArt:false,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
+      pauseDots:true,spinArt:false,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
       iconSize:100,timeMode:'auto',barContrast:22,barDensity:100,seekTime:true,
       speed:100,softness:100,glowPower:100,liftPower:100,wordOpacity:39,
       cardSize:18,cardHeight:214,cardRadius:14,cardFont:false,cardLens:true,
@@ -1153,7 +1153,7 @@
       group('Смена строк',grid('motion'),'эффект анимация строки прокрутка предпросмотр'),
       group('Прокрутка строк',toggle('lineMotion','Анимировать переходы')+range('speed','Скорость прокрутки')+
         range('motionPower','Размах перехода')+range('stagger','Задержка между строками')+
-        toggle('autoPlain','Прокрутка текста без таймкодов')+'<p>Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.</p>','строки без синхронизации автопрокрутка темп'),
+        toggle('pauseDots','Три точки во вступлении и паузах')+toggle('autoPlain','Прокрутка текста без таймкодов')+'<p>Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.</p>','строки без синхронизации автопрокрутка темп'),
       group('Глубина и свет',toggle('blur','Размытие дальних строк')+range('softness','Сила размытия')+
         toggle('lineGlow','Свечение активной строки')+range('lineGlowPower','Яркость строки'),'строки фокус свечение'),
       '</div><div data-motion-panel="words" hidden>',
@@ -1179,11 +1179,11 @@
       group('Быстрые стили',quickLooks,'пресеты плеер сочетания примерка сбросить стиль'),
       group('Нижняя панель','<p class="panel-status"></p><button class="panel-open primary">Настроить панель</button>'+
         '<button class="panel-reset subtle" hidden>Вернуть стандартную панель</button>'+
-        toggle('sideTools','Боковые элементы внизу')+'<p>В «Кинотеатре» и «Только текст» вернёт источник, сдвиг, лайк и громкость.</p>',
+        toggle('sideTools','Боковые элементы внизу')+'<p>В макетах с нижней панелью вернёт источник, сдвиг, лайк и громкость.</p>',
         'свободное перемещение кнопки добавить свои перенести цвет шрифт размер действие'),
-      group('Расположение управления',grid('stage'),'полный экран оформление компоновка кинотеатр'),
+      group('Расположение управления',grid('stage'),'полный экран оформление компоновка кинотеатр рамка под обложкой монохром'),
       group('Порядок кнопок',controlOrderHTML,'поменять местами пауза назад вперёд стоп порядок перемещение'),
-      group('Вид обложки',grid('artShape')+range('artRadius','Скругление углов')+range('discSize','Центр диска')+toggle('spinArt','Вращать во время музыки')+range('turnSeconds','Время оборота')+range('artGlow','Свет вокруг обложки')+range('artScale','Размер в кинотеатре')+toggle('showAlbum','Показывать альбом')+toggle('showArtist','Показывать исполнителя'),'пластинка обложка форма'),
+      group('Вид обложки',grid('artShape')+range('artRadius','Скругление углов')+range('discSize','Центр диска')+toggle('spinArt','Вращать во время музыки')+range('turnSeconds','Время оборота')+range('artGlow','Свет вокруг обложки')+range('artScale','Размер в макетах с нижней панелью')+toggle('showAlbum','Показывать альбом')+toggle('showArtist','Показывать исполнителя'),'пластинка обложка форма'),
       group('Панель управления',grid('rail')+toggle('showShuffle','Перемешивание')+toggle('showRepeat','Повтор')+toggle('showClock','Время трека')+toggle('showSound','Громкость'),'плеер кнопки стекло панель'),
       group('Кнопки плеера',grid('buttons')+range('iconSize','Размер значков')+toggle('showStop','Показывать кнопку «Стоп»'),'дизайн пауза следующий трек назад воспроизведение'),
       group('Перемотка',grid('progress')+range('barSize','Толщина перемотки')+range('barContrast','Яркость остатка')+
@@ -1192,7 +1192,7 @@
       group('Обложка',toggle('breathe','Уменьшать обложку на паузе')+toggle('backdrop','Фон из цветов обложки')+'<button class="relocate subtle"></button>','плеер анимация расположение слева справа'),
       group('Геометрия панели',range('railWidth','Ширина панели')+range('railGap','Расстояние между кнопками')+
         range('railLift','Отступ снизу')+range('clockScale','Размер времени')+toggle('hideControls','Скрывать при бездействии')+range('idleSeconds','Скрывать через')+
-        '<p>Ширина, расстояния и отступы действуют в режимах «Кинотеатр» и «Только текст».</p>','панель управление отступ время'),
+        '<p>Ширина, расстояния и отступы действуют в макетах с нижней панелью.</p>','панель управление отступ время'),
       group('Фон панели',range('railPad','Внутренний отступ')+range('railRadius','Скругление панели')+range('railOpacity','Плотность фона')+range('railBlur','Размытие фона')+range('railBorder','Яркость рамки')+
         '<p>Цвет фона и времени можно выбрать в разделе «Цвета».</p>','фон кнопки стекло прозрачность радиус'),
       group('Синхронизация',range('offset','Сдвиг текста для этого трека')+'<div class="offset-fine">'+[-200,-50,50,200].map(n=>'<button data-offset="'+n+'">'+(n>0?'+':'')+n+' мс</button>').join('')+'</div><p>Плюс показывает слова раньше, минус — позже.</p><button class="reset-offset subtle">Вернуть исходный сдвиг</button>','задержка тайминг время'),
@@ -1534,7 +1534,7 @@
     .view:not(.grabbing) .cover:is(:hover,:focus-visible) .cover-control{opacity:1;transform:none}
     :host(.wide) .cover:enabled:active{transform:scale(.985)}
     :host(.wide.breathe) .cover.paused:enabled:active{transform:scale(.85)}
-    :host(.wide) .caption .title{font-family:var(--face);font-size:clamp(16px,5.15cqw,35px)}
+    :host(.wide) .caption .title{font-family:"DRP Wide",var(--title);font-size:clamp(16px,5.15cqw,35px)}
     :host(.wide) .rows.plain{mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent);padding-block:3vh}
     :host(.wide) .rows.plain .row{padding-block:max(.22em,var(--space))}
     :host(.wide) .row:disabled{cursor:default}
@@ -2889,6 +2889,101 @@
     .drawer .face [data-value=angeldots] .type-sample{font-size:28px}
     @media(max-height:620px){.drawer nav button{height:clamp(42px,8.5vh,52px);gap:4px}}
     @media(max-width:430px){.winter-sky i{left:60%;width:24px;height:24px}.winter-card label{font-size:14px;padding:0 9px}}
+    /* Dots share the mask, scroll position and alignment of the next phrase. */
+    .pause-dots{
+      position:absolute;display:flex;align-items:center;gap:.56em;font-size:6px;pointer-events:none;
+      color:#fff;transform:translateY(-55%);animation:drp-dot-entry .32s ease-out both
+    }
+    :host(.wide) .pause-dots{font-size:clamp(7px,min(1.05vw,1.9vh),22px);color:var(--ink,#fff)}
+    .pause-dots i{
+      width:1em;height:1em;border-radius:50%;background:currentColor;
+      box-shadow:0 0 .36em currentColor,0 0 .88em color-mix(in srgb,currentColor 60%,transparent);
+      animation:drp-dot-breathe 1.65s ease-in-out infinite
+    }
+    .pause-dots i:nth-child(2){animation-delay:-1.43s}
+    .pause-dots i:nth-child(3){animation-delay:-1.21s}
+    .pause-dots.paused i{animation-play-state:paused}
+    .pause-dots.still,.pause-dots.still i{animation:none}
+    .rows.manual .pause-dots{display:none}
+    .rows.between:not(.manual) .row.past:not(:hover,:focus-visible){opacity:.09;top:-18px}
+    :host(.wide) .rows.between:not(.manual) .row.past:not(:hover,:focus-visible){top:-.38em}
+    :host(.wide) .rows.between:not(.manual) .row:not(.past):first-of-type{opacity:.82}
+    @keyframes drp-dot-entry{from{opacity:0}to{opacity:1}}
+    @keyframes drp-dot-breathe{0%,68%,100%{opacity:.68;scale:.86}26%{opacity:1;scale:1.13}}
+
+    /* The picker mirrors the arrangement of live controls. */
+    .stage :is([data-value=framed],[data-value=poster],[data-value=mono]) .layout-sample{
+      gap:9%;background:linear-gradient(125deg,#704586,#392639 70%,#412028);overflow:hidden
+    }
+    .stage [data-value=mono] .layout-sample{filter:grayscale(1);background:linear-gradient(125deg,#24232a,#686774)}
+    .stage [data-value=framed] .layout-sample{background:linear-gradient(125deg,#246746,#143628)}
+    .stage :is([data-value=framed],[data-value=poster],[data-value=mono]) .layout-sample i:first-child{
+      position:relative;flex:none;margin-bottom:8px;width:23px;height:23px;border-radius:2px;
+      background:radial-gradient(circle at 66% 33%,#ffedcd 0 9%,transparent 10%),linear-gradient(159deg,transparent 58%,#302347 59%),linear-gradient(34deg,#ac5580 42%,transparent 43%),linear-gradient(#896fbe,#ffbea2)
+    }
+    .stage :is([data-value=framed],[data-value=poster],[data-value=mono]) .layout-sample i:first-child:after{
+      content:"";position:absolute;inset:auto 0 -7px;height:5px;
+      background:linear-gradient(90deg,white 45%,#fff5 45%) top/100% 1px no-repeat,linear-gradient(#fffd,#fffd) bottom/55% 2px no-repeat
+    }
+    .stage [data-value=framed] .layout-sample i:first-child{
+      width:20px;height:20px;border:2px solid #9edaae;margin-bottom:10px;
+      background:radial-gradient(circle at 65% 35%,#cefcd0 0 9%,transparent 10%),linear-gradient(145deg,transparent 56%,#092a23 57%),linear-gradient(25deg,#142f22 42%,transparent 43%),linear-gradient(#2f8561,#a6ec7a)
+    }
+    .stage [data-value=framed] .layout-sample i:first-child:after{
+      inset:auto -2px -11px;height:7px;background:linear-gradient(#fff9,#fff9) top/100% 1px no-repeat,radial-gradient(circle,white 35%,transparent 43%) center bottom/6px 5px repeat-x
+    }
+    .stage :is([data-value=framed],[data-value=poster],[data-value=mono]) .layout-sample i+i{width:44%;max-width:44px}
+
+    /* Frame the current artwork without cropping the image or changing the saved shape. */
+    :host(.wide.framed){--side:min(30vw,50vh,calc(77vh - 174px),680px)}
+    :host(.wide.framed:not(.has-video)) .meta{gap:clamp(7px,1.35vh,22px)}
+    :host(.wide.framed) .cover{
+      border:clamp(9px,7cqw,42px) solid #ffffff3b;background-clip:padding-box;
+      box-shadow:0 12px 30px -6px #0007,inset 0 1px 3px #fff3
+    }
+    :host(.wide.framed:not([data-artshape=frame])) .cover{background-color:#fff1}
+    :host(.wide.framed) .byline{margin-top:clamp(2px,.85vh,12px)}
+    :host(.wide.framed) .actions{gap:1.75cqw}
+    :host(.wide.framed) .actions button{background:#ffffff21}
+    :host(.wide.framed) .actions button:hover{background:#ffffff38}
+    :host(.wide.framed) .clock{margin-top:-2px}
+    :host(.wide.framed) .artist{font-size:clamp(13px,4cqw,23px)}
+    :host(.wide.framed) .timeline .seek{--remaining:#ffffff40}
+    :host(.wide.framed:not(.has-video)) .transport{justify-content:space-between}
+    :host(.wide.framed) .sound .volume{--remaining:#ffffff40}
+
+    /* The seek bar stays with the sleeve while the bottom transport fades away. */
+    :host(.wide.sleeve-seek){--side:min(calc(var(--art-width)*1.32),34vw,calc(66vh - 80px))}
+    :host(.wide.sleeve-seek:not(.has-video)) .meta{gap:clamp(3px,.64vh,12px)}
+    :host(.wide.sleeve-seek:not(.has-video)) .byline{margin:0;text-align:center;justify-content:center}
+    :host(.wide.sleeve-seek:not(.has-video)) .caption{max-width:100%;padding-inline:10%}
+    :host(.wide.sleeve-seek:not(.has-video)) .caption .link{text-align:center;margin-inline:auto}
+    :host(.wide.sleeve-seek:not(.has-video)) .caption .title{font-size:clamp(16px,5.5cqw,35px)}
+    :host(.wide.sleeve-seek:not(.has-video)) .actions{position:absolute;right:0;top:0;transition:opacity .24s}
+    :host(.wide.sleeve-seek.controls-idle) .actions{opacity:0;pointer-events:none}
+    :host(.wide.sleeve-seek:not(.has-video)) .album-name{font-size:clamp(10px,3.2cqw,18px)}
+    :host(.wide.sleeve-seek:not(.has-video)) .artist{font-size:clamp(12px,4cqw,24px)}
+    :host(.wide.sleeve-seek.showClock) .meta .timeline{
+      display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;gap:2cqw
+    }
+    :host(.wide.sleeve-seek.showClock) .timeline .clock{display:contents}
+    :host(.wide.sleeve-seek.showClock) .timeline .elapsed{grid-area:1/1}
+    :host(.wide.sleeve-seek.showClock) .timeline .duration{grid-area:1/3}
+    :host(.wide.sleeve-seek.showClock) .timeline .seek{grid-area:1/2}
+    :host(.wide.sleeve-seek:not(.custom-panel)) .timeline .clock{
+      font-size:calc(clamp(10px,3cqw,17px)*var(--clock-scale));color:var(--clockTint)
+    }
+    :host(.wide.sleeve-seek[data-progress=dot]) .timeline .seek{--track-h:calc(var(--bar-height)*.7)}
+    :host(.wide.sleeve-seek[data-progress=dot]) .seek:not(:hover,:active,:focus-visible)::-webkit-slider-thumb{transform:scale(.52)}
+    :host(.wide.sleeve-seek[data-stage=mono]) .bg{filter:grayscale(1) blur(var(--art-blur))}
+    :host(.wide.sleeve-seek[data-stage=mono]) .tint{filter:grayscale(1)}
+    :host(.wide.sleeve-seek[data-stage=mono]:not(.flat)) section:before{
+      background:radial-gradient(ellipse at 56% 50%,#ffffff31,transparent 60%),linear-gradient(160deg,#0002,#0006)
+    }
+    @media (max-height:630px){
+      :host(.wide.sleeve-seek){--side:min(calc(var(--art-width)*1.24),32vw,calc(65vh - 96px))}
+      :host(.wide.framed){--side:min(31vw,calc(100vh - 300px))}
+    }
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <section aria-label="DRP Lyrics">
@@ -2969,7 +3064,7 @@
             <svg class="loud" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 9h4l5-4v14l-5-4H2Z"/><path d="M15 9q3 3 0 6M18 6q6 6 0 12"/></svg>
           </div>
         </div>
-        <div class="rows" tabindex="0" aria-label="Текст песни"><div class="lines"><div class="lens"></div></div></div>
+        <div class="rows" tabindex="0" aria-label="Текст песни"><div class="lines"><div class="lens"></div></div><div class="pause-dots" hidden aria-hidden="true"><i></i><i></i><i></i></div></div>
       </div>
       <footer class="deck" hidden>
         <div class="deck-info">
@@ -4574,8 +4669,10 @@
     function arrangeStage(){
       const desktop=wide&&!compact.matches&&!!document.createComment;
       const skin=desktop&&look.stage==='service'&&look.skin!=='drp'?look.skin:'';
-      const cinema=desktop&&!skin&&look.stage!=='side';
-      const next=skin||(cinema?look.stage:'inline');
+      const framed=desktop&&look.stage==='framed';
+      const cinema=desktop&&!skin&&look.stage!=='side'&&!framed;
+      const sleeve=cinema&&['poster','mono'].includes(look.stage);
+      const next=skin||(cinema||framed?look.stage:'inline');
       host.classList.toggle('text-only',cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
@@ -4592,14 +4689,18 @@
       host.setAttribute('data-skin',skin);
       host.classList.toggle('service',!!skin);
       host.classList.toggle('cinema',cinema);
+      host.classList.toggle('sleeve-seek',sleeve);
+      host.classList.toggle('framed',framed);
       const side=localRead(sidePreference());
-      left=side?side==='left':skin?!['cloud','bandcamp'].includes(skin):look.stage==='cinema';
+      left=side?side==='left':skin?!['cloud','bandcamp'].includes(skin):look.stage==='cinema'||framed||sleeve;
       finishSlide();sideLabels();
       deck.hidden=!cinema;
       if(skin)placeService(move);
       else if(cinema){
         move(badge,q('.deck-info'),q('.nudge'));
-        for(const el of [q('.timeline'),q('.transport')])move(el,q('.deck-center'));
+        if(sleeve)move(q('.timeline'),panel,q('.byline'));
+        else move(q('.timeline'),q('.deck-center'));
+        move(q('.transport'),q('.deck-center'));
         for(const el of [save,q('.sound'),videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
       }
       if(activePane!=='lyrics')setPane('lyrics');
@@ -6423,14 +6524,70 @@
     }
     let lastPos=null, lastY=0, motions=[], band=[], follow=null,overlap=[];
     function cancelMotion(){for(const a of motions)a.cancel();motions=[];}
+    // The indicator is a sibling of the lyric list. It never becomes a lyric,
+    // a seek target, a line in the listening log or part of an exported file.
+    const pauseDots=q('.pause-dots');
+    let inBreak=false,firstVoice=0;
+    function introEnd(data){
+      const first=data[0];
+      if(!Number.isFinite(first?.time))return 0;
+      let start=first.words?.[0]?.time;
+      if(!Number.isFinite(start)||start<first.time)return first.time;
+      if(Array.isArray(first.backing))for(const bg of first.backing){
+        if(Number.isFinite(bg?.time))start=Math.min(start,bg.time);
+      }
+      return Math.min(start,data[1]?.time??Infinity);
+    }
+    function partFinish(part){
+      const word=part.words?.at(-1);
+      const start=Math.max(part.time,Number.isFinite(word?.time)?word.time:0);
+      const end=Math.max(Number.isFinite(part.end)?part.end:0,Number.isFinite(word?.end)?word.end:0);
+      if(end>start)return end;
+      // Line-only LRC has no end cue. Leave a generous reading window for the
+      // whole line (or the final timed word), then require a further 3 s of space.
+      const length=(word?.text||part.text).length;
+      return start+(word?Math.max(1800,length*170):Math.max(6000,length*155));
+    }
+    function phraseFinish(line){
+      let end=partFinish(line);
+      if(Array.isArray(line.backing))for(const bg of line.backing){
+        if(Number.isFinite(bg?.time)&&typeof bg.text==='string')end=Math.max(end,partFinish(bg));
+      }
+      return end;
+    }
+    function hasBreak(i,t){
+      if(!look.pauseDots||!Number.isFinite(rows[0]?.time))return false;
+      if(i<0)return firstVoice>=800;
+      // The end of an incomplete line-only transcript isn't proof of an outro.
+      if(!rows[i+1]&&!rows[i].last)return false;
+      const until=rows[i+1]?.time??durationMs();
+      const end=rows[i].voicesUntil;
+      // Let the final word settle before the outro fades in.
+      const tail=rows[i+1]?0:400;
+      return until-end>=3000&&t>=end+tail&&t<until;
+    }
+    function placeDots(b,target){
+      pauseDots.hidden=!inBreak;
+      box.classList.toggle('between',inBreak);
+      if(!inBreak||!b)return;
+      const style=getComputedStyle(b);
+      pauseDots.style.left=lines.offsetLeft+'px';
+      pauseDots.style.width=lines.offsetWidth+'px';
+      pauseDots.style.paddingInline=style.paddingLeft;
+      pauseDots.style.justifyContent=({center:'center',right:'flex-end',end:'flex-end'})[style.textAlign]||'flex-start';
+      pauseDots.style.top=(target+lines.offsetTop)+'px';
+      pauseDots.classList.toggle('still',quiet());
+    }
     function draw(data) {
       currentLines=data;
       if(editing)syncTrack();
       box.classList.toggle('plain',!!data.length&&data.every(line=>!Number.isFinite(line.time)));
       cancelMotion();lastY=0;band=[];lastPos=null;follow=null;
       lines.replaceChildren(lens);lens.style.opacity='0';
-      active=-1;overlap=[];manual=0;box.classList.toggle('manual',false);layout();
+      active=-1;overlap=[];manual=0;inBreak=false;pauseDots.hidden=true;box.classList.toggle('manual',false);layout();
       const batch=document.createDocumentFragment?.()||lines;
+      firstVoice=introEnd(data);
+      let voicesUntil=0;
       rows=data.map((line,i)=>{
         const b=document.createElement('button');
         b.className='row';if(Number.isFinite(line.time))b.setAttribute('data-stamp',clock(line.time));b.disabled=!Number.isFinite(line.time);
@@ -6442,7 +6599,10 @@
         b.onclick=()=>{if(safeItem()&&track===uri&&!b.disabled){
           manual=0;box.classList.toggle('manual',false);layout();
           player()?.seek(clamp(Math.round(line.time-readingOffset),0,durationMs()||36000000));}};
-        const until=line.end??data[i+1]?.time??durationMs();
+        const nextTime=data[i+1]?.time??durationMs();
+        const finish=Number.isFinite(line.time)?phraseFinish(line):0;
+        voicesUntil=Math.max(voicesUntil,finish);
+        const until=line.end??(data[i+1]&&nextTime-finish>=3000?finish:nextTime);
         const spans=[];
         function put(part,container){
           let cursor=0;
@@ -6457,7 +6617,7 @@
           if(cursor<part.text.length)container.append(part.text.slice(cursor));
         }
         put(line,b);
-        let last=line.end||0;
+        let last=Math.max(line.end||0,line.words?.at(-1)?.end||0);
         if(Array.isArray(line.backing))for(const bg of line.backing){
           if(typeof bg?.text!=='string'||!Number.isFinite(bg.time))continue;
           const el=document.createElement('span');el.className='backing';
@@ -6465,7 +6625,7 @@
           last=Math.max(last,bg.end||bg.words?.at(-1)?.end||0);
         }
         batch.append(b);
-        return {b,time:line.time,spans,last};
+        return {b,time:line.time,spans,last,voicesUntil};
       });
       if(batch!==lines)lines.append(batch);
       box.classList.toggle('prelude',false);
@@ -6479,6 +6639,7 @@
     }
     // Give the upcoming phrase its final geometry without faking a cue or lighting words early.
     function anchorIndex(){
+      if(inBreak)return active+1;
       return active<0&&Number.isFinite(rows[0]?.time)?0:active;
     }
     function depths(){
@@ -6503,14 +6664,19 @@
     function align(animate){
       const h=box.clientHeight;
       if(!h)return;
-      const anchor=anchorIndex(),b=rows[anchor]?.b;
+      const anchor=anchorIndex(),outro=inBreak&&anchor===rows.length;
+      const b=rows[outro?anchor-1:anchor]?.b;
       const focus=wide?look.focus/100:.36;
       const prevScroll=box.scrollTop, oldY=lastY, oldHeight=lens.offsetHeight;
       if(snap){
-        lines.style.paddingTop=wide&&Number.isFinite(rows[0]?.time)?Math.round(h*focus)+'px':'0';
+        const first=rows[0]?.time;
+        lines.style.paddingTop=wide&&Number.isFinite(first)?Math.round(h*focus)+'px':
+          look.pauseDots&&firstVoice>=800?'32px':'0';
         lines.style.paddingBottom=rows.length&&Number.isFinite(rows[0].time)?Math.round(h*(1-focus))+'px':'0';
       }
-      const target=b?.offsetTop||0, height=b?.offsetHeight||0;
+      const height=outro?0:b?.offsetHeight||0;
+      const target=(b?.offsetTop||0)+(outro?b.offsetHeight+16:0);
+      placeDots(b,target);
       let top=Math.max(0,target+lines.offsetTop+(height>h*.83?-(h*.055):height/2-h*focus));
       follow=null;
       if(wide&&b&&height>h*.72){
@@ -6518,6 +6684,10 @@
         const row=rows[anchor],start=row.time,until=rows[anchor+1]?.time??row.spans.at(-1)?.end;
         top=Math.max(0,target+lines.offsetTop-h*.115);
         if(until>start)follow={top,travel:height-h*.72,start,span:until-start};
+      }
+      if(!outro&&Number.isFinite(rows[anchor]?.time)&&look.pauseDots){
+        // Keep the dots inside the visible part of the mask even for tall verses.
+        top=Math.min(top,Math.max(0,target+lines.offsetTop-h*.10));
       }
       const motion=animate&&look.lineMotion&&b&&!quiet()&&!!b.animate&&!manual;
       const carry=new Map();
@@ -6528,7 +6698,7 @@
       if(!manual)box.scrollTop=b?top:0;
       const delta=box.scrollTop-prevScroll;
       lastY=target;
-      lens.style.opacity=b&&active>=0&&!wide?'1':'0';
+      lens.style.opacity=b&&active>=0&&!inBreak&&!wide?'1':'0';
       lens.style.transform='translateY('+target+'px)';
       lens.style.height=height+'px';
       if(motion){
@@ -6562,6 +6732,7 @@
       const t=pos+readingOffset;
       let i=rows.length-1;
       while(i>=0&&(!Number.isFinite(rows[i].time)||rows[i].time>t))i--;
+      if(i===0&&look.pauseDots&&firstVoice>=800&&t<firstVoice)i=-1;
       if(lastPos!==null&&(Math.abs(pos-lastPos)>1200||pos<lastPos-150)){
         if(manual||Math.abs(i-active)!==1||pos<lastPos)layout();
         manual=0;
@@ -6569,10 +6740,13 @@
       lastPos=pos;
       if(manual&&manual<=now){manual=0;layout();}
       if(dirty&&!manual)box.classList.toggle('manual',false);
-      const changed=i!==active, previous=active;
+      const resting=hasBreak(i,t),wasResting=inBreak;
+      const changed=i!==active||resting!==inBreak, previous=active;
+      inBreak=resting;
+      if(inBreak)pauseDots.classList.toggle('paused',!read(()=>player()?.isPlaying(),false));
       if(changed){
         rows[active]?.b.removeAttribute('aria-current');
-        active=i;rows[i]?.b.setAttribute('aria-current','true');
+        active=i;if(!inBreak)rows[i]?.b.setAttribute('aria-current','true');
         dirty=true;
       }
       sampleListening(now,pos);
@@ -6583,7 +6757,7 @@
       for(const row of live)if(!overlap.includes(row)||changed)row.b.setAttribute('aria-current','true');
       overlap=live;
       if(dirty){
-        depths();align(!snap&&changed&&previous>=0&&Math.abs(i-previous)<=3);
+        depths();align(!snap&&changed&&!wasResting&&previous>=0&&Math.abs(i-previous)<=3);
       }
       if(follow&&!manual){
         let fraction=clamp((t-follow.start)/follow.span,0,1);
@@ -6598,7 +6772,7 @@
         }
         return;
       }
-      if(!look.sweep)return;
+      if(inBreak||!look.sweep)return;
       for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t+40);
     }
     function animate(ts){
@@ -6659,7 +6833,7 @@
       mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
     };
     function browse(){
-      if(active<0&&!(look.autoPlain&&rows.length))return;
+      if(active<0&&!inBreak&&!(look.autoPlain&&rows.length))return;
       manual=performance.now()+3500;
       cancelMotion();box.classList.toggle('manual',true);
     }

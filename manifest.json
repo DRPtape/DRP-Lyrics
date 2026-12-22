@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,10 +23,10 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-p81rYl6q4pql21glD9POH1X5QdVi5Z1UZYWtZzf2Qw1SZihy6w999DmYFpLPigF/",
+  "drpIntegrity": "sha384-f3yMI2f2CfgNecIloM9npbuwU15WAtsYNat5uw2y6fvwQplHR7FMCwT3R8iB2DDL",
   "drpNotes": [
-    "В «Аналитике» появились время с текстом, активные дни, топ треков и артистов. Данные хранятся на этом ПК.",
-    "Включи «Новый год» в галерее. Снегопад и сугробы настраиваются отдельно.",
-    "В разделе «Стиль → Шрифт → Арт» доступны девять новых начертаний с кириллицей."
+    "В плеере появились три макета с обложкой. Попробуй «В рамке», «Под обложкой» и «Монохром».",
+    "Три светящиеся точки отмечают вступление и длинные паузы. Их можно выключить в настройках движения строк.",
+    "Новый шрифт применяется только к тексту песни. Название под обложкой сохраняет своё начертание."
   ]
 }
