@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.16.1 · Spicetify extension
+// DRP Lyrics Native 0.17.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.16.1';
+  const drpVersion='0.17.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.16.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.17.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -825,7 +825,7 @@
       italic:false,tracking:0,leading:100,restScale:97,focus:40,pastOpacity:36,futureOpacity:36,
       speed:100,softness:100,glowPower:100,liftPower:100,wordOpacity:39,
       cardSize:18,cardHeight:214,cardRadius:14,cardFont:false,cardLens:true,
-      artRadius:4,artScale:100,showArtist:true,showAlbum:true,showRepeat:true,showShuffle:true,
+      artRadius:4,artScale:100,showArtist:true,showAlbum:true,showRepeat:false,showShuffle:true,sideTools:false,customPanel:null,
       showClock:true,showSound:true,barSize:100,shadeDepth:0,artBlur:100,saturation:100
     });
     const pct=(a,b)=>[a,b,1,' %'];
@@ -847,7 +847,7 @@
       soft:['Мягкий','"Segoe UI Variable Text","Segoe UI",sans-serif']});
     // Layout and personal colours are independent. Older profiles keep their original stage.
     function design(name,accent,top,base,settings){
-      return {name,accent,top,base,settings:{stage:'service',accentColor:accent,barColor:accent,topColor:top,baseColor:base,
+      return {name,accent,top,base,settings:{stage:'service',showRepeat:true,accentColor:accent,barColor:accent,topColor:top,baseColor:base,
         cardTheme:'custom',customColor:accent,theme:'minimal',face:'system',size:64,weight:700,progress:'line',
         buttons:'classic',glow:false,showStop:false,blur:false,breathe:false,backdrop:false,focus:46,restScale:100,
         pastOpacity:54,futureOpacity:54,space:.42,artRadius:2,motion:'slide',...settings}};
@@ -909,7 +909,9 @@
       if(!input||typeof input!=='object')return clean;
       for(const k of Object.keys(defaults)){
         const v=input[k];
-        if(k==='controlOrder'){
+        if(k==='customPanel'){
+          const panel=validPanel(v);if(panel)clean[k]=panel;
+        }else if(k==='controlOrder'){
           if(typeof v==='string'&&v.split(',').sort().join(',')===[...baseOrder].sort().join(','))clean[k]=v;
         }else if(k==='customColor'||Object.hasOwn(paintLabels,k)){
           if(typeof v==='string'&&/^#[\da-f]{6}$/i.test(v))clean[k]=v;
@@ -954,6 +956,10 @@
         '<p class="release-hint"></p><p class="release-status" role="status" aria-live="polite">Проверь, вышла ли новая версия.</p>'+
         '<ul class="release-notes" hidden></ul>',
         'версия скачать обновить обновления update marketplace автоматические уведомления вручную'),
+      group('Нижняя панель','<p class="panel-status"></p><button class="panel-open primary">Настроить панель</button>'+
+        '<button class="panel-reset subtle" hidden>Вернуть стандартную панель</button>'+
+        toggle('sideTools','Боковые элементы внизу')+'<p>В «Кинотеатре» и «Только текст» вернёт источник, сдвиг, лайк и громкость.</p>',
+        'свободное перемещение кнопки добавить свои перенести цвет шрифт размер действие'),
       group('Расположение управления',grid('stage'),'полный экран оформление компоновка кинотеатр'),
       group('Порядок кнопок',controlOrderHTML,'поменять местами пауза назад вперёд стоп порядок перемещение'),
       group('Вид обложки',grid('artShape')+range('artRadius','Скругление углов')+range('artScale','Размер в кинотеатре')+toggle('showAlbum','Показывать альбом')+toggle('showArtist','Показывать исполнителя'),'пластинка обложка форма'),
@@ -2063,6 +2069,95 @@
      :host(.wide.has-video[data-skin]) section>.view{grid-template-rows:minmax(0,1.6fr) auto minmax(0,1fr) auto auto}
     }
     @media(max-width:410px){:host(.wide) header .source-credit{display:none}}
+    .drawer .setting.standard-only{display:none}
+    /* Keep the album palette, artwork and lyrics independent of the controls. */
+    :host(.wide.cinema:not(.side-tools)) .deck-info,
+    :host(.wide.cinema:not(.side-tools)) .deck-right :is(.save,.sound){display:none}
+    :host(.wide.cinema:not(.side-tools)) .deck-center{grid-column:2}
+    :host(.wide.cinema:not(.side-tools)) .deck{grid-template-columns:1fr min(82vw, max(32vw,360px),760px) 1fr}
+    :host(.wide.cinema:not(.side-tools)) .deck-right{
+      position:absolute;right:clamp(16px,3vw,64px);top:clamp(12px,2vh,30px);min-height:0;
+      gap:6px;z-index:3;color:white
+    }
+    :host(.wide.cinema:not(.side-tools):not(:fullscreen)) .deck-right{right:max(152px,7vw)}
+    :host(.wide.cinema:not(.side-tools)) .deck .expand{width:clamp(34px,2.7vw,46px);height:clamp(34px,2.7vw,46px)}
+    :host(.wide.cinema:not(.side-tools)) .deck .transport button{color:var(--controlColor)}
+    :host(.wide.cinema:not(.side-tools)[data-buttons=disc]) .deck .transport .play,
+    :host(.wide.cinema:not(.side-tools)[data-buttons=square]) .deck .transport .play{color:#000}
+    :host(.wide.cinema:not(.side-tools)[data-buttons=color]) .deck .transport .play{color:var(--button-ink)}
+    :host(.wide.cinema:not(.side-tools)) .deck .clock{color:#fff}
+    :host(.wide.cinema:not(.side-tools)) .deck .transport button[aria-pressed=true]:before,
+    .panel-key[aria-pressed=true]:before{content:"";position:absolute;bottom:2px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
+    :host(.wide.cinema:not(.side-tools)) .transport button{position:relative}
+    :host(.wide.custom-panel) .transport{visibility:hidden;pointer-events:none}
+    :host(.wide.custom-panel) .timeline .clock{
+      font:650 var(--panel-time-size)/1.22 var(--panel-time-face);font-variant-numeric:tabular-nums;color:var(--panel-time-color)
+    }
+    :host(.wide.custom-panel[data-progress]) .timeline .seek{--played:var(--panel-line)}
+    :host(.wide.custom-panel) .timeline .seek::-webkit-slider-thumb{background:var(--panel-line)}
+    .panel-board{position:absolute;inset:0;pointer-events:none;z-index:3;transition:opacity .2s}
+    .panel-row{position:absolute;left:0;top:0;width:max-content;max-width:100%;display:flex;align-items:center;
+      justify-content:center;gap:clamp(4px,1vw,24px);flex-wrap:wrap;max-height:42%;overflow:auto;scrollbar-width:thin}
+    .panel-key{
+      pointer-events:auto;position:relative;flex:none;width:var(--diameter);height:var(--diameter);
+      max-width:100%;max-height:100%;font-size:min(var(--label-size),var(--diameter));font-weight:700;line-height:1;
+      transition:filter .15s,scale .15s;white-space:nowrap;touch-action:none;user-select:none
+    }
+    .panel-key.has-label{width:max-content;min-width:var(--diameter);padding:0 .82em;overflow:hidden}
+    .panel-board>.panel-key{position:absolute}
+    .panel-key svg{width:56%;height:56%}
+    .panel-key:is([data-action=play],[data-action=prev],[data-action=next],[data-action=stop]) svg,
+    .panel-key[data-action=save][aria-pressed=true] svg{fill:currentColor;stroke:none}
+    .panel-key[data-action=mute] .off,.panel-key[data-action=mute][aria-pressed=true] .low{display:none}
+    .panel-key[data-action=mute][aria-pressed=true] .off{display:block}
+    .panel-key.single:after{content:"1";position:absolute;font:bold 10px var(--body);top:2px;right:3px}
+    .panel-key:disabled{opacity:.42}
+    :host(:not(.panel-editing)) .panel-key:enabled:hover{scale:1.07;filter:brightness(1.13) drop-shadow(0 1px 5px #0005)}
+    :host(:not(.panel-editing)) .panel-key:enabled:active{scale:.95}
+    :host(.controls-idle) .panel-board,:host(.video-zoom) .panel-board{opacity:0}
+    :host(.controls-idle) .panel-key,:host(.video-zoom) .panel-key{pointer-events:none}
+    :host(.panel-editing) .panel-board{pointer-events:auto;background:#06081330;z-index:12}
+    :host(.panel-editing) .panel-key{cursor:grab;outline:1px dashed #ffffff80;outline-offset:-1px}
+    :host(.panel-editing) .panel-key.picked{outline:2px solid #56f499;box-shadow:inset 0 0 0 3px #0f1919,0 0 0 3px #07141344;z-index:1}
+    :host(.panel-moving) .panel-key.picked{cursor:grabbing}
+    :host(.panel-moving) .panel-tools{opacity:.14;pointer-events:none}
+    .panel-tools{
+      position:absolute;z-index:13;width:min(322px,100%);max-height:calc(100% - 16px);display:flex;flex-direction:column;
+      border-radius:19px;border:1px solid #ffffff25;background:linear-gradient(145deg,#27282cfb,#16171bf9);
+      color:#fafafe;box-shadow:0 12px 52px #0007;font:600 13px/1.35 var(--body);transition:opacity .15s;overflow:hidden;color-scheme:dark
+    }
+    .panel-tools .panel-grip,.panel-line,.panel-tools label,.panel-colors{display:flex;align-items:center;gap:9px}
+    .panel-grip{padding:10px 15px;border-bottom:1px solid #fff1;cursor:grab;user-select:none;touch-action:none;font-size:16px}
+    .panel-grip span{font-size:19px;color:#ffffff82}
+    .panel-grip .panel-flip{margin-left:auto;min-width:32px;padding:0;font:20px/1 var(--body)}
+    .panel-body{padding:13px 15px 10px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+    .panel-tools p{font-size:12px;font-weight:500;line-height:1.4;margin:0 0 12px;color:#ced0d5}
+    .panel-tools :is(button,input,select){min-width:0;color:inherit;font:inherit;accent-color:#34de7a}
+    .panel-tools :is(button,select,input:not([type=range],[type=checkbox])){background:#ffffff10;border:1px solid #ffffff10;border-radius:9px;height:32px;padding:0 9px}
+    .panel-tools button:enabled:hover{background:#ffffff20}
+    .panel-tools button:disabled{opacity:.43}
+    .panel-tools select{cursor:pointer;flex:1}
+    .panel-tools option{color:#fff;background:#23242a}
+    .panel-tools .panel-line+.panel-line{margin-top:7px}
+    .panel-line button{font-weight:700;flex:1}
+    .panel-line .panel-add{flex:none;color:#68efa0}
+    .panel-line .panel-delete{color:#ffb8b8}
+    .panel-fields{margin-top:14px;padding-block:9px 5px;border-block:1px solid #fff2}
+    .panel-tools label{min-height:38px;justify-content:space-between;color:#e3e4e6}
+    .panel-tools label select,.panel-tools label input:not([type=color],[type=checkbox]){width:67%;flex:none}
+    .panel-tools label input[type=range]{width:42%;margin-left:auto;height:20px;appearance:auto}
+    .panel-tools label input[type=range]::-webkit-slider-runnable-track{background:initial;height:initial}
+    .panel-tools label input[type=range]::-webkit-slider-thumb{appearance:auto;transform:none;margin:0}
+    .panel-tools output{width:42px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+    .panel-tools .panel-colors input[type=color]{height:26px;width:42px;padding:0 2px;background:#ffffff14;border-radius:7px}
+    .panel-tools input[type=color]::-webkit-color-swatch{border:none;border-radius:4px}
+    .panel-colors label+label{margin-left:auto}
+    .panel-tools summary{padding:10px 0 4px;cursor:pointer}
+    .panel-tools .panel-error{color:#ffb8b8}
+    .panel-end{padding:11px 15px 14px;border-top:1px solid #ffffff18}
+    .panel-tools .panel-end button{height:36px;border-radius:24px}
+    .panel-tools .panel-end .panel-apply,.panel-tools .panel-end .panel-apply:enabled:hover{color:#04160b;background:#33e17b}
+    .panel-tools .panel-end .panel-apply:enabled:hover{background:#67f19e}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <section aria-label="DRP Lyrics">
@@ -2194,6 +2289,8 @@
         <p class="video-error" role="alert" hidden></p>
         <p class="video-privacy">Файл не загружается в сеть. Привязка действует до закрытия Spotify. Звук идёт из Spotify.</p>
       </div>
+      <div class="panel-board" hidden><div class="panel-row"></div></div>
+      <div class="panel-tools" role="dialog" aria-modal="true" aria-label="Настроить панель" hidden></div>
       ${drawerHTML}
     </section>`;
     const q=s=>root.querySelector(s), box=q('.rows'), lines=q('.lines'), lens=q('.lens');
@@ -2318,7 +2415,7 @@
     }
     demoPlay.onclick=previewMotion;
     function syncPrefs(){
-      syncStudio();motionStatus();
+      syncStudio();motionStatus();syncPanelSettings();
       for(const el of all('[data-choice]'))el.setAttribute('aria-pressed',String(String(look[el.dataset.choice])===el.dataset.value));
       for(const el of all('[data-flag]'))el.checked=look[el.dataset.flag];
       for(const el of all('[data-range]')){
@@ -2584,6 +2681,7 @@
     syncUpdateMode();
 
     function releaseBlocker(){
+      if(panelDraft)return 'Сохрани или отмени изменения панели перед обновлением.';
       if(drafts.size)return 'Сохрани или сбрось черновики текста перед обновлением.';
       if(!q('.storage-warning').hidden)return 'Сначала сохрани настройки. Есть несохранённые изменения.';
       if(!entry.hidden||pairing||pairCode.value?.trim())return 'Заверши редактирование или подключение перед обновлением.';
@@ -3299,8 +3397,8 @@
     }
     function updateIdleControls(now){
       if(!wide||closingStage)return;
-      if(editing||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
-          (keyboardNav&&root.activeElement?.closest?.('.deck,.timeline,.transport,.sound,.video-bar'))){
+      if(editing||panelDraft||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
+          (keyboardNav&&root.activeElement?.closest?.('.deck,.timeline,.transport,.sound,.video-bar,.panel-board'))){
         idleAt=now+controlsIdleMs;
         setControlsHidden(false);
         return;
@@ -3378,7 +3476,7 @@
       const cinema=desktop&&!skin&&look.stage!=='side';
       const next=skin||(cinema?look.stage:'inline');
       host.classList.toggle('text-only',cinema&&look.stage==='focus');
-      if(next===arrangement){syncVideo();return;}
+      if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
       closeVideoMenu();
       finishSlide();closeOptions();
@@ -3404,7 +3502,7 @@
         for(const el of [save,q('.sound'),videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
       }
       if(activePane!=='lyrics')setPane('lyrics');
-      syncVideo();
+      syncVideo();syncPanel();
       layout();
     }
     function changeOffset(delta){
@@ -3449,7 +3547,8 @@
         {opacity:1,transform:'none',filter:'blur(0)'}],530,35);
       run(box,[{opacity:0,transform:'translateY(24px)',filter:'blur(10px)'},
         {opacity:1,transform:'none',filter:'blur(0)'}],550,165);
-      run(deck.hidden?header:deck,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],360,85);
+      const bar=deck.hidden?header:!service&&!look.sideTools?q('.deck-center'):deck;
+      run(bar,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],360,85);
     }
     function closeStage(){
       if(!wide||closingStage)return;
@@ -4002,6 +4101,329 @@
       const path=e.composedPath();
       if(!path.includes(videoMenu)&&!path.includes(videoTrigger))closeVideoMenu();
     });
+    // Stored layouts contain only known actions and presentation values. The native
+    // transport remains the source of truth for playback, icons and pressed states.
+    function panelActions(){
+      return {...controlNames,play:'Пуск / пауза',save:'Любимые треки',mute:'Вкл. / выкл. звук',
+        rewind:'Назад на 10 секунд',forward:'Вперёд на 10 секунд',quieter:'Тише на 5 %',louder:'Громче на 5 %',
+        earlier:'Сдвиг текста −100 мс',later:'Сдвиг текста +100 мс','offset-value':'Сбросить сдвиг',
+        source:'Источник текста',swap:'Переместить обложку',edit:'Открыть редактор',full:'Полный экран',expand:'Закрыть плеер'};
+    }
+    function validPanel(input){
+      if(!input||!Array.isArray(input.items)||!input.items.length||input.items.length>24)return null;
+      const actions=panelActions(),number=(v,min,max,d)=>Number.isFinite(v)?clamp(v,min,max):d;
+      const hex=(v,d)=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v)?v:d;
+      const face=v=>typeof v==='string'&&Object.hasOwn(faces,v)?v:'spotify';
+      const items=[];
+      for(const a of input.items){
+        if(!a||typeof a.action!=='string'||!Object.hasOwn(actions,a.action))return null;
+        const disc=a.action==='play',pinned=Number.isFinite(a.x)&&Number.isFinite(a.y);
+        items.push({action:a.action,text:typeof a.text==='string'?a.text.trim().slice(0,32):'',
+          size:number(a.size,26,112,disc?62:42),fontSize:number(a.fontSize,10,40,15),face:face(a.face),
+          color:hex(a.color,disc?'#000000':'#ffffff'),fill:hex(a.fill,disc?'#ffffff':'#25252b'),
+          solid:typeof a.solid==='boolean'?a.solid:disc,radius:number(a.radius,0,56,56),
+          x:pinned?clamp(a.x,0,1):null,y:pinned?clamp(a.y,0,1):null});
+      }
+      return {items,clockSize:number(input.clockSize,10,32,13),clockFace:face(input.clockFace),
+        clockColor:hex(input.clockColor,'#ffffff'),lineColor:hex(input.lineColor,'#ffffff')};
+    }
+    const panelBoard=q('.panel-board'),panelRow=q('.panel-row'),tools=q('.panel-tools'),transport=q('.transport');
+    const actionsForPanel=panelActions();
+    const actionText={rewind:'−10 с',forward:'+10 с',quieter:'−5 %',louder:'+5 %',earlier:'−100 мс',later:'+100 мс'};
+    let panelDraft=null,shownPanel=null,picked=0,panelDrag=null,toolDrag=null;
+    const panelNodes=new Map();
+    function starterPanel(){
+      const items=[];
+      for(const action of look.controlOrder.split(',')){
+        const el=q('.transport .'+action);
+        if(!el.offsetWidth)continue;
+        const disc=action==='play'&&['disc','square','color'].includes(look.buttons);
+        items.push({action,size:el.offsetWidth,solid:disc,radius:look.buttons==='square'?12:56,
+          color:disc?'#000000':colorsOf(look).controlColor,fill:look.buttons==='color'?colorsOf(look).accentColor:'#ffffff'});
+      }
+      if(!items.length)items.push({action:'play'});
+      return validPanel({items,lineColor:colorsOf(look).barColor,
+        clockSize:parseFloat(getComputedStyle(q('.clock')).fontSize)});
+    }
+    function syncPanelSettings(){
+      const custom=look.customPanel;
+      q('.panel-status').textContent=compact.matches?'Увеличь окно для свободной расстановки кнопок.':
+        custom?'Своя раскладка · '+custom.items.length+' из 24. Перемещай кнопки мышью или стрелками.':
+        'Добавляй кнопки и перетаскивай их в любое место окна. Меняй подписи, шрифты и цвета.';
+      q('.panel-open').disabled=compact.matches;
+      q('.panel-open').textContent=custom?'Изменить раскладку':'Настроить панель';
+      for(const field of all('[data-flag=showShuffle],[data-flag=showRepeat],[data-flag=showStop]'))
+        field.closest('label').hidden=!!custom&&!compact.matches;
+      for(const sel of ['.order-preview','.buttons']){
+        const group=q(sel)?.closest?.('.setting');
+        if(document.createComment&&group)group.classList.toggle('standard-only',!!custom&&!compact.matches);
+      }
+      q('.panel-reset').hidden=!custom;
+    }
+    q('.panel-reset').onclick=()=>adjust('customPanel',null);
+    function panelAction(action){
+      if(!wide||panelDraft||stopped)return;
+      if(action==='source'){tab='sources';showEditor(true);return;}
+      if(action==='rewind'||action==='forward'){
+        if(!safeItem()||!durationMs())return;
+        drag=false;manual=0;player()?.seek(clamp(progressMs()+(action==='rewind'?-10000:10000),0,durationMs()));layout();
+      }else if(action==='louder'||action==='quieter'){
+        player()?.setVolume?.(clamp(Number(volume.value)+(action==='louder'?.05:-.05),0,1));
+      }else q('.'+action).click();
+      lastControls=-Infinity;
+    }
+    function syncPanelIcons(){
+      if(!shownPanel)return;
+      for(const [a,btn] of panelNodes){
+        const k=a.action,el=k==='source'||['rewind','forward','quieter','louder'].includes(k)?null:q('.'+k);
+        const pressed=el?.getAttribute('aria-pressed');
+        const title=el?.title||actionsForPanel[k];
+        const text=a.text||actionText[k]||(k==='offset-value'?el.textContent:k==='source'?(badge.hidden?'Источник':badge.textContent):'');
+        const icon=text?null:el?.querySelector('svg');
+        const disabled=el?el.disabled||k==='swap'&&(service==='tidal'||look.stage==='focus'):
+          ['rewind','forward'].includes(k)?!safeItem()||!durationMs():k!=='source'&&typeof player()?.setVolume!=='function';
+        const signature=[k,title,pressed,text,disabled,icon?.querySelector('path')?.getAttribute('d')].join('|');
+        if(btn._state===signature)continue;
+        btn._state=signature;btn.disabled=!panelDraft&&!!disabled;
+        if(pressed!=null)btn.setAttribute('aria-pressed',pressed);else btn.removeAttribute('aria-pressed');
+        btn.dataset.action=k;
+        label(btn,text?text+' · '+title:title);
+        if(icon)btn.replaceChildren(icon.cloneNode(true));else btn.textContent=text||title;
+        btn.classList.toggle('has-label',!icon);
+        btn.classList.toggle('single',k==='repeat'&&el.classList.contains('one'));
+      }
+      positionPanelRow();
+    }
+    function positionPanelRow(){
+      if(!shownPanel)return;
+      if(!panelRow.childElementCount){
+        if(transport.style.minHeight)transport.style.minHeight='';
+        return;
+      }
+      // Leave native control space in every skin, including layouts next to the cover.
+      const h=panelRow.offsetHeight;
+      if(transport.style.minHeight!==h+'px')transport.style.minHeight=h+'px';
+      const rect=transport.getBoundingClientRect(),area=panelBoard.getBoundingClientRect();
+      const x=clamp(rect.left+rect.width/2-area.left,panelRow.offsetWidth/2,area.width-panelRow.offsetWidth/2);
+      const y=clamp(rect.top+rect.height/2-area.top,h/2,area.height-h/2);
+      const pos='translate('+Math.round(x)+'px, '+Math.round(y)+'px) translate(-50%, -50%)';
+      if(panelRow.style.transform!==pos)panelRow.style.transform=pos;
+    }
+    // Percentages of the remaining travel keep the whole key on screen after resizing.
+    function putPanelKey(el,x,y){
+      el.style.left=x*100+'%';el.style.top=y*100+'%';
+      el.style.transform='translate('+(-100*x)+'%,'+(-100*y)+'%)';
+    }
+    function stylePanelKey(a,btn){
+      btn.style.setProperty('--diameter',a.size+'px');
+      btn.style.setProperty('--label-size',a.fontSize+'px');
+      btn.style.fontFamily=faces[a.face][1];
+      btn.style.borderRadius=a.radius+'px';btn.style.color=a.color;
+      btn.style.background=a.solid?a.fill:'transparent';
+      if(a.x!==null)putPanelKey(btn,a.x,a.y);
+      btn._state=null;
+    }
+    function drawPanel(panel){
+      panelNodes.clear();panelRow.replaceChildren();panelBoard.replaceChildren(panelRow);
+      shownPanel=panel;
+      transport.style.minHeight='';
+      panelBoard.hidden=!panel;
+      host.classList.toggle('custom-panel',!!panel);
+      if(!panel)return;
+      for(const a of panel.items){
+        const btn=document.createElement('button');
+        btn.className='panel-key';stylePanelKey(a,btn);
+        btn.onclick=()=>panelDraft?selectPanelKey(a):panelAction(a.action);
+        btn.onpointerdown=e=>beginPanelMove(e,a,btn);
+        (a.x===null?panelRow:panelBoard).append(btn);panelNodes.set(a,btn);
+      }
+      stylePanelTime(panel);syncPanelIcons();
+    }
+    function stylePanelTime(panel){
+      host.style.setProperty('--panel-time-size',panel.clockSize+'px');
+      host.style.setProperty('--panel-time-face',faces[panel.clockFace][1]);
+      host.style.setProperty('--panel-time-color',panel.clockColor);
+      host.style.setProperty('--panel-line',panel.lineColor);
+    }
+    function syncPanel(){
+      if(!document.createComment)return;
+      host.classList.toggle('side-tools',look.sideTools);
+      const panel=panelDraft||(wide&&!compact.matches?look.customPanel:null);
+      if(shownPanel!==panel)drawPanel(panel);
+      if(panel){positionPanelRow();if(panelDraft)keepToolsInView();}
+    }
+    function movePanelKey(a,btn,left,top){
+      if(a.x===null)panelBoard.append(btn);
+      const r=panelBoard.getBoundingClientRect();
+      a.x=clamp((left-r.left)/Math.max(1,r.width-btn.offsetWidth),0,1);
+      a.y=clamp((top-r.top)/Math.max(1,r.height-btn.offsetHeight),0,1);
+      putPanelKey(btn,a.x,a.y);
+      q('.panel-dock').disabled=false;
+    }
+    function beginPanelMove(e,a,btn){
+      if(!panelDraft||e.button!==0||panelDrag)return;
+      e.preventDefault();selectPanelKey(a);btn.focus({preventScroll:true});
+      const rect=btn.getBoundingClientRect();
+      panelDrag={a,btn,id:e.pointerId,x:e.clientX,y:e.clientY,dx:e.clientX-rect.left,dy:e.clientY-rect.top};
+      panelBoard.setPointerCapture(e.pointerId);
+    }
+    panelBoard.onpointermove=e=>{
+      const d=panelDrag;
+      if(!d||e.pointerId!==d.id)return;
+      if(!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<3)return;
+      if(!d.moved){d.moved=true;host.classList.add('panel-moving');}
+      movePanelKey(d.a,d.btn,e.clientX-d.dx,e.clientY-d.dy);
+    };
+    panelBoard.onlostpointercapture=panelBoard.onpointerup=panelBoard.onpointercancel=e=>{
+      if(panelDrag?.id!==e.pointerId)return;
+      const d=panelDrag;panelDrag=null;host.classList.remove('panel-moving');
+      if(d.moved){positionPanelRow();d.btn.focus({preventScroll:true});}
+    };
+    function panelKeys(e){
+      e.stopImmediatePropagation();
+      if(e.isComposing)return;
+      if(e.key==='Escape'){
+        e.preventDefault();if(!e.repeat)finishPanel(false);return;
+      }
+      if(e.key==='Tab'){
+        const list=all('.panel-tools :is(button,input,select):enabled,.panel-key').filter(el=>el.getClientRects().length);
+        const i=list.indexOf(root.activeElement);
+        e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus({preventScroll:true});return;
+      }
+      const btn=root.activeElement;
+      if(!btn?.classList.contains('panel-key'))return;
+      const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+      if(!d)return;
+      e.preventDefault();
+      const a=panelDraft.items.find(key=>panelNodes.get(key)===btn);
+      selectPanelKey(a);
+      const rect=btn.getBoundingClientRect(),step=e.shiftKey?10:1;
+      movePanelKey(a,btn,rect.left+step*d[0],rect.top+step*d[1]);btn.focus({preventScroll:true});
+    }
+    // Static inspector markup only. User text is assigned via value or textContent.
+    function initPanelTools(){
+      const field=(k,name,type,min,max)=>'<label>'+name+'<input data-pf="'+k+'" type="'+type+'"'+
+        (type==='range'?' min="'+min+'" max="'+max+'"><output data-po="'+k+'"></output>':'>')+'</label>';
+      const list=(k,name)=>'<label>'+name+'<select data-pf="'+k+'"></select></label>';
+      tools.innerHTML='<div class="panel-grip"><span>⠿</span><strong>Нижняя панель</strong>'+
+        '<button class="panel-flip" aria-label="Перенести настройки на другую сторону" title="Перенести на другую сторону">⇄</button></div>'+
+        '<div class="panel-body"><p>Перетащи кнопки по экрану. Стрелки сдвигают на 1 пиксель, с Shift — на 10. Открыть панель снова — Shift + P.</p>'+
+        '<div class="panel-line"><select class="panel-pick" aria-label="Выбранная кнопка"></select><button class="panel-add">＋ Добавить</button></div>'+
+        '<div class="panel-line"><button class="panel-dock">Вернуть в ряд</button><button class="panel-delete">Удалить</button></div>'+
+        '<div class="panel-fields">'+list('action','Действие')+
+        '<label>Подпись<input data-pf="text" maxlength="32" placeholder="Пусто — значок" autocomplete="off"></label>'+
+        field('size','Размер','range',26,112)+list('face','Шрифт')+field('fontSize','Текст','range',10,40)+
+        '<div class="panel-colors">'+field('color','Цвет','color')+field('solid','Фон','checkbox')+
+        '<input aria-label="Цвет фона" data-pf="fill" type="color"></div>'+field('radius','Углы','range',0,56)+'</div>'+
+        '<details><summary>Время и перемотка</summary>'+list('clockFace','Шрифт')+field('clockSize','Время','range',10,32)+
+        '<div class="panel-colors">'+field('clockColor','Время','color')+field('lineColor','Полоса','color')+'</div></details>'+
+        '<p role="alert" class="panel-error" hidden>Не удалось сохранить панель на этом устройстве.</p></div>'+
+        '<div class="panel-line panel-end"><button class="panel-cancel">Отмена</button><button class="panel-apply">Сохранить</button></div>';
+      for(const [k,v] of Object.entries(actionsForPanel))q('[data-pf=action]').add(new Option(v,k));
+      for(const sel of all('[data-pf=face],[data-pf=clockFace]'))
+        for(const [k,v] of Object.entries(faces))sel.add(new Option(v[0],k));
+      for(const field of all('[data-pf]'))field.oninput=()=>{
+        const k=field.dataset.pf,v=field.type==='checkbox'?field.checked:field.type==='range'?+field.value:field.value;
+        if(field.type==='range')q('[data-po='+k+']').textContent=v+' px';
+        if(k.startsWith('clock')||k==='lineColor'){
+          panelDraft[k]=v;stylePanelTime(panelDraft);positionPanelRow();return;
+        }
+        const a=panelDraft.items[picked];
+        a[k]=v;
+        if(k==='fill'){a.solid=true;q('[data-pf=solid]').checked=true;}
+        if(k==='text'||k==='action')writePanelOption(picked);
+        stylePanelKey(a,panelNodes.get(a));syncPanelIcons();
+      };
+      q('.panel-pick').onchange=e=>selectPanelKey(panelDraft.items[e.target.selectedIndex]);
+      q('.panel-cancel').onclick=()=>finishPanel(false);
+      q('.panel-apply').onclick=()=>finishPanel(true);
+      q('.panel-dock').onclick=()=>{
+        const a=panelDraft.items[picked];a.x=a.y=null;refreshPanelList(picked);
+      };
+      q('.panel-delete').onclick=()=>{
+        const items=panelDraft.items;
+        if(items.length>1){items.splice(picked,1);refreshPanelList(Math.min(picked,items.length-1));}
+      };
+      q('.panel-add').onclick=()=>{
+        const items=panelDraft.items;
+        if(items.length>=24)return;
+        const a=validPanel({items:[{action:'forward',solid:true,x:.5,y:.66}]}).items[0];
+        const other=items.length%5;
+        a.x=.5+(other-2)*.08;a.y=.65-Math.floor(items.length/5)*.07;
+        items.push(a);refreshPanelList(items.length-1);
+        q('[data-pf=action]').focus({preventScroll:true});
+      };
+      q('.panel-flip').onclick=()=>{
+        tools.style.left=(tools.offsetLeft>panelBoard.clientWidth/2-tools.offsetWidth/2?16:
+          panelBoard.clientWidth-tools.offsetWidth-16)+'px';keepToolsInView();
+      };
+      const handle=q('.panel-grip');
+      handle.onpointerdown=e=>{
+        if(e.button!==0||e.target.closest('button'))return;
+        e.preventDefault();handle.setPointerCapture(e.pointerId);
+        toolDrag={id:e.pointerId,x:e.clientX-tools.offsetLeft,y:e.clientY-tools.offsetTop};
+      };
+      handle.onpointermove=e=>{
+        if(e.pointerId!==toolDrag?.id)return;
+        tools.style.left=e.clientX-toolDrag.x+'px';tools.style.top=e.clientY-toolDrag.y+'px';keepToolsInView();
+      };
+      handle.onlostpointercapture=()=>{toolDrag=null;};
+      tools.querySelector('details').ontoggle=keepToolsInView;
+    }
+    function keepToolsInView(){
+      if(tools.hidden)return;
+      tools.style.left=clamp(tools.offsetLeft,0,panelBoard.clientWidth-tools.offsetWidth)+'px';
+      tools.style.top=clamp(tools.offsetTop,0,panelBoard.clientHeight-tools.offsetHeight)+'px';
+    }
+    function writePanelOption(i){
+      const a=panelDraft.items[i];
+      q('.panel-pick').options[i].textContent=(i+1)+' · '+(a.text||actionsForPanel[a.action]);
+    }
+    function selectPanelKey(a){
+      picked=panelDraft.items.indexOf(a);q('.panel-pick').selectedIndex=picked;
+      for(const [key,btn] of panelNodes)btn.classList.toggle('picked',key===a);
+      for(const field of all('[data-pf]')){
+        const k=field.dataset.pf,v=a[k]??panelDraft[k];
+        if(field.type==='checkbox')field.checked=v;
+        else field.value=String(v);
+        if(field.type==='range')q('[data-po='+k+']').textContent=field.value+' px';
+      }
+      q('.panel-dock').disabled=a.x===null;
+    }
+    function refreshPanelList(index){
+      drawPanel(panelDraft);
+      const el=q('.panel-pick'),items=panelDraft.items;
+      el.replaceChildren();
+      for(let i=0;i<items.length;i++){el.add(new Option('',String(i)));writePanelOption(i);}
+      q('.panel-add').disabled=items.length>=24;q('.panel-delete').disabled=items.length===1;
+      selectPanelKey(items[index]);keepToolsInView();
+    }
+    q('.panel-open').onclick=()=>{
+      if(!wide||compact.matches||panelDraft)return;
+      if(!tools.childElementCount)initPanelTools();
+      panelDraft=validPanel(look.customPanel)||starterPanel();
+      closeOptions();finishSlide();showEditor(false);wakeControls();
+      host.classList.add('panel-editing');
+      tools.hidden=false;tools.style.left=tools.style.top='16px';
+      q('.panel-error').hidden=true;
+      refreshPanelList(Math.max(0,panelDraft.items.findIndex(a=>a.action==='play')));
+      q('.panel-pick').focus({preventScroll:true});
+    };
+    function finishPanel(saveChanges,reopen=true){
+      if(saveChanges){
+        const customPanel=validPanel(panelDraft);
+        if(!customPanel||!localWrite(lookKey,JSON.stringify({...overrides,customPanel}))){
+          q('.panel-error').hidden=false;return;
+        }
+        overrides.customPanel=customPanel;
+      }
+      panelDraft=panelDrag=toolDrag=null;
+      tools.hidden=true;host.classList.remove('panel-editing','panel-moving');
+      if(saveChanges)applyLook();else syncPanel();
+      wakeControls();
+      if(reopen&&!saveChanges){tab='player';showEditor(true);q('.panel-open').focus({preventScroll:true});}
+      else if(reopen)edit.focus({preventScroll:true});
+    }
     function sideLabels(){
       label(swap,left?'Переместить плеер вправо':'Переместить плеер влево');
       cover.title=(lastPlayed?'Пауза':'Воспроизвести')+(compact.matches||service==='tidal'?'':left?' · Перетащи плеер вправо':' · Перетащи плеер влево');
@@ -4182,6 +4604,7 @@
       cancelStage();
       showPalette(false);
       if(mini)closeMini();
+      if(panelDraft)finishPanel(false,false);
       if(editing)showEditor(false);
       finishSlide();
       closeOptions();
@@ -4323,6 +4746,7 @@
           label(q('.repeat'),state===2?'Повтор трека':state?'Повтор включён':'Повтор выключен');
         }
       }
+      syncPanelIcons();
     }
     for(const [k,fn] of Object.entries({play:'togglePlay',next:'next',prev:'back',mute:'toggleMute',repeat:'toggleRepeat',shuffle:'toggleShuffle'})){
       const el=q('.'+k);
@@ -4608,6 +5032,7 @@
     }
     const keydown=e=>{
       if(wide)wakeControls(e);
+      if(panelDraft){panelKeys(e);return;}
       if(wide&&e.key==='Escape'&&(videoZoom||!videoMenu.hidden)){
         e.preventDefault();e.stopImmediatePropagation();
         if(videoZoom)zoomVideo(false);else closeVideoMenu(true);
@@ -4635,8 +5060,15 @@
       if(videoZoom&&k==='Tab'){
         e.preventDefault();(root.activeElement===q('.video-small')?q('.video-pause'):q('.video-small')).focus();return;
       }
+      if(!videoZoom&&videoMenu.hidden&&e.shiftKey&&e.code==='KeyP'&&!compact.matches){
+        e.stopImmediatePropagation();e.preventDefault();
+        if(!e.repeat){syncPanelSettings();q('.panel-open').click();}
+        return;
+      }
       if(k==='Tab'){
-        const start=deck.hidden?expand:look.stage==='focus'?box:cover,end=deck.hidden?(rows.findLast(r=>!r.b.disabled)?.b||box):expand;
+        const start=deck.hidden?expand:look.stage==='focus'?box:cover;
+        const end=(shownPanel&&all('.panel-key:enabled').at(-1))||
+          (deck.hidden?(rows.findLast(r=>!r.b.disabled)?.b||box):expand);
         if((e.shiftKey&&target===start)||(!e.shiftKey&&target===end)){
           e.preventDefault();e.stopImmediatePropagation();(e.shiftKey?end:start).focus({preventScroll:true});
         }
