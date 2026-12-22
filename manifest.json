@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.25.1",
+  "version": "0.25.2",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,9 +23,9 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-9tRGWy6H95tQ8pd1a/R1RVvftJVc3zGJZkPCA63OW2gd+Ahn/YrSQ3/GK/ZlSSMd",
+  "drpIntegrity": "sha384-kTPElLuFvACYKdtUnKb75CnVmnQ6KmHziq1Se91idwMKmn1MKV0IT5Cnx45r2z7P",
   "drpNotes": [
-    "Шрифты «Узкий», «Мягкий», «Гуманист» и «Книга» встроены в DRP и работают без установки в систему.",
-    "Кнопки в ряду подстраиваются под ширину плеера и не перекрывают текст при смене стороны."
+    "Для «Узкого», «Гуманиста», «Книги» и «Мягкого» вернули системные шрифты из 0.25.0.",
+    "В сохранённых профилях прежние начертания применяются автоматически."
   ]
 }
