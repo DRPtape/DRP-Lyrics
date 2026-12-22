@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.16.0 · Spicetify extension
+// DRP Lyrics Native 0.16.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.16.0';
+  const drpVersion='0.16.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.16.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.16.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -1965,7 +1965,7 @@
      :host([data-skin=qobuz]){--side:min(30vw,38vh)}
      :host(.service) .view{padding-bottom:1vh}
     }
-    /* The video shares the cover's hit target. Only the large view has video controls. */
+    /* The video has its own hit target above the lyrics. Only the large view has video controls. */
     .theme-tile .video-mark{width:15px;height:15px;flex:none;margin-left:auto;opacity:.8}
     @media(max-width:420px){.theme-tile .video-mark{position:absolute;left:10px;top:10px;filter:drop-shadow(0 1px 2px #000)}}
     .video-space,.video-trigger,.video-layer,.video-menu,.video-bar{display:none}
@@ -2011,24 +2011,40 @@
     .video-picture,.video-picture video{display:block;width:100%;height:100%;object-fit:contain}
     :host(.video-fill) .video-picture video{object-fit:cover}
     .video-status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:600 14px var(--body);color:#e5e6eb}
-    :host(.wide.has-video:not(.video-separate)) .cover{
-     aspect-ratio:16/9;border-radius:12px;transform:none;box-shadow:none;background:transparent
+    /* Reserve the controls' natural height first. The remaining height is split
+       between the clip and lyrics, even when a skin moves controls into the deck. */
+    :host(.wide.has-video[data-skin]) section>.view{
+     grid-template-columns:minmax(0,1fr);
+     grid-template-areas:"film" "tabs" "lyrics" "player" "hero";
+     grid-template-rows:minmax(0,2fr) auto minmax(0,1fr) auto auto;
+     gap:0;padding-block:0 min(1.3vh,12px)
     }
-    :host(.wide.has-video:not(.video-separate)) .cover>*{visibility:hidden}
-    :host(.wide.has-video:not(.video-separate)) .cover:before,:host(.wide.has-video:not(.video-separate)) .cover:after{content:none}
-    :host(.wide.has-video.video-portrait:not(.video-separate)) .cover{aspect-ratio:1}
-    :host(.wide.has-video:not(.video-separate)) .cover:focus-visible{outline-offset:3px}
-    :host(.wide.has-video:not(.video-separate)[data-skin=winamp]) .cover{width:min(98%,49vh)}
-    :host(.wide.has-video.video-portrait[data-skin=winamp]) .cover{width:min(90%,28vh)}
-    :host(.wide.has-video.video-separate) .video-space{display:block;grid-area:film;justify-self:stretch;align-self:stretch;min-height:0;border-radius:12px;cursor:pointer}
+    :host(.wide.has-video) .video-space{
+     display:block;grid-area:film;justify-self:center;align-self:center;cursor:pointer;
+     width:auto;height:100%;aspect-ratio:16/9;max-width:100%;min-height:0;min-width:0;border-radius:12px
+    }
+    :host(.wide.has-video.video-portrait) .video-space{aspect-ratio:9/16}
+    :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){
+     width:min(100%,1120px);justify-self:center
+    }
+    :host(.wide.has-video) .view .rows .row{
+     font-size:clamp(18px,min(var(--fs,80px),var(--fit,80px),4.3vh,5vw),66px);
+     text-align:center;transform-origin:center
+    }
+    :host(.wide.has-video) .view .empty{text-align:center}
     @media(width > 720px) and (height > 490px){
-     :host(.wide.has-video.video-separate) .view{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"film lyrics";grid-template-rows:minmax(0,1fr);gap:3vw}
-     :host(.wide.service.has-video[data-skin=spotify]) .view{grid-template-areas:"player player" "film lyrics";grid-template-rows:auto minmax(0,1fr);row-gap:1vh}
-     :host(.wide.service.has-video[data-skin=tidal]) .view{grid-template-areas:"film tabs" "film lyrics";grid-template-rows:auto minmax(0,1fr);row-gap:1vh}
-     :host(.wide.service.has-video.video-separate) :is(.rows,.song-tabs,.song-info){width:100%}
-     :host(.wide.service.has-video[data-skin=spotify]) .rows .row{font-size:clamp(22px,min(var(--fs),calc(var(--adaptive)*.68),var(--fit)),85px)}
-     :host(.wide.has-video.video-separate) .video-space{width:100%;align-self:center;aspect-ratio:16/9;max-height:100%}
-     :host(.wide.has-video.video-separate.video-portrait) .video-space{aspect-ratio:1}
+     :host(.wide.has-video) .view>.meta{
+      display:flex;flex-direction:row;align-items:center;justify-self:center;justify-content:center;
+      width:min(100%,1200px);gap:1.6vw;padding:4px 10px
+     }
+     :host(.wide.has-video) .view>.meta:empty,:host(.wide.has-video) .view>.meta:before,
+     :host(.wide.has-video) .view>.meta>.cover{display:none}
+     :host(.wide.has-video) .view>.meta>.byline{container-type:inline-size;width:auto;min-width:0;flex:1;margin:0}
+     :host(.wide.has-video) .view>.meta>.timeline{width:auto;flex:1;min-width:70px}
+     :host(.wide.has-video) .view>.meta>.transport{container-type:inline-size;width:clamp(220px,23vw,370px);margin:0;flex:none}
+     :host(.wide.has-video) .view>.meta>.sound{width:min(12vw,180px);margin:0}
+     :host(.wide.has-video) .view>.hero{display:flex;align-items:center;gap:3vw}
+     :host(.wide.has-video) .view>.hero>*{container-type:inline-size;flex:1;min-width:0}
     }
     :host(.wide.video-zoom) .video-layer{border-radius:0;z-index:9;pointer-events:auto;cursor:pointer}
     :host(.wide.video-zoom) .video-bar:before{content:"";position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);width:100vw;height:78px;z-index:-1;background:#07070a}
@@ -2044,8 +2060,7 @@
     @media(max-width:720px),(max-height:490px){
      :host(.wide) .video-trigger{width:32px;height:32px;padding:0}
      :host(.wide) .video-trigger span,:host(.wide) .video-trigger:after{display:none}
-     :host(.wide.has-video.video-separate) .view{grid-template-areas:"film" "lyrics" "player";grid-template-rows:min(29vh,46vw) minmax(0,1fr) auto}
-     :host(.wide.has-video.video-separate) .video-space{max-width:100%;width:min(100%,52vh);justify-self:center}
+     :host(.wide.has-video[data-skin]) section>.view{grid-template-rows:minmax(0,1.6fr) auto minmax(0,1fr) auto auto}
     }
     @media(max-width:410px){:host(.wide) header .source-credit{display:none}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -3679,7 +3694,7 @@
     const videoTrigger=q('.video-trigger'),videoMenu=q('.video-menu'),videoLayer=q('.video-layer');
     const videoPicture=q('.video-picture'),videoInput=q('.video-input'),videoSpace=q('.video-space');
     const videoFiles=new Map(transfer?.videoFiles),videoModes=new Map(transfer?.videoModes),videoTabs=all('[data-video]');
-    let videoSource='',videoTrack='',videoZoom=false,videoFill=false,videoSeparate=false;
+    let videoSource='',videoTrack='',videoZoom=false,videoFill=false;
     let localFilm=null,filmURL='',mediaSurface=null,displayCSS=null,nativeFilm=null,failedFilm=null;
     let videoPicking='',videoPlayPending=false,videoRect='',videoMessage='',videoKey='';
     const videoMode=()=>videoModes.get(uri)||'auto';
@@ -3788,7 +3803,7 @@
       releaseSurface();detachFilm();
       nativeFilm=null;videoTrack='';videoSource='';videoKey='';videoZoom=false;
       host.classList.toggle('video-zoom',false);host.classList.toggle('has-video',false);
-      host.classList.toggle('video-portrait',false);host.classList.toggle('video-separate',false);
+      host.classList.toggle('video-portrait',false);
       videoLayer.hidden=true;q('.video-bar').hidden=true;
       q('.video-status').textContent='';
     }
@@ -3852,7 +3867,7 @@
         return;
       }
       const r=videoZoom?{left:0,top:0,width:innerWidth,height:innerHeight-78}:
-        (videoSeparate?videoSpace:cover).getBoundingClientRect();
+        videoSpace.getBoundingClientRect();
       if(r.width<2||r.height<2){videoLayer.hidden=true;releaseSurface();return;}
       const rect='left:'+Math.round(r.left)+'px!important;top:'+Math.round(r.top)+'px!important;width:'+Math.round(r.width)+'px!important;height:'+Math.round(r.height)+'px!important;';
       if(videoLayer.hidden)videoLayer.hidden=false;
@@ -3885,16 +3900,12 @@
       }
       const element=mode==='auto'?clip:null;
       const next=mode==='file'&&entry?'file':element?'clip':'';
-      const separate=compact.matches||look.stage==='focus'||['spotify','tidal'].includes(service);
       if(next!==videoSource||element!==nativeFilm||videoTrack!==uri||(next==='file'&&videoKey!==entry.file)){
         clearVideo();videoTrack=uri;videoSource=next;nativeFilm=element;
         if(next==='file'){videoKey=entry.file;startFilm(entry);}
         if(element)host.classList.toggle('video-portrait',element.videoHeight>element.videoWidth);
         host.classList.toggle('has-video',!!videoSource);layout();
       }
-      if(videoSeparate!==separate)layout();
-      videoSeparate=separate;
-      host.classList.toggle('video-separate',!!videoSource&&separate);
       const labelText=videoSource==='file'?'Файл':videoSource?'Клип':'Видео';
       if(q('.video-trigger span').textContent!==labelText)q('.video-trigger span').textContent=labelText;
       label(videoTrigger,videoSource?'Видео · '+labelText:'Видео');
