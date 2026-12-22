@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -10,6 +10,10 @@
     {
       "name": "DRPtape",
       "url": "https://github.com/DRPtape"
+    },
+    {
+      "name": "quintyo",
+      "url": "https://github.com/quintyo"
     }
   ],
   "tags": [
@@ -19,10 +23,10 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-NvMIHTM2AhPy6OUiCioZ1vD+xd3TZ9I2zGMJXSTbsqC0NuIS5CZCYz9gbGY1mdev",
+  "drpIntegrity": "sha384-p81rYl6q4pql21glD9POH1X5QdVi5Z1UZYWtZzf2Qw1SZihy6w999DmYFpLPigF/",
   "drpNotes": [
-    "В «Лирике» собраны обложка, выбор источника, импорт и редактирование текста текущего трека.",
-    "Сравни семь источников кнопкой «Проверить все». Рядом с каждым появится результат поиска.",
-    "Боковая карточка показывает источник и тип синхронизации. Нажми на плашку, чтобы выбрать другой текст."
+    "В «Аналитике» появились время с текстом, активные дни, топ треков и артистов. Данные хранятся на этом ПК.",
+    "Включи «Новый год» в галерее. Снегопад и сугробы настраиваются отдельно.",
+    "В разделе «Стиль → Шрифт → Арт» доступны девять новых начертаний с кириллицей."
   ]
 }
