@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.20.0 · Spicetify extension
+// DRP Lyrics Native 0.21.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.20.0';
+  const drpVersion='0.21.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -155,14 +155,14 @@
     return rows;
   }
 
-  const sourceOrder=['pax','plus','musixmatch','spotify','netease','lrclib','unison','apple','red','ovh'];
+  const sourceOrder=['pax','plus','musixmatch','spotify','netease','lrclib','unison'];
   function orderedKeys(list){
     return [...new Set([...(Array.isArray(list)?list:[]),...sourceOrder])].filter(k=>sourceOrder.includes(k));
   }
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.20.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.21.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -281,7 +281,7 @@
       const timed=normalize(parsedLrc(row?.syncedLyrics),t);
       return timed.length?timed:normalize(plain(row?.plainLyrics),t);
     }
-    async function web(url,ctx,headers={},asText=false){
+    async function web(url,ctx,headers={}){
       if(ctx.signal.aborted)throw Error('Cancelled');
       const res=await io.fetch(url,{headers,signal:ctx.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
       if(res.status===404||res.status===204)return null;
@@ -293,12 +293,12 @@
       if(!res.ok||Number(res.headers?.get?.('content-length'))>4000000)throw Error('Unavailable');
       const s=await res.text();
       if(s.length>4000000)throw Error('Too large');
-      return asText?s:JSON.parse(s);
+      return JSON.parse(s);
     }
     // The optional connector is local. Only a temporary session code crosses this boundary.
     async function local(path,code,signal,track){
       const desktop=code==='desktop';
-      if(!['status','musixmatch','genius','netease','netease-song'].includes(path)||(!desktop&&!/^[a-f0-9]{20}$/.test(code)))throw Error('auth');
+      if(!['status','musixmatch','netease','netease-song'].includes(path)||(!desktop&&!/^[a-f0-9]{20}$/.test(code)))throw Error('auth');
       const body=track?{title:track.title,artist:track.artist,duration:track.duration}:{};
       if(path==='netease-song')body.songId=track.songId;
       const res=await io.fetch('http://127.0.0.1:17963/'+path,{
@@ -332,7 +332,7 @@
         const simple=lead(t.artist)+' '+(cleanTitle(t.title)||t.title);
         const region=/[а-яё]/i.test(simple)?'kz':'gb';
         for(const [term,country] of [[first,'us'],[simple,region]]){
-          // Both adapters use the same catalog. Its quota is independent of AMLL.
+          // The Apple catalog enforces a separate request quota.
           if(cooldown.get('itunes')>Date.now())throw Error('Rate limited');
           const wait=appleNext-Date.now();
           if(wait>0)await new Promise((resolve,reject)=>{
@@ -460,24 +460,6 @@
           row.format==='plain'?plain(row.lyrics):[];
         return normalize(decoded,t);
       },
-      async apple(t,ctx){
-        // Apple supplies catalog IDs. Only the community database supplies the TTML.
-        const spotifyId=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
-        let appleId,catalogError;
-        try{appleId=await appleSong(t,ctx);}
-        catch(err){if(ctx.signal.aborted)throw err;catalogError=err;}
-        for(const [field,id] of [['appleMusicId',appleId],['spotifyId',spotifyId]]){
-          if(!id)continue;
-          const row=(await web('https://api.amll.dev/v1/lyrics/get?'+field+'='+id,ctx))?.data;
-          if(!Array.isArray(row?.[field+'s'])||!row[field+'s'].includes(id))continue;
-          const rows=normalize(parseTTML(row.lyrics),t);
-          if(!rows.length)continue;
-          ctx.info.via=field==='appleMusicId'?'Apple Music':'Spotify';
-          return rows;
-        }
-        if(catalogError)throw catalogError;
-        return [];
-      },
       async musixmatch(t,ctx){
         const row=await local('musixmatch',ctx.code,ctx.signal,t);
         if(match(t,row)<0||(!trim(row?.text)&&!Array.isArray(row?.rich)))return [];
@@ -487,16 +469,6 @@
         Object.assign(ctx.info,{url,pixel,rights:row.copyright});
         if(row.rich){ctx.info.via='RichSync';return normalize(parseRichSync(row.rich),t);}
         return normalize(row.synced?parsedLrc(row.text):plain(row.text),t);
-      },
-      async genius(t,ctx){
-        const data=await local('genius',ctx.code,ctx.signal,t);
-        let best=-1;
-        for(const row of (Array.isArray(data?.songs)?data.songs:[]).slice(0,12)){
-          const score=match(t,row),url=safeLink(row?.url,['genius.com','www.genius.com']);
-          if(url&&score>best){best=score;ctx.info.url=url;}
-        }
-        // Song metadata is never a lyrics result or a reason to suppress fallback.
-        return [];
       },
       async spotify(t,ctx){
         const id=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
@@ -532,23 +504,6 @@
           if(Array.isArray(results))for(const row of results.slice(0,25))consider(row);
         }catch(error){if(!best.length)throw error;}
         return best;
-      },
-      async red(t,ctx){
-        if(!ctx.email)return [];
-        const headers={'X-Client-ID':client.slice(0,-1)+'; '+ctx.email+')'};
-        const data=await web('https://lrc.red/search.json?q='+encode(t.title+' '+t.artist),ctx,headers);
-        if(!Array.isArray(data?.hits))return [];
-        const best=data.hits.slice(0,40).map(row=>({row,score:match(t,row)}))
-          .filter(x=>x.score>=0&&/^[A-Z0-9]{12}$/i.test(x.row.isrc)).sort((a,b)=>b.score-a.score)[0]?.row;
-        if(!best)return [];
-        const file=await web('https://lrc.red/s/'+best.isrc+'.lrc',ctx,headers,true);
-        return normalize(parsedLrc(file),t);
-      },
-      async ovh(t,ctx){
-        if([t.artist,t.title].some(v=>/^\.+$/.test(v)))return [];
-        const result=await web('https://api.lyrics.ovh/v1/'+encode(t.artist)+'/'+encode(t.title),ctx);
-        const s=trim(result?.lyrics).replace(/^Paroles de la chanson [^\r\n]*\r?\n/i,'');
-        return normalize(plain(s),t);
       }
     };
     // Results exist only in this Spotify session. Aborted searches never update
@@ -563,7 +518,7 @@
     function start(track,config,emit,force=false){
       const pending=new Set(),answers={},states={},details={};
       let cancelled=false;
-      const available=key=>config[key]&&(key!=='red'||config.email)&&(!['musixmatch','genius'].includes(key)||config.code);
+      const available=key=>config[key]&&(key!=='musixmatch'||config.code);
       const cacheKey=key=>trackKey(track,key,config);
       let preview=null,earlyTimer=0,earlySpotify=null,finished=false;
       const passed=(rows,info)=>grade(rows)>=target&&(!config.preferOriginal||!(info?.masked||info?.edited));
@@ -589,11 +544,11 @@
         let timer;
         const deadline=new Promise((_,reject)=>{
           controller.signal.addEventListener('abort',()=>reject(Error('Cancelled')),{once:true});
-          timer=setTimeout(()=>controller.abort(),io.timeout||({apple:9000,pax:9000,plus:7500,musixmatch:17500,netease:9500}[key]||6400));
+          timer=setTimeout(()=>controller.abort(),io.timeout||({pax:9000,plus:7500,musixmatch:17500,netease:9500}[key]||6400));
         });
         const info={};
         try{
-          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,email:config.email,code:config.code,prefer:config.preferOriginal,
+          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,code:config.code,prefer:config.preferOriginal,
             connectorNet:config.connectorNet,force:force||manual,info}),deadline]);
           if(cancelled||finished&&!manual&&key==='spotify')return;
           info.masked=masked(result);
@@ -608,7 +563,7 @@
           while(cache.size>72)cache.delete(cache.keys().next().value);
         }catch(err){
           if(cancelled||finished&&!manual&&key==='spotify')return;
-          if((key==='apple'||key==='pax')&&info.url)details[key]=info;
+          if(key==='pax'&&info.url)details[key]=info;
           states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':
             ['auth','restricted','connector'].includes(err.message)?err.message:'error';
         }finally{
@@ -634,7 +589,6 @@
           earlySpotify=run('spotify',false,true);
         },300);
       }
-      if(available('genius')){states.genius='loading';run('genius');}
       async function search(){
         for(const key of queue){
           if(cancelled)return;
@@ -660,7 +614,21 @@
         for(const key of queue)if(states[key]==='queued')states[key]='standby';
         publish();
       }
-      search();
+      // Explicit comparison checks every enabled source, even after finding word timing.
+      // Mark all queued entries first so the first reply cannot end the comparison.
+      async function compare(){
+        let next=0;
+        async function worker(){
+          while(!cancelled&&next<queue.length){
+            const key=queue[next++];
+            states[key]='loading';publish();
+            await run(key,true);
+          }
+        }
+        await Promise.all(Array.from({length:Math.min(queue.length,3)},worker));
+        finished=true;
+      }
+      if(config.compare)compare();else search();
       const cancel=()=>{cancelled=true;clearTimeout(earlyTimer);for(const c of pending)c.abort();pending.clear();};
       cancel.pick=async key=>{
         if(cancelled||!queue.includes(key)||queue.some(k=>['loading','queued'].includes(states[k])))return;
@@ -796,15 +764,15 @@
     const choices={face:faces,theme:themes,weight:weights,align:aligns,motion:motionsByName,stage:layouts,buttons:buttonDesigns,progress:trackDesigns,cardTheme:cardThemes};
     const glyph=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
     const providers={pax:'Apple Music',plus:'Apple Music (LyricsPlus)',musixmatch:'Musixmatch',spotify:'Spotify',
-      netease:'NetEase',lrclib:'LRCLIB',unison:'Unison',apple:'AMLL',red:'lrc.red',ovh:'lyrics.ovh'};
+      netease:'NetEase',lrclib:'LRCLIB',unison:'Unison'};
     const sourceHints={pax:'Paxsenix · слоги, бэк-вокал и дуэты',plus:'YouLy+ · разметка TTML',musixmatch:'RichSync, строки или текст',
       spotify:'Встроенные тексты Spotify',netease:'NetEase Cloud Music · YRC и LRC',lrclib:'Текст, строки и слова из Lyricsfile',
-      unison:'Разметка сообщества · TTML',apple:'По ID Apple Music и Spotify',red:'Синхронизация по словам',ovh:'Обычный текст без таймкодов'};
+      unison:'Разметка сообщества · TTML'};
     const tabs={
+      text:['Лирика','Этот трек','Источник, синхронизация и правки','M3 5h17M3 10h9M3 15h6M18 17V9l3 1M18 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
       gallery:['Галерея','Галерея','Твои профили оформления','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
       colors:['Цвета','Цвета','Текст, подсветка, фон и кнопки','M12 2C9 7 4 11 4 15a8 8 0 0 0 16 0c0-4-5-8-8-13ZM8 15q0 3 3 4'],
       sources:['Источники','Источники','Доступные версии текста','M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'],
-      text:['Текст','Текст песни','Правки для текущего трека','M3 5h17M3 10h10M3 15h6M12 17l7-7 3 3-7 7-4 1Z'],
       look:['Стиль','Оформление','Тема, шрифт и расположение строк','M12 3a9 9 0 1 0 0 18c5 0-2-6 4-6 7 0 7-12-4-12ZM7 11h.2M10 7.5h.2M15 7.5h.2M18 11h.2'],
       motion:['Движение','Движение','Прокрутка строк и подсветка слов','M2 14q4-8 9 0t10 0M3 8q4-7 9 0t9-1'],
       player:['Плеер','Плеер','Кнопки, перемотка, обложка и синхронизация','M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0']
@@ -899,7 +867,7 @@
     }
     const toggle=(k,label)=>'<label class="setting-switch">'+label+'<input type="checkbox" role="switch" data-flag="'+k+'"></label>';
     const sourceRows=sourceOrder.map((k,i)=>{
-      const name=providers[k],word=!['spotify','ovh'].includes(k);
+      const name=providers[k],word=k!=='spotify';
       const arrow=(dir,title,path)=>'<button data-move="'+dir+'" title="'+title+'" aria-label="'+name+' · '+title+'">'+glyph(path)+'</button>';
       return '<div class="setting-switch source-option" data-source="'+k+'"><span class="rank">'+(i+1)+'</span>'+
         '<button data-pick="'+k+'" disabled><b>'+name+(word?' <em title="Возможна синхронизация по словам">WORD</em>':'')+'</b>'+
@@ -1069,6 +1037,8 @@
     }
     const unisonCredit='<span class="unison-credit" hidden><a class="us-song" target="_blank" rel="noopener noreferrer">Unison</a> · '+
       '<a class="us-curator" target="_blank" rel="noopener noreferrer"></a></span>';
+    const quickSources=['auto',...sourceOrder].map(k=>
+      '<button data-quick="'+k+'" aria-pressed="false"><b>'+(providers[k]||'Авто')+'</b><small></small></button>').join('');
     const drawerHTML=[
       '<div class="scrim"></div><aside class="drawer" id="drp-editor" role="dialog" aria-modal="true" aria-labelledby="drp-heading" inert>',
       '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
@@ -1081,7 +1051,7 @@
       group('Активная строка',grid('highlight')+range('restScale','Масштаб соседних строк')+range('pastOpacity','Прошедшие строки')+range('futureOpacity','Следующие строки'),'подложка фокус прозрачность'),
       group('Боковая карточка',range('cardSize','Размер текста карточки')+range('cardHeight','Высота текста карточки')+range('cardRadius','Скругление')+toggle('cardFont','Использовать шрифт плеера')+toggle('cardLens','Рамка активной строки'),'spotify мини окно'),
       group('Цвет карточки Spotify',palettes()+'<p>Цвет боковой панели и мини-окна. Его также можно изменить нажатием на точку рядом с названием.</p>','фон цвет палитра мини-окно'),
-      group('Название карточки','<input type="text" class="name-setting" maxlength="40" placeholder="DRP Lyrics" autocomplete="off" aria-label="Название карточки"><p>Оставь поле пустым, чтобы вернуть DRP Lyrics.</p>','название заголовок подпись DRP Lyrics'),
+      group('Название карточки','<input type="text" class="name-setting" maxlength="40" placeholder="Lyrics" autocomplete="off" aria-label="Название карточки"><p>Оставь поле пустым, чтобы вернуть Lyrics.</p>','название заголовок подпись DRP Lyrics'),
       group('Тема',grid('theme'),'цвет фон'),group('Шрифт',fontBar+grid('face'),'гарнитура шрифты титры постер пинтерест тикток pinterest tiktok ретро'),
       group('Типографика',range('size','Размер')+grid('weight')+range('weight','Точная толщина')+range('space','Интервал между строками')+grid('align'),'шрифт кегль вес жирность начертание выравнивание'),
       '<button class="reset-look subtle">Вернуть исходное оформление</button></div>',
@@ -1145,24 +1115,28 @@
         '<p class="source-help">WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.</p>'+
         '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок'),
       group('Открыть в браузере','<div class="catalog-links">'+
-        '<a class="genius-link" target="_blank" rel="noopener noreferrer"><b>Genius ↗</b><small>Найти текст</small></a>'+
         '<a class="apple-link" target="_blank" rel="noopener noreferrer"><b>Apple Music ↗</b><small>Найти песню</small></a></div>','каталог ссылки аннотации'),
       group('Подключение на этом ПК','<label class="setting-switch">Автоподключение<input type="checkbox" class="auto-pair" role="switch"></label>'+
         '<p class="auto-status" role="status"></p><p class="auto-hint">DRP Connect подключается из трея. Для NetEase ключ не нужен.</p>'+
         '<button class="pair-manual subtle">Ввести код вручную</button>'+
-        '<input class="source-email pair-code" type="password" maxlength="20" placeholder="Код сеанса" autocomplete="off" aria-label="Код сеанса DRP">'+
+        '<input class="pair-code" type="password" maxlength="20" placeholder="Код сеанса" autocomplete="off" aria-label="Код сеанса DRP">'+
         '<button class="pair-button subtle">Подключить</button><p class="pair-notice" role="status"></p>'+
-        '<p>При показе текста Musixmatch сервис учитывает просмотр. Genius открывает страницу песни с пояснениями в браузере.</p>','musixmatch genius ключ токен код подключение автоподключение netease drp connect'),
-      group('Подключение lrc.red','<p>Сервис <a href="https://lrc.red/api" target="_blank" rel="noopener noreferrer">lrc.red ↗</a> требует рабочий контакт разработчика. Этот адрес будет отправляться только на lrc.red при каждом запросе.</p>'+
-        '<input class="source-email" type="email" placeholder="Контакт проекта" autocomplete="off" maxlength="128" aria-label="Контакт для lrc.red">'+
-        '<button class="apply-email subtle">Сохранить контакт</button><p class="email-notice" role="status"></p>','почта адрес'),
-      group('Данные','<p>Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify, AMLL — оба ID. Личные правки и локальные файлы остаются на устройстве.</p>','кэш сеть'),
+        '<p>Для NetEase ключ не нужен. Для Musixmatch введи API-ключ в DRP Connect. Сервис учитывает просмотры текста.</p>','musixmatch ключ код подключение автоподключение netease drp connect'),
+      group('Данные','<p>Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.</p>','кэш сеть'),
       '</div><div data-page="text">',
-      group('Редактор','<b class="track-label"></b><p class="track-sub"></p><a class="draft-credit" hidden href="https://lrc.red/" target="_blank" rel="noopener noreferrer">lrc.red ↗</a><textarea class="draft" aria-label="Текст текущей песни" spellcheck="false" maxlength="512000" placeholder="Вставь текст или добавь строки с таймкодами"></textarea>'+
+      group('Сейчас играет','<div class="track-summary"><div class="track-art">'+glyph('M9 17V6l10-2v11M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M19 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0')+'<img class="track-cover" alt="" hidden></div>'+
+        '<div class="track-caption"><b class="track-label"></b><p class="track-sub"></p></div><span class="track-badge"></span></div>','трек название исполнитель альбом'),
+      group('Источник текста','<div class="quick-grid" role="group" aria-label="Выбор источника">'+quickSources+'</div>'+
+        '<button class="compare-all">'+glyph('M20.5 10A8.5 8.5 0 0 0 5 7L3 10M3 4v6h6M3.5 14A8.5 8.5 0 0 0 19 17l2-3m0 6v-6h-6')+'<span>Проверить все источники</span></button>'+
+        '<div class="quick-info"><p class="quick-status" role="status"><span></span><a class="via-credit" href="https://lrc.red/" hidden target="_blank" rel="noopener noreferrer">lrc.red ↗</a></p><button class="manage-sources">Настроить '+glyph('M9 5l7 7-7 7')+'</button></div>'+
+        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus musixmatch spotify netease lrclib unison'),
+      group('Редактирование и импорт','<div class="draft-box"><textarea class="draft" aria-label="Текст текущей песни" spellcheck="false" maxlength="512000" placeholder="Вставь текст песни или перетащи файл сюда&#10;&#10;По строкам&#10;[00:12.30] Первая строка&#10;[00:15.10] Вторая строка&#10;&#10;По словам&#10;[00:12.30] &lt;00:12.30&gt;Первое &lt;00:12.70&gt;слово"></textarea>'+
+        '<div class="draft-meta"><span class="draft-kind"></span><span class="draft-count"></span></div></div>'+
         '<div class="line-tools"><button class="stamp-minus" title="На 100 мс раньше">−100 мс</button><button class="stamp-now">Время трека</button><button class="stamp-plus" title="На 100 мс позже">+100 мс</button></div>'+
-        unisonCredit+'<p>Поставь курсор на строку и задай её время. Для синхронизации нужны метки у всех строк. Доступны LRC, TTML, YRC и TXT.</p>'+
-        '<div class="draft-actions"><button class="load-draft subtle">Из файла</button><button class="save-draft primary">Сохранить</button></div>'+
-        '<button class="reset-draft subtle">Вернуть исходный текст</button><p class="notice" role="status"></p><input class="draft-file" type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>','текст песни слова lrc ttml yrc загрузка'),
+        '<div class="file-tools"><button class="load-draft">'+glyph('M12 16V4m-5 5 5-5 5 5M4 14v5h16v-5')+'Из файла</button><button class="copy-current">Из текущего</button><button class="export-draft">Скачать .lrc</button></div>'+
+        '<div class="draft-actions"><button class="save-draft primary">Сохранить для трека</button><button class="reset-draft subtle">Вернуть исходный текст</button></div>'+
+        '<p class="notice" role="status"></p><p class="draft-help">Выбери строку и нажми «Время трека», чтобы поставить метку. Файлы LRC, TXT, TTML и YRC до 500 КБ можно перетащить в поле. Твои правки хранятся на устройстве и имеют приоритет.</p>'+
+        '<input class="draft-file" type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>','текст песни слова редактор импорт lrc ttml yrc txt загрузка скачать экспорт время метки'),
       '</div><p class="no-results" hidden>Таких настроек нет</p></div><p class="storage-warning" role="status" hidden></p></div></aside>'
     ].join('');
     root.innerHTML = `
@@ -1434,14 +1408,12 @@
     }
     .source-option input:disabled{opacity:.4;cursor:default}
     .provider-name{display:block;font-size:16px;margin-bottom:4px}
-    .drawer .source-email{width:100%;margin-top:12px;background:#0003;border:1px solid #fff2;border-radius:8px;cursor:text;color:#fff;padding:10px}
-    .email-notice:not(:empty){padding:9px 0 2px}
-    .catalog-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .drawer .pair-code{width:100%;margin-top:12px;background:#0003;border:1px solid #fff2;border-radius:8px;cursor:text;color:#fff;padding:10px}
+    .catalog-links{display:grid}
     .drawer .catalog-links a{padding:10px 11px;background:#ffffff0b;border-radius:11px;text-decoration:none;color:#fff;transition:background .2s}
     .catalog-links a[href]:hover{background:#ffffff1a}
     .catalog-links a:not([href]){opacity:.42}
     .catalog-links small{display:block;color:#fffb;font-size:11.5px;margin-top:3px}
-    .genius-link b{color:#fff587}
     .apple-link b{color:#ffacbd}
     .drawer .pair-notice:not(:empty){color:#e6e6e6}
     .drawer .source-option-line{margin-top:12px;border-top:1px solid #ffffff14}
@@ -1571,8 +1543,8 @@
     .rename strong,.source-credit{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
     .rename strong{display:block;min-width:0;font:800 16px/1.35 var(--body);letter-spacing:normal;padding-inline-end:2px}
     .rename:hover strong{text-decoration:underline;text-decoration-color:#ffffff77;text-underline-offset:3px}
-    .source-credit{flex:none;max-width:72%;padding:3px 9px;border-radius:99px;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff12;color:#ffffffcf;font:700 11.5px/1.35 var(--body);letter-spacing:-.01em;text-decoration:none}
-    .source-credit[href]:hover{color:#fff;background:#ffffff35}
+    .source-credit{display:block;text-align:left;flex:none;max-width:72%;padding:3px 9px;border-radius:99px;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff12;color:#ffffffcf;font:700 11.5px/1.35 var(--body);letter-spacing:-.01em;text-decoration:none}
+    .source-credit:enabled:hover{color:#fff;background:#ffffff35}
     .name-entry,.name-setting{cursor:text;min-width:0;width:100%;color:white;border:1px solid #ffffff30;background:#0003;border-radius:7px;padding:4px 7px;font:700 14px/1.4 var(--body)}
     .name-setting{padding:9px 10px}
     .name-entry:not([hidden]) + .source-credit,:host(.wide) .popout{display:none}
@@ -1609,7 +1581,7 @@
     :host([data-card=album]:not(.wide)) .bg{display:block;position:absolute;inset:-25%;width:150%;height:150%;object-fit:cover;filter:blur(40px) saturate(1.55) brightness(.55);z-index:-2;pointer-events:none}
     :host([data-card=album]:not(.wide)) section:before{content:"";position:absolute;inset:0;background:linear-gradient(140deg,#09081728,#090817ad);z-index:-1}
     :host(:not(.wide)) .identity:before,:host(.wide) .color-trigger{display:none}
-    .color-trigger{position:absolute;left:-7px;top:0;height:22px;width:22px;border-radius:50%}
+    .color-trigger{position:absolute;left:-7px;top:calc(50% - 11px);height:22px;width:22px;border-radius:50%}
     .color-trigger:after{content:"";width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--card-color) 64%,white);box-shadow:0 0 0 4px #ffffff12,0 0 14px var(--card-color);transition:transform .2s}
     .color-trigger:hover:after,.color-trigger[aria-expanded=true]:after{transform:scale(1.32)}
     .palette{position:absolute;z-index:5;top:51px;left:11px;max-height:calc(100% - 58px);overflow:auto;width:min(266px,100% - 22px);padding:13px;border-radius:15px;background:#191a22f7;box-shadow:0 12px 30px #0008,inset 0 0 0 1px #fff2;backdrop-filter:blur(20px)}
@@ -2652,6 +2624,122 @@
       width:4px;height:17px;border-radius:2px;box-shadow:0 1px 5px #0006;transform:scale(1);background:var(--played,#fff);margin-top:calc(var(--track-h,0px)/2 - 8.5px)}
     .progress [data-value=needle] .track-sample:after{content:"";position:absolute;left:58%;top:50%;margin-top:-8.5px}
     .progress :is([data-value=dots],[data-value=double],[data-value=gradient]) .track-sample{height:7px;margin:12px auto 15px}
+    /* A single header row, with the full source available on focus or hover. */
+    :host(:not(.wide)) section{padding:11px 12px 9px}
+    :host(:not(.wide)) header{gap:8px;margin:0 2px 6px}
+    :host(:not(.wide)) header>.like svg{width:16px;height:16px}
+    :host(:not(.wide)) header>.popout svg,:host(:not(.wide)) header>.expand svg{width:15px;height:15px}
+    :host(:not(.wide)) header>button{
+      background:linear-gradient(165deg,#ffffff22,#ffffff0b);
+      box-shadow:inset 0 1px 0 #ffffff35,inset 0 0 0 1px #ffffff18
+    }
+    :host(:not(.wide)) .identity{flex-wrap:nowrap;gap:7px;min-height:26px}
+    :host(:not(.wide)) .rename{flex:0 1 auto;min-width:min(38%,45px);max-width:48%}
+    :host(:not(.wide)) .rename:has(~.source-credit[hidden]){max-width:100%}
+    :host(:not(.wide)) .source-credit{
+      flex:0 1 auto;min-width:0;max-width:none;line-height:1.35;
+      background:linear-gradient(#ffffff26,#ffffff16);
+      box-shadow:inset 0 1px 0 #ffffff22,inset 0 0 0 1px #ffffff12;
+      transition:background-color .2s,color .2s
+    }
+    :host(:not(.wide)) .source-credit:hover{background-color:#fff2;color:#fff}
+    :host(:not(.wide)) .row{padding:5px 10px;letter-spacing:-.02em}
+    :host(:not(.wide)) .lens{inset-inline:0;border-radius:10px;
+      background:linear-gradient(180deg,#ffffff25,#ffffff0a 78%);
+      box-shadow:inset 0 1px 0 #ffffff6b,inset 0 0 0 1px #ffffff1c}
+    :host(:not(.wide)) .rows:not(.no-lyrics){mask-image:linear-gradient(transparent,#000 10%,#000 73%,transparent)}
+    :host([data-card=lilac]:not(.wide)) section{
+      background:radial-gradient(110% 85% at 0 0,#716696a3,transparent 86%),
+        radial-gradient(94% 60% at 90% 100%,#342b4c91,transparent 90%),
+        linear-gradient(172deg,#312f3d,#191722 63%,#15131f)
+    }
+    @container (max-width:333px){
+      :host(:not(.wide)) .identity{gap:5px}
+      :host(:not(.wide)) .rename{min-width:min(36%,46px)}
+      :host(:not(.wide)) .source-credit{padding-inline:6px}
+    }
+    @container (max-width:275px){
+      :host(:not(.wide)) header>button{width:25px;height:25px}
+      :host(:not(.wide)) .rename strong{font-size:13px}
+    }
+    @container (max-width:221px){
+      :host(:not(.wide)) .identity{flex-wrap:wrap;gap:1px}
+      :host(:not(.wide)) .rename{max-width:100%}
+      :host(:not(.wide)) .source-credit{max-width:100%}
+    }
+    /* Current song. Scope the warmer tint to the track editor. */
+    .drawer:has([data-tab=text][aria-pressed=true]){
+      background:radial-gradient(115% 68% at 100% 0%,color-mix(in srgb,var(--card-color) 20%,transparent),transparent),
+        linear-gradient(158deg,#262528f7,#18171bfa 82%)
+    }
+    [data-page=text]{container-type:inline-size}
+    [data-page=text] .sheet{padding:0;background:none;box-shadow:none}
+    [data-page=text] .setting:first-child h3{display:none}
+    .track-summary{display:flex;align-items:center;gap:11px;padding:11px;margin:15px 0 0;min-width:0;
+      background:linear-gradient(115deg,#ffffff17,#ffffff0b);box-shadow:inset 0 0 0 1px #ffffff12;border-radius:15px}
+    .track-art{width:50px;height:50px;flex:none;border-radius:9px;overflow:hidden;background:#19191c;
+      position:relative;display:grid;place-items:center;box-shadow:0 3px 9px #0002}
+    .track-art svg{opacity:.5;width:22px;height:22px}
+    .track-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .track-caption{flex:1;min-width:0}
+    .track-caption .track-label{font-size:14px}
+    .drawer .track-sub{font-size:11.5px;color:#fffb;margin-top:3px}
+    .track-badge{max-width:44%;font-size:11px;line-height:1.25;color:#fffd;padding:5px 9px;border-radius:24px;
+      background:#ffffff19;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+    .quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .drawer [data-quick]{min-width:0;padding:9px 10px;min-height:39px;background:#ffffff0f;border-radius:10px;gap:3px 6px;
+      text-align:left;justify-content:space-between;align-items:center;flex-wrap:wrap;box-shadow:inset 0 0 0 1px #ffffff05}
+    .drawer [data-quick] b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+    .drawer [data-quick] small{font-size:10.5px;line-height:1.25;color:#fffa;font-weight:600;white-space:nowrap}
+    .drawer [data-quick]:disabled{opacity:.62}
+    .drawer [data-quick].in-use small{color:#66e89c}
+    .drawer [data-quick][aria-pressed=true]{background:#1ed7601a;box-shadow:inset 0 0 0 1px #1ed760b8}
+    .drawer [data-quick][aria-pressed=true]:hover{background:#1ed76028}
+    .drawer .compare-all{width:100%;gap:7px;min-height:38px;margin-top:9px;border:1px solid #fff3;border-radius:30px;font-weight:700;font-size:12px}
+    .compare-all svg{width:15px;height:15px}
+    .compare-all[aria-busy=true] svg{animation:drp-check 1s linear infinite}
+    @keyframes drp-check{to{transform:rotate(360deg)}}
+    .quick-info,.draft-meta{display:flex;align-items:center;justify-content:space-between;gap:6px}
+    .quick-info{margin-top:5px;min-height:24px}
+    .drawer .quick-status{font-size:11.5px;padding-left:3px;overflow-wrap:anywhere}
+    .drawer .manage-sources{font-size:11.5px;gap:1px;font-weight:700;border-radius:8px;color:#fffd;flex:none;padding:5px 3px 5px 8px}
+    .manage-sources svg{height:13px;width:13px}
+    .via-credit{font-size:11.5px;margin-left:3px}
+    .drawer [data-page=text] .setting:nth-child(3) h3{margin-top:12px}
+    .draft-box{border-radius:13px;background:#08080d61;box-shadow:inset 0 0 0 1px #fff1;overflow:hidden}
+    .draft-box:focus-within,.draft-box:has(.dropping){box-shadow:inset 0 0 0 1px #1ed760a8}
+    .drawer .draft{display:block;box-shadow:none;background:none;border-radius:13px 13px 0 0;
+      font:500 12.5px/1.65 ui-monospace,Consolas,monospace;padding:13px 14px 6px;margin:0;
+      height:clamp(125px,25vh,260px);min-height:90px;scrollbar-color:#fff3 transparent}
+    .draft.dropping{background:#1ed76012}
+    .draft-meta{padding:6px 13px 9px;color:#fff9;font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
+    .drawer [data-page=text] .line-tools{margin:6px 0 10px}
+    .drawer [data-page=text] .line-tools button{height:30px;font-size:11px;color:#fffc}
+    .file-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .drawer .file-tools button{gap:6px;font-size:11.5px;border:1px solid #fff3;min-height:36px;border-radius:22px;font-weight:700;line-height:1.25;padding:6px 3px}
+    .file-tools .load-draft{background:#ffffff16;border-color:transparent}
+    .file-tools svg{width:14px;height:14px}
+    .drawer [data-page=text] .draft-actions button{margin:9px 0 0;font-size:12px;padding:11px 6px;line-height:1.25}
+    .drawer .save-draft{background:white;color:#101014}
+    .drawer .reset-draft{color:#ffa799;background:#fa65570d;box-shadow:inset 0 0 0 1px #ff827840}
+    .drawer .draft-help{font-size:11.5px;line-height:1.55;margin:10px 3px;color:#fff9}
+    .drawer .notice{color:#fffd}
+    @container (max-width:365px){
+      .drawer [data-quick=plus] b{font-size:11px}
+      .track-summary{gap:8px;padding:8px}
+      .track-art{width:42px;height:42px}
+      .track-badge{max-width:39%;padding:5px 7px;font-size:10.5px}
+      .drawer [data-quick]{align-items:flex-start;flex-direction:column;justify-content:center;gap:3px;min-height:49px}
+      .file-tools svg{display:none}
+    }
+    @container (max-width:270px){
+      .track-summary{flex-wrap:wrap}
+      .track-badge{max-width:100%}
+      .file-tools{grid-template-columns:1fr}
+      .drawer [data-quick]{padding:7px}
+      .drawer [data-quick] b{font-size:11px}
+      .quick-info{flex-wrap:wrap}
+    }
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <section aria-label="DRP Lyrics">
@@ -2660,9 +2748,9 @@
       <header>
         <div class="identity">
           <button class="color-trigger" title="Цвет карточки" aria-label="Цвет карточки" aria-expanded="false" aria-controls="card-palette"></button>
-          <button type="button" class="rename"><strong>DRP Lyrics</strong></button>
-          <input class="name-entry" aria-label="Название карточки" type="text" maxlength="40" placeholder="DRP Lyrics" autocomplete="off" spellcheck="false" hidden>
-          <a class="source-credit" hidden target="_blank" rel="noopener noreferrer"></a>
+          <button type="button" class="rename"><strong>Lyrics</strong></button>
+          <input class="name-entry" aria-label="Название карточки" type="text" maxlength="40" placeholder="Lyrics" autocomplete="off" spellcheck="false" hidden>
+          <button class="source-credit" hidden aria-controls="drp-editor" aria-haspopup="dialog"></button>
         </div>
         <button class="like" title="Любимые треки" aria-label="Любимые треки" aria-pressed="false">${heartIcon}</button>
         <button class="popout" title="Открыть мини-окно" aria-label="Открыть мини-окно" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6"/><rect x="11" y="11.4" width="7.5" height="5.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
@@ -2850,6 +2938,9 @@
       const images=[q('.art'),q('.bg'),q('.thumbnail')];
       function commit(value,blend=false){
         if(stopped||url!==artURL)return;
+        const thumb=q('.track-cover');
+        thumb.hidden=!value;
+        if(value)thumb.src=value;else thumb.removeAttribute('src');
         for(const img of images){
           if(blend&&wide&&!quiet()&&!img.hidden&&img.animate){
             const old=img.cloneNode(false);
@@ -3119,7 +3210,8 @@
       const ok=safeItem(), changed=draftTrack!==uri;
       draftTrack=uri;
       q('.track-label').textContent=q('.title').textContent;
-      q('.track-sub').textContent=q('.artist').textContent;
+      q('.track-sub').textContent=[q('.artist').textContent,q('.album-name').textContent].filter(Boolean).join(' · ');
+      for(const field of [q('.track-label'),q('.track-sub')])field.title=field.textContent;
       draft.disabled=q('.load-draft').disabled=q('.save-draft').disabled=!ok;
       q('.reset-draft').disabled=!ok||!(drafts.has(uri)||imports.has(uri)||localRead(lyricKey(uri)));
       if(changed||!drafts.has(uri)){
@@ -3128,11 +3220,14 @@
         notice.textContent=drafts.has(uri)?'Черновик ещё не сохранён.':
           currentLines===choicesForTrack.musixmatch?'Musixmatch доступен для просмотра. Здесь можно добавить свою версию.':'';
       }
+      draftStatus();
       if(changed)syncPrefs();
     }
     draft.oninput=()=>{
       if(draftTrack!==uri||!safeItem())return;
+      if(!draftTiming.has(uri))rememberTiming();
       drafts.set(uri,draft.value);
+      draftStatus();
       q('.reset-draft').disabled=false;
       notice.textContent='Черновик ещё не сохранён.';
     };
@@ -3191,20 +3286,80 @@
     const draftFile=q('.draft-file');
     let uploadFor='';
     q('.load-draft').onclick=()=>{uploadFor=uri;draftFile.value='';draftFile.click();};
-    draftFile.onchange=async()=>{
-      const f=draftFile.files[0],track=uploadFor;
-      if(!f)return;
+    draftFile.onchange=()=>readDraftFile(draftFile.files[0],uploadFor);
+    async function readDraftFile(f,track){
+      if(!f||!safeItem()||track!==uri||track!==draftTrack)return;
+      if(!/\.(lrc|txt|ttml|yrc)$/i.test(f.name)){notice.textContent='Выбери файл LRC, TXT, TTML или YRC.';return;}
       if(f.size>512000){notice.textContent='Выбери файл до 500 КБ.';return;}
+      const before=draft.value;
       try{
         const raw=await f.text();
-        if(!safeItem()||track!==uri||track!==draftTrack)return;
-        if(/\.(ttml|yrc)$/i.test(f.name)){
-          const parsed=parseFile(f.name,raw);
-          if(!parsed.length){notice.textContent='В файле нет строк с метками времени.';return;}
-          draftTiming.set(uri,parsed);draft.value=asText(parsed);
-        }else{draftTiming.delete(uri);draft.value=raw;}
+        if(stopped||!safeItem()||track!==uri||track!==draftTrack||draft.value!==before)return;
+        const structured=/\.(ttml|yrc)$/i.test(f.name);
+        const parsed=parseFile(f.name,raw);
+        if(!parsed.length||parsed.length>3000){notice.textContent='В файле должно быть от 1 до 3000 строк.';return;}
+        draftTiming.set(uri,parsed);
+        draft.value=structured?asText(parsed):raw;
         draft.oninput();
       }catch{notice.textContent='Не удалось прочитать файл.';}
+    }
+    function rememberTiming(){
+      const allowed=currentLines!==choicesForTrack.musixmatch;
+      const rows=allowed?currentLines.slice():[];
+      if(currentLines===choicesForTrack.unison&&details.unison?.credit&&rows[0])
+        rows[0]={...rows[0],unisonCredit:details.unison.credit};
+      draftTiming.set(uri,rows);
+    }
+    function draftStatus(){
+      const locked=currentLines===choicesForTrack.musixmatch,raw=draft.value||'';
+      const lines=raw.split(/\r?\n/).filter(s=>s.trim());
+      const timed=lines.some(s=>/^\s*\[\d+:/.test(s));
+      q('.draft-kind').textContent=lines.length?(timed?'LRC':'TXT'):'LRC · TXT · TTML · YRC';
+      q('.draft-count').textContent=lines.length?'Строки · '+lines.length:'';
+      q('.copy-current').disabled=draft.disabled||locked||!currentLines.length;
+      q('.export-draft').disabled=draft.disabled||!lines.length||(locked&&!drafts.has(uri));
+      q('.export-draft').textContent=timed||!lines.length?'Скачать .lrc':'Скачать .txt';
+      for(const btn of all('.line-tools button'))btn.disabled=draft.disabled||!lines.length;
+    }
+    q('.copy-current').onclick=()=>{
+      if(!safeItem()||draftTrack!==uri||currentLines===choicesForTrack.musixmatch||!currentLines.length)return;
+      if(drafts.has(uri)&&draft.value!==asText()&&!window.confirm('Заменить черновик текущим текстом песни?'))return;
+      rememberTiming();draft.value=asText();draft.oninput();draft.focus({preventScroll:true});
+    };
+    for(const type of ['dragenter','dragover','dragleave','drop'])draft.addEventListener(type,event=>{
+      if(!event.dataTransfer?.types.includes('Files'))return;
+      event.preventDefault();event.stopPropagation();
+      draft.classList.toggle('dropping',type==='dragenter'||type==='dragover');
+      if(type==='drop')readDraftFile(event.dataTransfer.files[0],uri);
+    });
+    // Preserve measured word times when a line is unchanged. Do not invent timing for TXT.
+    function draftForExport(){
+      const timing=draftTiming.get(uri)||currentLines;
+      if(timing===choicesForTrack.musixmatch)return '';
+      const byLine=new Map(timing.filter(row=>row.words?.length&&Number.isFinite(row.time))
+        .map(row=>[stamp(row.time)+'\n'+row.text,row]));
+      return draft.value.split(/\r?\n/).map(line=>{
+        const tag=/^\s*\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]\s*(.+)$/.exec(line);
+        if(!tag||/<\d+:/.test(tag[2]))return line;
+        const row=byLine.get(stamp(ms(tag[1]))+'\n'+tag[2].trim());
+        if(!row)return line;
+        const cuts=segments(row,row.end);
+        if(cuts.length!==row.words.length||cuts.some((x,i)=>x.start!==row.words[i].time))return line;
+        let text=row.text;
+        for(const c of cuts.reverse())text=text.slice(0,c.a)+'<'+stamp(c.start)+'>'+text.slice(c.a);
+        const end=row.words.at(-1).end;
+        return '['+stamp(row.time)+'] '+text+(Number.isFinite(end)?'<'+stamp(end)+'>':'');
+      }).join('\n');
+    }
+    q('.export-draft').onclick=()=>{
+      if(!safeItem()||draftTrack!==uri||q('.export-draft').disabled)return;
+      const raw=draftForExport();
+      if(!raw.trim())return;
+      const file=document.createElement('a');
+      file.download=([q('.artist').textContent,q('.title').textContent].filter(Boolean).join(' - ')||'Lyrics')
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,125)+(/^\s*\[\d+:/m.test(raw)?'.lrc':'.txt');
+      const url=URL.createObjectURL(new Blob([raw],{type:'text/plain;charset=utf-8'}));
+      file.href=url;file.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     };
     // Word effects use the same clock for karaoke, transforms and preview. No per-word timers.
     const wordDemoRows=all('.sample-phrase .word').map((el,i)=>({
@@ -3606,7 +3761,7 @@
     let mini=false,pip=null,openingMini=false,movingMini=null,miniAnimation=null;
     let cardName=(localRead(nameKey)||'').trim().slice(0,40);
     function updateName(){
-      const title=cardName||'DRP Lyrics';
+      const title=cardName||'Lyrics';
       q('.rename strong').textContent=title;
       label(rename,title+' · Нажми, чтобы изменить название');
       q('section').setAttribute('aria-label',title);
@@ -3623,7 +3778,7 @@
     }
     updateName();
     rename.onclick=()=>{
-      entry.value=cardName||'DRP Lyrics';
+      entry.value=cardName||'Lyrics';
       rename.hidden=true;entry.hidden=false;
       entry.focus({preventScroll:true});entry.select();
     };
@@ -3653,18 +3808,20 @@
     for(const field of [entry,setting]){
       for(const type of ['keydown','keyup','keypress'])field.addEventListener(type,e=>e.stopPropagation());
     }
-    function showSource(selected,local,message){
+    function showSource(selected,local){
       const grade=engine.grade(currentLines);
       badge.hidden=!grade||(!selected&&!local);
       if(badge.hidden){badge.textContent='';return;}
       let name=providers[selected];
       if(local)name=imports.has(uri)?'Файл':'Свой текст';
-      if(selected==='plus'){
-        const via=details.plus?.via||'';
-        name=/^apple([ _-]?music)?$/i.test(via)?'Apple Music':via||'LyricsPlus';
-      }
       badge.textContent=name+' · '+['','plain','line sync','word sync'][grade];
-      badge.title=local?message+' · '+levels[grade]:message;
+      label(badge,badge.textContent+' · Выбрать источник текста');
+    }
+    badge.onclick=()=>{
+      if(panelDraft||closingStage)return;
+      if(!wide)setWide(true);
+      tab='text';
+      if(editing){find.value='';selectPage(tab);}else showEditor(true);
     }
     function detachCard(container){
       if(host.isConnected){
@@ -3733,7 +3890,7 @@
       if(win&&!win.closed){
         pip=win;
         win.document.body.style.cssText='margin:0;background:#171620;overflow:hidden';
-        win.document.title=cardName||'DRP Lyrics';
+        win.document.title=cardName||'Lyrics';
         win.addEventListener('pagehide',closeMini);
         win.addEventListener('keydown',keydown,true);
         cancelAnimationFrame(frame);lastFrame=-Infinity;
@@ -3755,34 +3912,27 @@
       fetch:(url,opts)=>window.fetch(url,opts)
     });
     const sourceKey=id+':sources:v1';
-    const storedSources=read(()=>JSON.parse(localRead(sourceKey)),{});
-    const contactOK=s=>typeof s==='string'&&s.length<=128&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(s);
-    const sources={spotify:storedSources.spotify!==false,lrclib:storedSources.lrclib!==false,ovh:storedSources.ovh!==false,
+    const storedSources=read(()=>JSON.parse(localRead(sourceKey)),{})||{};
+    const sources={spotify:storedSources.spotify!==false,lrclib:storedSources.lrclib!==false,
       order:orderedKeys(storedSources.order),mode:['word','line','any'].includes(storedSources.mode)?storedSources.mode:'word',
       pax:storedSources.pax!==false,plus:storedSources.plus!==false,netease:storedSources.netease!==false,unison:storedSources.unison!==false,
       allowMx:storedSources.allowMx!==false,
       preferOriginal:storedSources.preferOriginal!==false,autoConnect:storedSources.autoConnect!==false,
-      apple:storedSources.apple!==false,musixmatch:false,
-      red:storedSources.red===true&&contactOK(storedSources.email),email:contactOK(storedSources.email)?storedSources.email:''};
+      musixmatch:false};
     const levels=['Нет текста','Обычный текст','По строкам','По словам'];
     const statesRU={empty:'Нет совпадения',error:'Сервис недоступен',limited:'Лимит запросов',standby:'Проверить отдельно',queued:'В очереди',loading:'Идёт поиск…',
       connector:'Нужен DRP Connect · без ключа',
       auth:'Проверь ключ или тариф',restricted:'Текст недоступен по лицензии'};
     let searchTimer=0,abortSearch=null,session=0,preferred='',providerStates={},choicesForTrack={},displayed=null,busy=false;
     const keys=Object.keys(providers);
-    const retry=q('.retry-source'),autoSource=q('.auto-source'),email=q('.source-email');
-    email.value=sources.email;
+    const retry=q('.retry-source'),autoSource=q('.auto-source'),compareAll=q('.compare-all');
     let connector=null,pairing=null,details={},catalogQuery='',mxShown=null,mxPending=null;
+    let resumeSearch=false,lookupTrack=null,localRows=null,comparison=false,checkedKeys=[],manualJob='',previousPreference='';
     function catalogLinks(){
-      const genius=q('.genius-link'),apple=q('.apple-link');
-      for(const a of [genius,apple])a.removeAttribute('href');
-      if(catalogQuery){
-        genius.href=details.genius?.url||'https://genius.com/search?q='+catalogQuery;
-        apple.href=details.pax?.url||details.apple?.url||'https://music.apple.com/us/search?term='+catalogQuery;
-      }
-      q('.genius-link small').textContent=details.genius?.url?'Текст и пояснения':
-        ['auth','limited','error','loading'].includes(providerStates.genius)?statesRU[providerStates.genius]:'Найти текст';
-      q('.apple-link small').textContent=details.pax?.url||details.apple?.url?'Открыть песню':'Найти песню';
+      const apple=q('.apple-link');
+      if(catalogQuery)apple.href=details.pax?.url||'https://music.apple.com/us/search?term='+catalogQuery;
+      else apple.removeAttribute('href');
+      q('.apple-link small').textContent=details.pax?.url?'Открыть песню':'Найти песню';
     }
     function reportView(){
       if(!mxPending||!host.isConnected||document.hidden||!box.getClientRects().length)return;
@@ -3817,13 +3967,7 @@
         curator.href='https://unison.betterlyrics.org/curator/'+encodeURIComponent(author.curator);
         curator.textContent=author.name;
       }
-      const red=selected==='red'||(selected==='plus'&&details.plus?.via==='lrc.red');
-      const link=q('.draft-credit');
-      link.hidden=!red&&selected!=='apple';
-      link.textContent=selected==='apple'?'AMLL ↗':'lrc.red ↗';
-      link.href=selected==='apple'?'https://github.com/amll-dev/amll-ttml-db':'https://lrc.red/';
-      if(link.hidden)badge.removeAttribute?.('href');
-      else badge.href=link.href;
+      q('.via-credit').hidden=!(selected==='plus'&&details.plus?.via?.toLowerCase()==='lrc.red');
     }
     function cancelLookup(){
       session++;
@@ -3831,6 +3975,7 @@
       searchTimer=0;
       abortSearch?.();abortSearch=null;
       preferred='';choicesForTrack={};providerStates={};displayed=null;busy=false;
+      lookupTrack=localRows=null;resumeSearch=comparison=false;checkedKeys=[];manualJob=previousPreference='';
       details={};catalogQuery='';catalogLinks();credit('');
       badge.hidden=true;
     }
@@ -3838,26 +3983,61 @@
       q('.provider-name').textContent=message;
       q('.provider-note').textContent=note;
       catalogLinks();credit(selected);
-      showSource(selected,local,message);
+      showSource(selected,local);
       const empty=q('.empty');
       if(empty&&!currentLines.length)empty.textContent=message;
-      autoSource.disabled=!preferred;
+      quickStatus(selected,local,message);
+      autoSource.disabled=!preferred||comparison;
       retry.disabled=local||busy||!safeItem()||!uri.startsWith('spotify:track:')||!keys.some(k=>sources[k]);
       for(const el of all('[data-enable]')){
         const k=el.dataset.enable;
         el.checked=sources[k];
-        el.disabled=(k==='red'&&!sources.email)||(k==='musixmatch'&&!connector?.musixmatch);
+        el.disabled=k==='musixmatch'&&!connector?.musixmatch;
         const pick=q('[data-pick="'+k+'"]'),state=providerStates[k],grade=engine.grade(choicesForTrack[k]||[]);
-        pick.disabled=!grade&&(local||el.disabled||!sources[k]||busy||!catalogQuery||!state||state==='limited');
+        pick.disabled=!canPick(k);
         pick.setAttribute('aria-pressed',String(selected===k));
         const via=details[k]?.via;
         const status=q('[data-state="'+k+'"]');
         status.dataset.grade=String(grade);
         status.dataset.error=String(['auth','error','connector','restricted','limited'].includes(state));
-        status.textContent=k==='red'&&!sources.email?'Нужен контакт':
-          k==='musixmatch'&&!connector?.musixmatch?'Нужен ключ · подключение ниже':!sources[k]?'Выключен':
+        status.textContent=k==='musixmatch'&&!connector?.musixmatch?'Нужен ключ · подключение ниже':!sources[k]?'Выключен':
           grade?levels[grade]+(via?' · '+via:'')+(details[k]?.masked?' · Есть пропуски':details[k]?.edited?' · Edited':''):statesRU[state]||(local?'Локальная версия':'Ожидание');
       }
+    }
+    function canPick(k){
+      return !!lookupTrack&&!comparison&&!!sources[k]&&(k==='spotify'||!!catalogQuery)&&
+        (!!choicesForTrack[k]?.length||providerStates[k]!=='loading');
+    }
+    function quickStatus(selected,local,message){
+      const valid=!!lookupTrack&&safeItem();
+      const enabled=keys.filter(k=>sources[k]&&(k==='spotify'||catalogQuery));
+      const pending=checkedKeys.filter(k=>['loading','queued'].includes(providerStates[k])).length;
+      const found=checkedKeys.filter(k=>choicesForTrack[k]?.length).length;
+      for(const btn of all('[data-quick]')){
+        const k=btn.dataset.quick,auto=k==='auto',active=k===selected,state=providerStates[k];
+        const g=engine.grade(choicesForTrack[k]||[]);
+        const locked=k==='musixmatch'&&!connector?.musixmatch;
+        btn.setAttribute('aria-pressed',String(auto?!preferred:preferred===k));
+        btn.classList.toggle('in-use',active);
+        btn.disabled=auto?(!valid||comparison):!canPick(k);
+        const status=auto?'Лучший вариант':locked?'Нужен ключ':!sources[k]?'Выключен':
+          state==='loading'?'Поиск…':state==='queued'?'В очереди':active?'Выбран':
+          g?levels[g]:({empty:'Нет текста',limited:'Лимит',error:'Ошибка',connector:'DRP Connect',auth:'Ключ',restricted:'Недоступен'})[state]||
+          (k==='spotify'?'По строкам':'По словам');
+        btn.querySelector('small').textContent=status;
+        btn.title=auto?'Автоматический выбор текста':providers[k]+' · '+(locked?'Нужен ключ Musixmatch в DRP Connect':
+          !sources[k]?'Включи в разделе «Источники»':g?levels[g]+(details[k]?.via?' · '+details[k].via:''):statesRU[state]||sourceHints[k]);
+      }
+      compareAll.disabled=!valid||!enabled.length||comparison;
+      compareAll.setAttribute('aria-busy',String(comparison));
+      q('.compare-all span').textContent=comparison?'Проверено '+(checkedKeys.length-pending)+' из '+checkedKeys.length:'Проверить все источники';
+      const pill=q('.track-badge');
+      pill.textContent=local?(imports.has(uri)?'Файл':'Свой текст'):providers[selected]||(busy?'Поиск…':'Нет текста');
+      pill.title=message;
+      const via=selected==='plus'?details.plus?.via:'';
+      const summary=checkedKeys.length&&!comparison?'Найдено '+found+' из '+checkedKeys.length:'';
+      const status=selected?levels[engine.grade(currentLines)]:message;
+      q('.quick-status span').textContent=[summary,status,via?(q('.via-credit').hidden?'Через '+via:'Через'):'',local&&preferred?'Ищем другую версию…':''].filter(Boolean).join(' · ');
     }
     function showResults(){
       const order=sources.order;
@@ -3869,9 +4049,14 @@
       busy=keys.some(k=>['queued','loading'].includes(providerStates[k]));
       const checking=keys.find(k=>providerStates[k]==='loading');
       if(!busy&&preferred&&!options.includes(preferred))preferred='';
+      if(localRows&&!preferred){
+        if(displayed!==localRows){displayed=localRows;draw(localRows);}
+        sourceStatus(imports.has(uri)?'Загруженный файл':'Сохранённый текст','Своя версия в приоритете. Другой источник можно просмотреть без удаления правок.','',true);
+        return;
+      }
       if(displayed!==result){displayed=result;draw(result||[]);}
       if(result){
-        const name=chosen==='pax'?'Apple Music · Paxsenix':chosen==='plus'?'LyricsPlus'+(details.plus?.via?' · '+details.plus.via:''):
+        const name=chosen==='pax'?'Apple Music · Paxsenix':chosen==='plus'?providers.plus+(details.plus?.via?' · '+details.plus.via:''):
           chosen==='spotify'&&details.spotify?.via?'Spotify · Musixmatch':providers[chosen];
         sourceStatus(name+' · '+levels[engine.grade(result)],(preferred?'Выбрано вручную':'Автовыбор')+
           (busy?' · '+(checking?providers[checking]:'Ищем другие версии')+'…':options.length>1?' · Найдено версий: '+options.length:''),chosen);
@@ -3882,7 +4067,7 @@
         sourceStatus('Не удалось получить текст.','Открой DRP Connect через «Пуск» и проверь автоподключение в разделе «Источники».');return;
       }
       const failed=keys.some(k=>['error','limited','auth'].includes(providerStates[k]));
-      sourceStatus(failed?'Не удалось получить текст.':'Текст не найден.','Можно повторить поиск или добавить файл во вкладке «Текст».');
+      sourceStatus(failed?'Не удалось получить текст.':'Текст не найден.','Можно повторить поиск или добавить файл во вкладке «Лирика».');
     }
     function resolveLyrics(item,force=false){
       const imported=imports.get(uri), saved=imported?'':localRead(lyricKey(uri));
@@ -3893,23 +4078,26 @@
       const key=imported||saved||JSON.stringify(track);
       if(!force&&key===lastSource)return;
       cancelLookup();lastSource=key;
+      if(/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){
+        lookupTrack=track;
+        if(track.title&&track.artist)catalogQuery=encodeURIComponent(track.artist+' '+track.title);
+      }
       const local=imported||(saved?readEdit(saved):[]);
       if(local.length){
-        draw(local);
-        sourceStatus(imported?'Загруженный файл':'Сохранённый текст','Чтобы вернуться к поиску, открой «Текст» и нажми «Вернуть исходный текст».','',true);
+        localRows=displayed=local;draw(local);
+        sourceStatus(imported?'Загруженный файл':'Сохранённый текст','Чтобы вернуться к поиску, открой «Лирика» и нажми «Вернуть исходный текст».','',true);
         return;
       }
       if(currentLines.length)draw([]);
       if(!/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){
-        sourceStatus('Добавь текст во вкладке «Текст».','Локальные записи не отправляются в сеть.');return;
+        sourceStatus('Добавь текст во вкладке «Лирика».','Локальные записи не отправляются в сеть.');return;
       }
-      if(track.title&&track.artist)catalogQuery=encodeURIComponent(track.artist+' '+track.title);
-      if(!keys.some(k=>sources[k])&&!connector?.genius){sourceStatus('Поиск текстов выключен.','Включи хотя бы один источник.');return;}
+      if(!keys.some(k=>sources[k])){sourceStatus('Поиск текстов выключен.','Включи хотя бы один источник.');return;}
       if((!track.title||!track.artist)&&!sources.spotify){
         sourceStatus('Ждём название и исполнителя…');return;
       }
-      const opts={...sources,fastStart:true,code:connector?.code,genius:!!connector?.genius,connectorNet:!!connector?.netease};
-      if(!track.title||!track.artist)for(const k of [...keys,'genius'])if(k!=='spotify')opts[k]=false;
+      const opts={...sources,fastStart:true,code:connector?.code,connectorNet:!!connector?.netease};
+      if(!track.title||!track.artist)for(const k of keys)if(k!=='spotify')opts[k]=false;
       const ticket=session;
       const valid=()=>!stopped&&ticket===session&&uri===track.uri&&safeItem();
       busy=true;sourceStatus('Ищем текст песни…');
@@ -3991,7 +4179,7 @@
       const automatic=connector?.code==='desktop',ready=!!connector;
       autoPair.checked=sources.autoConnect;
       autoStatus.setAttribute('data-ready',String(ready));
-      autoStatus.textContent=ready?'●  '+[connector.netease&&'NetEase',connector.musixmatch&&'Musixmatch',connector.genius&&'Genius'].filter(Boolean).join(', ')+
+      autoStatus.textContent=ready?'●  '+[connector.netease&&'NetEase',connector.musixmatch&&'Musixmatch'].filter(Boolean).join(', ')+
         (automatic?' · Автоматически':' · Вручную'):sources.autoConnect?(misses?'Ждём запуска DRP Connect…':'Проверяем подключение…'):'Автоподключение выключено';
       q('.auto-hint').textContent=automatic?'Подключено через DRP Connect в трее. Код не нужен.':
         sources.autoConnect?'Нет значка в трее? Открой DRP Connect через «Пуск» или DRP-Connect.cmd.':'Скопируй код из окна DRP Connect или включи автоматический режим.';
@@ -4024,9 +4212,9 @@
         const status=await engine.connect('desktop',job.signal);
         if(stopped||probe!==job||!sources.autoConnect)return;
         if(status.desktop!==true||status.netease!==true)throw Error('connector');
-        const value={code:'desktop',netease:true,genius:status.genius===true,musixmatch:status.musixmatch===true};
+        const value={code:'desktop',netease:true,musixmatch:status.musixmatch===true};
         nextProbe=Date.now()+14000;misses=0;
-        if(!connector||value.genius!==connector.genius||value.musixmatch!==connector.musixmatch){
+        if(!connector||value.musixmatch!==connector.musixmatch){
           useConnector(value);
         }else connectionUI();
       }catch{
@@ -4052,35 +4240,83 @@
       try{
         const status=await engine.connect(code,request.signal);
         if(stopped||request!==pairing)return;
-        const value={code,musixmatch:status.musixmatch===true,genius:status.genius===true,netease:status.netease===true};
-        if(!value.musixmatch&&!value.genius&&!value.netease)throw Error('auth');
+        const value={code,musixmatch:status.musixmatch===true,netease:status.netease===true};
+        if(!value.musixmatch&&!value.netease)throw Error('auth');
         sources.autoConnect=false;persistSources();
         pairNote.textContent='Ручное подключение действует до перезапуска.';
         useConnector(value);
       }catch(err){
         if(stopped||request!==pairing)return;
-        pairNote.textContent=err.message==='auth'?'Проверь код сеанса.':'Нет соединения. Проверь, открыто ли окно DRP Connect. Если локальное подключение недоступно, для NetEase можно импортировать YRC через вкладку «Текст».';
+        pairNote.textContent=err.message==='auth'?'Проверь код сеанса.':'Нет соединения. Проверь, открыто ли окно DRP Connect. Если локальное подключение недоступно, для NetEase можно импортировать YRC через вкладку «Лирика».';
       }finally{clearTimeout(timer);if(pairing===request){pairing=null;pairButton.disabled=false;}}
     };
     for(const el of all('[data-enable]'))el.onchange=()=>{
       if(el.dataset.enable==='musixmatch')sources.allowMx=el.checked;
       sources[el.dataset.enable]=el.checked;changeSources();
     };
-    for(const el of all('[data-pick]'))el.onclick=()=>{
-      if(el.disabled||!safeItem())return;
-      preferred=el.dataset.pick;
-      if(!choicesForTrack[preferred]?.length)abortSearch?.pick(preferred);
-      else showResults();
-    };
+    // A direct choice interrupts a slow automatic lookup. Keep other completed
+    // results so a miss or an unavailable service never blanks the displayed song.
+    function startCheck(key=''){
+      if(!lookupTrack||!safeItem()||comparison)return;
+      const queue=keys.filter(k=>(!key||k===key)&&sources[k]&&(k==='spotify'||catalogQuery));
+      if(!queue.length)return;
+      const ticket=++session;
+      clearTimeout(searchTimer);searchTimer=0;abortSearch?.();
+      const oldAnswers={...choicesForTrack},oldInfo={...details};
+      const oldStates=Object.fromEntries(keys.map(k=>[k,oldAnswers[k]?.length?'ready':'standby']));
+      if(!manualJob)previousPreference=preferred;
+      resumeSearch=!!key&&(resumeSearch||busy&&!manualJob);
+      manualJob=key;comparison=!key;checkedKeys=key?[]:queue;
+      if(key)preferred=key;
+      const opts={...sources,compare:true,code:connector?.code,connectorNet:!!connector?.netease};
+      for(const k of keys)opts[k]=queue.includes(k);
+      abortSearch=engine.start(lookupTrack,opts,(states,answers,metadata)=>{
+        if(ticket!==session||stopped||!safeItem()||uri!==lookupTrack?.uri)return;
+        const pending=queue.some(k=>['loading','queued'].includes(states[k]));
+        providerStates={...oldStates,...states};
+        if(pending){
+          busy=true;
+          const showing=keys.find(k=>oldAnswers[k]===currentLines)||'';
+          sourceStatus(showing?providers[showing]+' · '+levels[engine.grade(currentLines)]:
+            currentLines===localRows?'Своя версия':'Ищем текст песни…',key?providers[key]:'Сравниваем источники…',showing,currentLines===localRows);
+          return;
+        }
+        choicesForTrack={...oldAnswers,...answers};details={...oldInfo,...metadata};
+        comparison=false;manualJob='';
+        if(key&&!answers[key]?.length){
+          preferred=previousPreference;
+          if(resumeSearch&&!preferred&&!localRows){lastSource=null;refresh();return;}
+        }
+        showResults();
+        if(key&&!answers[key]?.length){
+          q('.via-credit').hidden=true;
+          q('.quick-status span').textContent=providers[key]+' · '+(statesRU[states[key]]||'Нет совпадения');
+        }
+      },true);
+    }
+    function pickSource(k){
+      if(!safeItem()||!canPick(k))return;
+      if(!choicesForTrack[k]?.length){startCheck(k);return;}
+      if(manualJob){
+        session++;abortSearch?.();providerStates[manualJob]='standby';manualJob='';
+      }
+      preferred=k;showResults();
+    }
+    function useAuto(){
+      if(!safeItem()||!preferred)return;
+      preferred=previousPreference='';
+      if(manualJob||resumeSearch){lastSource=null;refresh();return;}
+      showResults();
+    }
+    for(const el of all('[data-pick]'))el.onclick=()=>pickSource(el.dataset.pick);
+    for(const el of all('[data-quick]'))el.onclick=()=>el.dataset.quick==='auto'?useAuto():pickSource(el.dataset.quick);
+    q('.manage-sources').onclick=()=>{find.value='';selectPage('sources');};
+    compareAll.onclick=()=>{if(!compareAll.disabled)startCheck();};
     retry.onclick=()=>{if(!retry.disabled&&safeItem())resolveLyrics(trackInfo(),true);};
-    autoSource.onclick=()=>{if(preferred&&safeItem()){preferred='';showResults();}};
-    q('.apply-email').onclick=()=>{
-      const value=email.value.trim();
-      if(value&&!contactOK(value)){q('.email-notice').textContent='Проверь формат адреса.';return;}
-      sources.email=value;sources.red=false;
-      changeSources();
-      q('.email-notice').textContent=value?'Теперь можно включить lrc.red выше.':'Контакт удалён. Источник выключен.';
-    };
+    autoSource.onclick=useAuto;
+    // Normalize migrated preferences once, dropping obsolete service settings.
+    if(Object.keys(storedSources).some(k=>!Object.hasOwn(sources,k))||
+       Array.isArray(storedSources.order)&&storedSources.order.join()!==sources.order.join())persistSources();
     const sideKey=id+':player-side';
     let left=localRead(sideKey)==='left'||(!localRead(sideKey)&&look.stage==='cinema');
     let slide=null, grip=null, slideFrame=0;
@@ -5539,7 +5775,8 @@
       const card=panel?.querySelector('[data-testid="lyrics-npv-section"]');
       if(!card && !anchor){if(host.isConnected)host.remove();oldPanel=null;return;}
       if(host.isConnected && oldPanel===(card||anchor))return;
-      if(card)card.after(host);else anchor.after(host);
+      if(card?.parentElement)card.before(host);
+      else (anchor||card).after(host);
       oldPanel=card||anchor;
       layout();
     }
