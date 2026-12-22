@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
-  "version": "0.15.3",
+  "version": "0.16.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -18,5 +18,11 @@
     "synced lyrics",
     "тексты песен",
     "fullscreen"
+  ],
+  "drpIntegrity": "sha384-P99zPwFzaa/YrXRwMiqiOKnHH7xwOHj2gEz7GIq5B1Um5UyT8KVdLgB8KKeOhNPB",
+  "drpNotes": [
+    "Обновление DRP без перезапуска Spotify",
+    "Три режима проверки и уведомления о новых версиях",
+    "Защита черновиков и восстановление при ошибке запуска"
   ]
 }
