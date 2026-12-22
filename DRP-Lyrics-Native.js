@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.18.0 · Spicetify extension
+// DRP Lyrics Native 0.19.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.18.0';
+  const drpVersion='0.19.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.18.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.19.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -730,20 +730,31 @@
       serif:['С засечками','Georgia,serif'],mono:['Моно','Consolas,monospace'],narrow:['Узкий','"Arial Narrow",Arial,sans-serif']};
     const weights={500:['Средний'],700:['Жирный'],800:['Heavy'],900:['Black']};
     const aligns={left:['Слева','0%'],center:['По центру','50%'],right:['Справа','100%']};
-    const preset=(name,detail,bars,ms,lag,decorate,ease='cubic-bezier(.22,1,.36,1)')=>({name,detail,bars,ms,lag,decorate,ease});
+    const preset=(name,detail,ms,lag,decorate,ease='cubic-bezier(.22,1,.36,1)')=>({name,detail,ms,lag,decorate,ease});
     const zoom=factor=>(a,b)=>{a.scale=String(factor);b.scale='1';};
     const drift=(a,b,s,d,unit)=>{a.translate=(36*unit)+'px '+s+'px';};
     const tilt=(a,b)=>{a.rotate='x -24deg';b.rotate='x 0deg';};
     const motionsByName={
-      flow:preset('Flow','Волна','20 33 24',1050,36,null,'cubic-bezier(.28,1.1,.42,1)'),
-      slide:preset('Slide','Скольжение','28 36 28',710,0),
-      scale:preset('Scale','Приближение','17 37 17',860,15,zoom(.86)),
-      fade:preset('Fade','Растворение','14 27 14',490,0,(a,b,s,d,unit)=>{a.translate='0px '+(Math.sign(s)*10*unit)+'px';a.opacity=0;}),
-      cinema:preset('Cinema','Мягкий фокус','7 35 7',1100,0,(a,b)=>{zoom(1.055)(a,b);a.filter='blur(5px)';}),
-      spring:preset('Spring','Пружина','17 30 23',940,24,null,'cubic-bezier(.28,1.43,.42,1)'),
-      swipe:preset('Swipe','Сдвиг вбок','10 33 12',700,24,drift),
-      flip:preset('Flip','Поворот','28 34 21',810,32,tilt),
-      cascade:preset('Cascade','Каскад','35 25 15',900,88,(a,b,s,d,unit)=>{a.translate=(Math.max(0,d)*12*unit)+'px '+s+'px';zoom(.94)(a,b);})
+      flow:preset('Flow','Волна',1050,36,null,'cubic-bezier(.28,1.1,.42,1)'),
+      slide:preset('Slide','Скольжение',710,0),
+      scale:preset('Scale','Приближение',860,15,zoom(.86)),
+      fade:preset('Fade','Растворение',490,0,(a,b,s,d,unit)=>{a.translate='0px '+(Math.sign(s)*10*unit)+'px';a.opacity=0;}),
+      cinema:preset('Cinematic','Мягкий фокус',1100,0,(a,b)=>{zoom(1.055)(a,b);a.filter='blur(5px)';}),
+      spring:preset('Spring','Пружина',940,24,null,'cubic-bezier(.28,1.43,.42,1)'),
+      wheel:preset('Wheel','Барабан',920,27,(a,b,s,d,u)=>{
+        a.transform='perspective(650px) rotateX('+((s>0?1:-1)*Math.min(68,42*u))+'deg)';
+        b.transform='perspective(650px) rotateX(0deg)';a.opacity=.22;
+      }),
+      zoom:preset('Zoom','Пролёт',780,0,(a,b,s,d,u)=>{
+        zoom(1.34)(a,b);a.translate='0px '+s*.36+'px';a.opacity=0;
+      }),
+      depth:preset('Depth','Параллакс',1030,48,(a,b,s,d,u)=>{
+        const depth=Math.min(4,Math.abs(d));
+        zoom(.91-depth*.065)(a,b);a.translate='0px '+s*(.55+depth*.26)+'px';a.opacity=.32;
+      }),
+      swipe:preset('Swipe','Сдвиг вбок',700,24,drift),
+      flip:preset('Flip','Поворот',810,32,tilt),
+      cascade:preset('Cascade','Каскад',900,88,(a,b,s,d,unit)=>{a.translate=(Math.max(0,d)*12*unit)+'px '+s+'px';zoom(.94)(a,b);})
     };
     // Keep the preview, full player and compact card on the same timeline.
     function lineTransition(preset,speed,shift,dist,unit){
@@ -767,7 +778,7 @@
       '<button type="button" class="demo-play" aria-label="Повторить анимацию" title="Повторить анимацию">'+
       '<svg viewBox="0 0 24 24"><path d="M3 5v6h6M3.3 11a9 9 0 1 1 2.2 7"/></svg></button></div>'+
       '<p class="motion-status" role="status"></p>';
-    const defaults={theme:'album',cardTheme:'lilac',customColor:'#6573dd',stage:'cinema',buttons:'disc',progress:'dot',showStop:true,screenMotion:true,face:'wide',align:'left',motion:'flow',glow:true,blur:true,sweep:true,lift:true,breathe:true,calm:false,backdrop:true,size:104,weight:800,space:.55};
+    const defaults={theme:'album',cardTheme:'lilac',customColor:'#6573dd',stage:'cinema',buttons:'disc',progress:'dot',showStop:true,screenMotion:true,face:'wide',align:'left',motion:'flow',wordMotion:'fill',lineMotion:true,lineGlow:true,lineGlowPower:100,autoPlain:false,wordPower:100,wordSpeed:100,wordEdge:100,glow:true,blur:true,sweep:true,lift:true,breathe:true,calm:false,backdrop:true,size:104,weight:800,space:.55};
     const cardThemes={lilac:['Лаванда','#8478c1','#191724'],...themes,custom:['Свой цвет','#6573dd','#101223']};
     const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст']};
     const buttonDesigns={disc:['Круг'],glass:['Стекло'],classic:['Классика'],outline:['Контур'],color:['Акцент'],square:['Квадрат']};
@@ -781,7 +792,7 @@
       const shape=['classic','glass'].includes(value)?skipShape:skipSingle;
       return '<span class="button-sample">'+icon(shape)+'<i>'+icon(playShape)+'</i>'+icon(shape,true)+'</span>';
     }
-    const ranges={size:[26,128,1,' px'],space:[0,1.5,.05,' em'],offset:[-5000,5000,50,' мс']};
+    const ranges={wordPower:[10,160,1,' %'],wordSpeed:[50,200,1,' %'],wordEdge:[0,180,1,' %'],lineGlowPower:[0,200,1,' %'],size:[26,128,1,' px'],space:[0,1.5,.05,' em'],offset:[-5000,5000,50,' мс']};
     const choices={face:faces,theme:themes,weight:weights,align:aligns,motion:motionsByName,stage:layouts,buttons:buttonDesigns,progress:trackDesigns,cardTheme:cardThemes};
     const glyph=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
     const providers={pax:'Apple Music',plus:'Apple Music (LyricsPlus)',musixmatch:'Musixmatch',spotify:'Spotify',
@@ -799,6 +810,77 @@
       player:['Плеер','Плеер','Кнопки, перемотка, обложка и синхронизация','M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0']
     };
     const group=(label,content,keywords='')=>'<div class="setting" data-find="'+keywords+'"><h3>'+label+'</h3><div class="sheet">'+content+'</div></div>';
+    // Static diagrams use lines for the scroller and separate syllables for a word.
+    const wordEffects={
+      fill:{name:'Fill',detail:'Заливка'},
+      glow:{name:'Glow',detail:'Свечение'},
+      pop:{name:'Pop',detail:'Импульс'},
+      rise:{name:'Rise',detail:'Подъём'},
+      letters:{name:'Letters',detail:'Волна букв'},
+      karaoke:{name:'Karaoke',detail:'Цвет акцента'},
+      focus:{name:'Focus',detail:'Резкость'},
+      bounce:{name:'Bounce',detail:'Отскок'},
+      neon:{name:'Neon',detail:'Неон'},
+      typewriter:{name:'Typewriter',detail:'Печать'},
+      shimmer:{name:'Shimmer',detail:'Блик'},
+      reveal:{name:'Reveal',detail:'Из-за маски'},
+      glitch:{name:'Glitch',detail:'Сдвиг цвета'},
+      wave:{name:'Wave',detail:'Волна слов'},
+      ink:{name:'Ink',detail:'Чернила'},
+      stretch:{name:'Stretch',detail:'Растяжение'},
+      echo:{name:'Echo',detail:'Эхо'}
+    };
+    function diagram(type,key){
+      const block=(x,y,w,h=4,a=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+h/2+'" opacity="'+a+'"/>';
+      const stroke=(d,a=1)=>'<path d="'+d+'" opacity="'+a+'"/>';
+      const dot=(x,y,r,a=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" opacity="'+a+'"/>';
+      const line=(y,w,a=1,h=4,x=32)=>block(x-w/2,y-h/2,w,h,a);
+      const stack=(w,h)=>line(7,28,.32)+line(17,w,1,h)+line(27,25,.32);
+      const sides=block(5,14,13,7,.38)+block(46,14,13,7,.3);
+      const focus=block(21,13,22,9);
+      const light=dot(32,17,15,.09)+dot(32,17,11,.16)+dot(32,17,8,.21);
+      const arrow=stroke('M18 28H46M21 25l-3 3 3 3M43 25l3 3-3 3',.64);
+      const drawings={
+        flow:()=>line(4,20,.25,3,29)+line(10,31,.54,3,33)+line(17,44,1,6,35)+line(24,30,.54,3,32)+line(30,18,.25,3,27),
+        slide:()=>line(8,30,.38,4,25)+line(17,40,1,5,25)+line(26,30,.38,4,25)+stroke('M54 26V8m-4 4 4-4 4 4'),
+        scale:()=>stack(42,8)+stroke('M10 6H5v5M54 6h5v5M10 28H5v-5M54 28h5v-5',.7),
+        fade:()=>line(5,24,.13,3)+line(11,30,.35,3)+line(18,42,1,5)+line(25,30,.35,3)+line(31,24,.13,3),
+        cinema:()=>line(17,46,.13,15)+line(17,46,.22,10)+line(17,40,1,6)+stroke('M6 4H58M6 30H58',.5),
+        spring:()=>line(6,27,.35)+line(14,42,1,6)+stroke('M32 19l-9 3 18 3-9 3v2M19 31H45',.68),
+        wheel:()=>stroke('M17 7Q32 0 47 7M17 27Q32 34 47 27',.54)+line(10,32,.43,3)+line(17,44,1,6)+line(24,32,.43,3),
+        swipe:()=>block(3,14,9,6,.35)+block(16,14,31,6)+block(51,14,10,6,.35)+stroke('M27 27H49m-4-4 4 4-4 4'),
+        zoom:()=>line(17,56,.19,21)+line(17,43,.32,13)+line(17,32,1,6)+stroke('M13 8 8 3m43 5 5-5M13 26l-5 5m43-5 5 5',.7),
+        flip:()=>'<path class="plane" d="M13 5H51L46 15H18Z" opacity=".4"/>'+line(18,40,1,4)+stroke('M18 22 13 29H51L46 22',.48),
+        depth:()=>line(5,16,.21,3)+line(10,26,.42,3)+line(17,48,1,6)+line(24,30,.48,3)+line(30,20,.26,3),
+        cascade:()=>[0,1,2,3].map(i=>line(5+i*8,29,1-i*.19,4,19+i*8)).join(''),
+        fill:()=>sides+block(21,13,22,9,.24)+block(21,13,13,9)+stroke('M34 11V24',.65),
+        glow:()=>light+sides+focus+stroke('M43 3v6m-3-3h6',.82),
+        pop:()=>sides+block(20,10,24,14)+stroke('M32 2v4M17 6l3 3M47 6l-3 3M32 28v3',.77),
+        rise:()=>block(5,20,13,7,.36)+block(22,14,17,7)+block(43,8,14,7,.6)+stroke('M29 29v-5m-3 3 3-3 3 3'),
+        letters:()=>[0,1,2,3,4,5].map(i=>block(9+8*i,[17,12,6,10,16,19][i],6,10,[.45,.75,1,.8,.55,.3][i])).join(''),
+        karaoke:()=>block(5,13,54,9,.25)+block(5,13,32,9)+stroke('M37 8V27'),
+        focus:()=>block(6,14,13,7)+block(24,14,14,7,.55)+[18,14,9].map(h=>block(42,17-h/2,18,h,.12)).join(''),
+        bounce:()=>sides+block(22,4,20,8)+stroke('M12 24Q22 12 32 25Q42 12 52 24M26 30H38',.55),
+        neon:()=>sides+block(19,9,26,17,.13)+stroke('M26 12H38a5 5 0 0 1 0 10H26a5 5 0 0 1 0-10Z'),
+        typewriter:()=>[0,1,2,3,4,5].map(i=>block(6+i*9,12,6,11,i<3?1:.24)).join('')+stroke('M31.5 8v19'),
+        shimmer:()=>block(6,14,52,7,.5)+stroke('M32 4Q33 16 42 17Q33 18 32 30Q31 18 22 17Q31 16 32 4Z')+dot(32,17,3),
+        reveal:()=>sides+line(11,19,1,7)+line(18,25,.7,2)+line(23,19,.25,4),
+        glitch:()=>sides+block(20,10,20,6,.66)+block(25,16,20,4)+block(18,20,20,4,.5)+stroke('M44 11h5M14 23h3'),
+        wave:()=>block(5,14,13,7,.56)+block(23,7,17,7)+block(46,15,13,7,.44)+stroke('M5 27Q13 20 24 26T43 26T58 27',.78),
+        ink:()=>sides+dot(31,17,12,.14)+dot(28,16,7,.78)+dot(35,19,6)+dot(42,10,2,.75)+dot(21,24,2,.5),
+        stretch:()=>block(4,12,8,7,.28)+block(15,11,34,9)+block(52,12,8,7,.28)+arrow,
+        echo:()=>block(29,13,29,9,.18)+block(20,13,29,9,.36)+block(8,13,29,9)
+      };
+      return '<svg class="effect-glyph" aria-hidden="true" viewBox="0 0 64 34">'+drawings[key]()+'</svg>';
+    }
+    const motionSwitch='<div class="motion-switch" role="group" aria-label="Что настроить">'+
+      '<button data-mode-tab="lines" aria-pressed="true">'+glyph('M5 5h14M2 12h20M6 19h12')+'<span>Строки<small></small></span></button>'+
+      '<button data-mode-tab="words" aria-pressed="false">'+glyph('M2 16h4m4-8h4m4 8h4M9 18h6')+'<span>Слова<small></small></span></button></div>';
+    const wordDemo='<div class="word-demo"><div class="sample-phrase" aria-hidden="true">'+
+      ['В','ритме','города'].map(s=>'<span class="word" data-ink="'+s+'">'+s+'</span>').join(' ')+'</div>'+
+      '<button class="word-replay" aria-label="Повторить эффект слов" title="Повторить эффект слов">'+
+      glyph('M3 5v6h6M3.3 11a9 9 0 1 1 2.2 7')+'</button></div><p class="word-status" role="status"></p>';
+    choices.wordMotion=wordEffects;
     const grid=k=>'<div class="choice-grid '+k+'">'+Object.entries(choices[k]).map(([value,o])=>{
       let sample='', name=o[0]||o.name;
       if(k==='buttons')sample=buttonSample(value);
@@ -806,8 +888,7 @@
       if(k==='progress')sample='<span class="track-sample"></span>';
       if(k==='theme')sample='<span class="swatch" style="background:radial-gradient(ellipse at 18% 0%,'+o[1]+',transparent 90%),'+o[2]+';color:'+o[3]+'">Aa</span>';
       if(k==='face')sample='<span class="type-sample" style="font-family:'+o[1].replaceAll('"','&quot;')+'">Aa</span>';
-      if(k==='motion')sample='<svg class="bars" aria-hidden="true" viewBox="0 0 48 32">'+
-        o.bars.split(' ').map((w,i)=>'<path d="M'+(24-w/2)+' '+(8+i*8)+'h'+w+'"/>').join('')+'</svg>';
+      if(k==='motion'||k==='wordMotion')sample=diagram(k,value);
       return '<button data-choice="'+k+'" data-value="'+value+'" aria-pressed="false">'+sample+'<b>'+name+'</b>'+(o.detail?'<small>'+o.detail+'</small>':'')+'</button>';
     }).join('')+'</div>';
     function range(k,label){
@@ -854,7 +935,7 @@
       '<p>Выбери кнопку и перемести стрелками.</p><button class="order-default subtle">Исходный порядок</button>';
     const paintLabels={
       activeColor:'Активная строка',wordColor:'Спетые слова',pendingColor:'Слова впереди',
-      pastColor:'Прошедшие строки',futureColor:'Следующие строки',glowColor:'Свечение',
+      pastColor:'Прошедшие строки',futureColor:'Следующие строки',lineGlowColor:'Свет строки',wordGlowColor:'Свет слов',
       topColor:'Верх градиента',baseColor:'Низ градиента',accentColor:'Акцент плеера',
       controlColor:'Значки',barColor:'Перемотка',railColor:'Стекло панели',clockTint:'Время трека',titleColor:'Название трека',artistColor:'Исполнитель'
     };
@@ -916,7 +997,7 @@
         '<button data-clear-color="'+k+'" title="Вернуть цвет темы" aria-label="Вернуть цвет темы · '+paintLabels[k]+'">↺</button></div>').join('');
     }
     const colorHTML='<div data-page="colors">'+
-      group('Строки и слова',paintFields(['activeColor','wordColor','pendingColor','pastColor','futureColor','glowColor'])+range('wordOpacity','Неспетые слова'),'цвет текст караоке подсветка')+
+      group('Строки и слова',paintFields(['activeColor','wordColor','pendingColor','pastColor','futureColor','lineGlowColor','wordGlowColor'])+range('wordOpacity','Неспетые слова'),'цвет текст караоке подсветка')+
       group('Фон плеера',paintFields(['topColor','baseColor'])+range('shadeDepth','Затемнение')+range('artBlur','Размытие фона')+range('saturation','Насыщенность обложки'),'градиент фон цвет яркость')+
       group('Управление и подписи',paintFields(['accentColor','controlColor','barColor','clockTint','railColor','titleColor','artistColor'])+
       '<button class="subtle reset-colors">Сбросить цвета</button>','цвет иконки прогресс кнопки трек')+'</div>';
@@ -935,6 +1016,13 @@
         else if(ranges[k]&&Number.isFinite(v))clean[k]=clamp(v,...ranges[k].slice(0,2));
         else if(typeof defaults[k]==='boolean'&&typeof v==='boolean')clean[k]=v;
       }
+      // Import legacy glow once. Each color can then be reset independently.
+      if(typeof input.glowColor==='string'&&/^#[\da-f]{6}$/i.test(input.glowColor)){
+        clean.lineGlowColor??=input.glowColor;
+        clean.wordGlowColor??=input.glowColor;
+      }
+      if(!Object.hasOwn(clean,'lineGlow')&&Object.hasOwn(clean,'glow'))clean.lineGlow=clean.glow;
+      if(!Object.hasOwn(clean,'lineGlowPower')&&Object.hasOwn(clean,'glowPower'))clean.lineGlowPower=clean.glowPower;
       if(clean.stage==='service'&&(!clean.skin||clean.skin==='drp'))delete clean.stage;
       return clean;
     }
@@ -957,10 +1045,23 @@
       group('Типографика',range('size','Размер')+grid('weight')+range('space','Интервал между строками')+grid('align'),'шрифт кегль вес жирность начертание выравнивание'),
       '<button class="reset-look subtle">Вернуть исходное оформление</button></div>',
       '<div data-page="motion">',
-      group('Смена строк',motionDemo+grid('motion'),'эффект анимация прокрутка предпросмотр'),
-      group('Динамика',range('speed','Скорость прокрутки')+range('motionPower','Размах перехода')+range('stagger','Задержка между строками')+range('softness','Размытие дальних строк')+range('liftPower','Сила подъёма слов')+range('glowPower','Интенсивность свечения'),'анимация плавность яркость'),
-      group('Открытие и закрытие',toggle('screenMotion','Плавный переход на весь экран'),'анимация окно экран'),
-      group('Эффекты',toggle('sweep','Подсветка по словам')+toggle('lift','Подъём и растяжение слов')+toggle('glow','Свечение строки и слов')+toggle('blur','Размытие дальних строк')+toggle('calm','Уменьшить движение'),'караоке анимация'),
+      '<div class="motion-head">'+motionSwitch+'<div data-sample="lines">'+motionDemo+'</div><div data-sample="words" hidden>'+wordDemo+'</div></div>',
+      '<div data-motion-panel="lines">',
+      group('Смена строк',grid('motion'),'эффект анимация строки прокрутка предпросмотр'),
+      group('Прокрутка строк',toggle('lineMotion','Анимировать переходы')+range('speed','Скорость прокрутки')+
+        range('motionPower','Размах перехода')+range('stagger','Задержка между строками')+
+        toggle('autoPlain','Прокрутка текста без таймкодов')+'<p>Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.</p>','строки без синхронизации автопрокрутка темп'),
+      group('Глубина и свет',toggle('blur','Размытие дальних строк')+range('softness','Сила размытия')+
+        toggle('lineGlow','Свечение активной строки')+range('lineGlowPower','Яркость строки'),'строки фокус свечение'),
+      '</div><div data-motion-panel="words" hidden>',
+      group('Эффекты слов',toggle('sweep','Подсветка по словам')+grid('wordMotion'),'слова эффект анимация караоке заливка буквы'),
+      group('Движение слов',range('wordPower','Сила эффекта')+range('wordSpeed','Скорость импульса')+range('wordEdge','Мягкость заливки')+
+        toggle('lift','Движение и масштаб слов')+range('liftPower','Амплитуда движения')+
+        toggle('glow','Свечение слов')+range('glowPower','Яркость свечения')+
+        '<p>Скорость импульса меняет отклик эффекта. Начало и конец слова задаёт текст песни.</p>','слова динамика эффект яркость'),
+      '</div>',
+      group('Общие настройки',toggle('screenMotion','Плавный переход на весь экран')+toggle('calm','Уменьшить движение')+
+        '<p>DRP также учитывает системное ограничение анимации.</p>','анимация окно экран движение система'),
       '</div><div data-page="player">',
       group('Обновления','<div class="release-line"><div><b>DRP Lyrics '+drpVersion+'</b><small>'+
         (windowsDownloads?'Windows':'Spicetify Marketplace')+'</small></div>'+
@@ -1380,18 +1481,6 @@
     .demo-lines strong{font-size:15px;opacity:1;color:white}
     .demo-play{width:32px;height:32px;flex:none;border-radius:50%;background:#ffffff17}
     .drawer .motion-status{padding:7px 2px 9px;font-size:11px;color:#ffffffb8}
-    .choice-grid.motion button{position:relative;transition:background .22s,box-shadow .22s}
-    .choice-grid.motion .bars{transition:color .25s,transform .28s}
-    .choice-grid.motion button[aria-pressed=true] .bars{transform:scale(1.09)}
-    .choice-grid.motion.selecting button[aria-pressed=true]{background:#ffffff0a;box-shadow:none}
-    .motion-selection{position:absolute;inset:0;border-radius:inherit;background:#1ed7601a;box-shadow:inset 0 0 0 1px #1ed760a8;pointer-events:none}
-    :host(.calm) .choice-grid.motion :is(button,.bars){transition:none}
-    @media(prefers-reduced-motion:reduce){.choice-grid.motion :is(button,.bars){transition:none}}
-    .motion .bars{display:block;width:48px;max-width:100%;height:34px;margin:0 auto 2px;stroke-width:3}
-    .bars path{opacity:.42}
-    .bars path:nth-child(2){stroke-width:4;opacity:1}
-    [aria-pressed=true] .bars{color:var(--green)}
-    .motion button:hover .bars{color:var(--green)}
     .face button,.align button,.weight button{align-items:center;justify-content:center;text-align:center;padding:8px 3px}
     .weight,.align{display:flex;background:#0003;border-radius:10px;padding:3px;gap:2px}
     .weight button,.align button{flex:1;background:none;box-shadow:none;color:#fff9}
@@ -2253,6 +2342,110 @@
     .panel-tools .panel-end button{height:36px;border-radius:24px}
     .panel-tools .panel-end .panel-apply,.panel-tools .panel-end .panel-apply:enabled:hover{color:#04160b;background:#33e17b}
     .panel-tools .panel-end .panel-apply:enabled:hover{background:#67f19e}
+    /* Keep the active mode and its sample visible while the user compares cards. */
+    .motion-head{position:sticky;top:0;z-index:2;padding:12px 0 0;background:linear-gradient(180deg,#222328 88%,#222328f5);
+      border-bottom:1px solid #ffffff0f;border-radius:0 0 12px 12px}
+    .drawer-scroll:has([data-page=motion]:not([hidden]) .motion-head:not([hidden])){scroll-padding-top:174px}
+    .motion-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#111216a6;border-radius:13px;margin-bottom:9px}
+    .motion-switch button{min-width:0;gap:10px;padding:7px;border-radius:10px;color:#fffb;font-size:13px;font-weight:700}
+    .motion-switch span{text-align:left;line-height:1.2}
+    .motion-switch small{display:block;color:#fffa;font:500 10px/1.35 var(--body);margin-top:2px}
+    .motion-switch svg{width:21px;height:21px;stroke-width:2.5}
+    .motion-switch [data-mode-tab=words] svg{stroke-width:4}
+    .motion-switch [aria-pressed=true]{color:white;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff18}
+    .motion-switch [data-mode-tab=lines][aria-pressed=true] svg{color:#52e585}
+    .motion-switch [data-mode-tab=words][aria-pressed=true] svg{color:#68deff}
+    [data-motion-panel=lines]{--choice-accent:#41e681}
+    [data-motion-panel=words]{--choice-accent:#68deff;--green:#32badd}
+    [data-motion-panel] :is(.meter,.setting-switch):has(input:disabled){opacity:.42}
+    .drawer .choice-grid:is(.motion,.wordMotion) button{position:relative;min-width:0;padding:9px;justify-content:flex-start;
+      transition:background .22s,box-shadow .22s,color .2s}
+    .drawer .choice-grid:is(.motion,.wordMotion) button[aria-pressed=true],.motion-selection{
+      background:color-mix(in srgb,var(--choice-accent) 10%,transparent);
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--choice-accent) 76%,transparent)}
+    .drawer .choice-grid.selecting button[aria-pressed=true]{background:#ffffff0a;box-shadow:none;transition:none}
+    .motion-selection{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+    .choice-grid .effect-glyph{display:block;color:#fffe;width:60px;height:34px;max-width:100%;margin:1px auto 5px;
+      transition:color .25s,transform .28s}
+    .effect-glyph :is(rect,circle,.plane){fill:currentColor;stroke:none}
+    .effect-glyph path{stroke-width:1.65}
+    .drawer button:is([aria-pressed=true],:enabled:hover) .effect-glyph{color:var(--choice-accent);transform:scale(1.07)}
+    .drawer [data-motion-panel] button:enabled:hover:not([aria-pressed=true]){background:#ffffff12}
+    .drawer [data-motion-panel] .choice-grid b{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+    .drawer [data-motion-panel] .choice-grid small{font-size:10.5px;line-height:1.25;color:#ffffffab}
+    .drawer [data-motion-panel] .setting-switch+.choice-grid{margin-top:7px}
+    .drawer [data-motion-panel=words] .setting-switch:first-child{min-height:32px}
+    .drawer .motion-status,.drawer .word-status{padding:7px 5px 8px;color:#ffffffbc;font-size:11px}
+    .drawer [data-page=motion] h3{margin-top:14px}
+    .word-demo{display:flex;align-items:center;gap:8px;min-height:77px;padding:0 12px;border-radius:11px;overflow:hidden;
+      background:linear-gradient(110deg,#133848,#191f2a)}
+    .word-replay{width:32px;height:32px;flex:none;border-radius:50%;background:#ffffff17}
+    .sample-phrase{flex:1;min-width:0;text-align:center;line-height:1.5;font-size:clamp(14px,2.4vw,22px);font-weight:750;color:white;
+      --wordColor:#fff;--activeColor:#defaff;--accentColor:#68deff;--pendingColor:#fff;--word-alpha:38%}
+    @media(max-height:620px){
+      .motion-head{position:static;background:transparent}
+      .drawer-scroll:has([data-page=motion]:not([hidden]) .motion-head:not([hidden])){scroll-padding-top:0}
+    }
+    @media(max-width:520px){
+      .drawer .choice-grid:is(.motion,.wordMotion) button{padding:7px 5px}
+      .drawer [data-motion-panel] .choice-grid b{font-size:11px}
+      .choice-grid .effect-glyph{width:48px;height:28px}
+      .motion-switch button{gap:6px;padding:6px;font-size:12px}
+      .motion-switch svg{width:16px;height:16px}
+    }
+    @media(max-width:420px){
+      .drawer .choice-grid:is(.motion,.wordMotion){grid-template-columns:repeat(2,minmax(0,1fr))}
+      .drawer [data-motion-panel] .choice-grid small{display:block;font-size:10px}
+      .word-demo{padding:0 6px;gap:4px}
+    }
+    @media(prefers-reduced-motion:reduce){.choice-grid .effect-glyph,.drawer .choice-grid:is(.motion,.wordMotion) button{transition:none}}
+
+    /* The effect layer stays within the timed token. It cannot change wrapping or scroll offsets. */
+    :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word{
+      transform-origin:50% 75%;transform:translateY(var(--rise,0em)) scale(var(--stretch,1),var(--height,1));
+      transition:color .2s
+    }
+    :host(:not(.no-sweep)) .sample-phrase .word{color:color-mix(in srgb,var(--pendingColor) var(--word-alpha),transparent)}
+    :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word:after{
+      content:attr(data-ink);color:var(--wordColor);position:absolute;inset:-.34em;padding:.34em;pointer-events:none;
+      mask-image:linear-gradient(var(--flow,90deg),#000 calc(var(--edge) - var(--feather)),#000d calc(var(--edge) - var(--feather-inner)),
+        #0003 calc(var(--edge) + var(--feather-inner)),transparent calc(var(--edge) + var(--feather)))
+    }
+    :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{color:var(--activeColor)}
+    :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.lit:after{
+      text-shadow:0 0 .12em rgba(var(--spark),var(--light)),0 0 .32em rgba(var(--spark),calc(var(--light) * .68))
+    }
+    :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word{color:inherit;transform:none;filter:none}
+    :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word:after{display:none}
+    :host(:not(.no-sweep):is([data-word-fx=karaoke],[data-word-fx=typewriter])) :is(.sample-phrase,.row[aria-current=true]) .word:after{
+      inset-inline:0;padding-inline:0;
+      mask-image:linear-gradient(var(--flow,90deg),#000 var(--edge),transparent var(--edge))
+    }
+    :host(:not(.no-sweep)[data-word-fx=karaoke]) :is(.sample-phrase,.row[aria-current=true]) .word:after{color:var(--accentColor)}
+    :host(:not(.no-sweep)[data-word-fx=focus]) :is(.sample-phrase,.row[aria-current=true]) .word.now{filter:blur(var(--defocus))}
+    :host(:not(.no-sweep)[data-word-fx=reveal]) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{
+      clip-path:inset(var(--reveal) 0 0);mask-image:none
+    }
+    :host(:not(.no-sweep)[data-word-fx=neon]) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{
+      -webkit-text-stroke:.014em var(--accentColor);text-shadow:0 0 .07em rgba(var(--spark),var(--light)),0 0 .3em rgba(var(--spark),var(--light))
+    }
+    :host(:not(.no-sweep)[data-word-fx=glitch]) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{
+      text-shadow:var(--split) 0 #53deff,calc(-1 * var(--split)) 0 #ff6187
+    }
+    :host(:not(.no-sweep):is([data-word-fx=letters],[data-word-fx=shimmer],[data-word-fx=ink],[data-word-fx=echo]))
+      :is(.sample-phrase,.row[aria-current=true]) .word.now:before{
+      content:attr(data-ink);position:absolute;inset:0;color:var(--activeColor);pointer-events:none;
+      z-index:1;opacity:var(--pulse);text-shadow:none
+    }
+    :host([data-word-fx=letters]) .word.now:before{
+      transform:translateY(var(--letter-y));clip-path:inset(-.1em var(--slice-right) -.1em var(--slice-left));color:var(--accentColor)!important
+    }
+    :host(:is([data-word-fx=shimmer],[data-word-fx=ink])) .word.now:before{
+      mask-image:linear-gradient(var(--flow,90deg),transparent calc(var(--edge) - .55em),black var(--edge),transparent calc(var(--edge) + .55em));
+      filter:brightness(1.65);color:#fff!important
+    }
+    :host([data-word-fx=ink]) .word.now:before{filter:blur(var(--diffuse));color:var(--accentColor)!important}
+    :host([data-word-fx=echo]) .word.now:before{transform:translateX(var(--echo-x));opacity:calc(var(--pulse) * .35)!important}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <section aria-label="DRP Lyrics">
@@ -2471,18 +2664,23 @@
       prop('optical',look.face==='wide'?.91:1);prop('leading',(look.face==='wide'?1.2:1.12)*look.leading/100);
       prop('align',look.align);prop('origin',aligns[look.align][1]);
       styleStage();
-      applyStudio(prop);
+      applyStudio(prop);styleWords();
       for(const [cls,value] of Object.entries({flat:!look.backdrop,breathe:look.breathe,calm:look.calm,'no-sweep':!look.sweep}))host.classList.toggle(cls,value);
       if(editing)syncPrefs();
       layout();
     }
     const demoRows=all('.demo-lines > *'),demoPlay=q('.demo-play'),motionNote=q('.motion-status');
     let demoAnimations=[],selectionSlide=null;
-    function slideSelection(){
-      const grid=q('.choice-grid.motion'),from=grid.querySelector('[aria-pressed=true]');
+    function stopSelection(){
+      if(!selectionSlide)return;
+      selectionSlide.cancel();selectionSlide=null;
+      for(const p of all('.motion-selection'))p.remove();
+      for(const grid of all('.choice-grid.selecting'))grid.classList.remove('selecting');
+    }
+    function slideSelection(key){
+      const grid=q('.choice-grid.'+key),from=grid.querySelector('[aria-pressed=true]');
       const start=grid.querySelector('.motion-selection')?.getBoundingClientRect()||from?.getBoundingClientRect();
-      selectionSlide?.cancel();selectionSlide=null;
-      grid.querySelector('.motion-selection')?.remove();grid.classList.remove('selecting');
+      stopSelection();
       return ()=>{
         const to=grid.querySelector('[aria-pressed=true]');
         if(!to||!start||quiet()||!to.animate||!to.offsetWidth||from===to)return;
@@ -2498,18 +2696,21 @@
       };
     }
     function stopPreview(){
+      demoStart=null;
       for(const a of demoAnimations)a.cancel();
       demoAnimations=[];
     }
     function motionStatus(){
-      demoPlay.disabled=quiet();
+      wordStatus();
+      demoPlay.disabled=quiet()||!look.lineMotion;
       motionNote.textContent=reduced.matches?'Анимация отключена в настройках движения системы.':
-        look.calm?'Чтобы увидеть переходы, выключи «Уменьшить движение» в разделе «Эффекты».':
+        look.calm?'Включён режим «Уменьшить движение».':
+        !look.lineMotion?'Переходы выключены. Строки меняются сразу.':
         motionsByName[look.motion].name+' · '+look.speed+' % · Применяется сразу';
     }
     function previewMotion(live=false){
       stopPreview();
-      if(!editing||quiet()||!demoPlay.offsetWidth)return;
+      if(!editing||quiet()||!look.lineMotion||!demoPlay.offsetWidth)return;
       const preset=motionsByName[look.motion];
       if(live&&wide&&rows.length&&!manual){
         if(dirty)paint();
@@ -2534,9 +2735,9 @@
     // The system preference can change between frames before a change event is dispatched.
     function syncMotionPreference(){
       if(systemQuiet===reduced.matches)return;
-      systemQuiet=reduced.matches;
-      stopPreview();selectionSlide?.cancel();cancelMotion();
-      if(editing)motionStatus();
+      systemQuiet=reduced.matches;styleWords();
+      stopPreview();stopSelection();cancelMotion();
+      if(editing){motionStatus();previewWords();}
       layout();
     }
     demoPlay.onclick=()=>previewMotion(true);
@@ -2563,18 +2764,27 @@
         if(!safeItem()||draftTrack!==uri)return;
         localWrite(offsetKey(),value===null?null:String(value));
       }else{
-        if(k==='theme')for(const key of ['topColor','baseColor','activeColor','wordColor','glowColor'])delete overrides[key];
+        if(k==='theme')for(const key of ['topColor','baseColor','activeColor','wordColor','lineGlowColor','wordGlowColor'])delete overrides[key];
+        if(k==='glow')overrides.lineGlow=look.lineGlow;
+        if(k==='glowPower')overrides.lineGlowPower=look.lineGlowPower;
         if(value===null)delete overrides[k];else overrides[k]=value;
         localWrite(lookKey,JSON.stringify(overrides));
       }
-      if(['motion','speed','stagger','motionPower'].includes(k)){
-        const finish=k==='motion'?slideSelection():null;
+      if(wordOptions.has(k)){
+        const finish=k==='wordMotion'?slideSelection(k):null;
+        look[k]=overrides[k]??defaults[k];
+        styleWords();syncPrefs();finish?.();paint();previewWords();
+        return;
+      }
+      if(['motion','speed','stagger','motionPower','lineMotion'].includes(k)){
+        const finish=k==='motion'?slideSelection(k):null;
+        if(!value)cancelMotion();
         look[k]=overrides[k]??defaults[k];
         syncPrefs();finish?.();previewMotion(true);
         return;
       }
       applyLook();
-      if(k==='calm'){selectionSlide?.cancel();cancelMotion();previewMotion(true);}
+      if(k==='calm'){stopSelection();cancelMotion();previewMotion(true);previewWords();}
     }
     for(const btn of all('[data-choice]'))btn.onclick=()=>adjust(btn.dataset.choice,btn.dataset.choice==='weight'?+btn.dataset.value:btn.dataset.value);
     for(const el of all('[data-range]'))el.oninput=()=>adjust(el.dataset.range,Number(el.value));
@@ -2583,13 +2793,14 @@
     q('.reset-look').onclick=()=>useDesign({});
     q('.relocate').onclick=()=>{if(!compact.matches){moveTo(!left);syncPrefs();}};
     function selectPage(name,animate=true){
-      stopPreview();tab=name;
+      stopPreview();stopSelection();tab=name;
       if(!editing)return;
       const search=find.value.trim().toLowerCase();
       if(name==='player'&&!search&&updateMode!=='manual'&&Date.now()-lastVersionCheck>=releasePeriod)checkRelease(false);
       q('.drawer-head h2').textContent=search?'Поиск':tabs[name][1];
       q('.drawer-head p').textContent=search?'Результаты по всем разделам':tabs[name][2];
       for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(!search&&btn.dataset.tab===name));
+      motionPanels(!!search);
       let found=0;
       for(const page of all('[data-page]')){
         let any=false;
@@ -2606,7 +2817,7 @@
       const scroller=q('.drawer-scroll');
       scroller.scrollTop=0;
       pageAnim?.cancel();
-      if(name==='motion'&&!search)previewMotion();
+      if(name==='motion'&&!search){if(motionPage==='words')previewWords();else previewMotion();}
       if(animate&&!quiet()&&scroller.animate)pageAnim=scroller.animate(
         [{opacity:.22,filter:'blur(5px)',transform:'translateY(9px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],
         {duration:310,easing:'cubic-bezier(.2,.8,.25,1)'});
@@ -2623,7 +2834,7 @@
         syncPrefs();syncTrack();find.value='';selectPage(tab,false);
         q('.dismiss').focus({preventScroll:true});
       }else{
-        pageAnim?.cancel();stopPreview();
+        pageAnim?.cancel();stopPreview();stopSelection();
         edit.focus({preventScroll:true});
       }
     }
@@ -2771,6 +2982,149 @@
         draft.oninput();
       }catch{notice.textContent='Не удалось прочитать файл.';}
     };
+    // Word effects use the same clock for karaoke, transforms and preview. No per-word timers.
+    const wordDemoRows=all('.sample-phrase .word').map((el,i)=>({
+      el,start:[0,320,1120][i],end:[320,1120,2200][i],percent:-1
+    }));
+    const wordPlay=q('.word-replay'),wordNote=q('.word-status');
+    const wordOptions=new Set(['wordMotion','wordSpeed','wordPower','wordEdge','sweep','glow','glowPower','lift','liftPower']);
+    let motionPage='lines',demoStart=null,wordGeneration=0,wordSignature='',segmenter;
+    function styleWords(){
+      const signature=[...wordOptions].map(k=>look[k]).join('|')+'|'+quiet()+'|'+wide;
+      if(wordSignature===signature)return;
+      wordSignature=signature;wordGeneration++;
+      host.setAttribute('data-word-fx',quiet()?'fill':look.wordMotion);
+      host.classList.toggle('no-sweep',!look.sweep);
+      host.style.setProperty('--feather',(look.wordEdge*.003)+'em');
+      host.style.setProperty('--feather-inner',(look.wordEdge*.0012)+'em');
+    }
+    function motionPanels(search=false){
+      q('.motion-head').hidden=search;
+      for(const panel of all('[data-motion-panel]'))panel.hidden=!search&&panel.dataset.motionPanel!==motionPage;
+      for(const el of all('[data-sample]'))el.hidden=el.dataset.sample!==motionPage;
+      for(const el of all('[data-mode-tab]'))el.setAttribute('aria-pressed',String(el.dataset.modeTab===motionPage));
+    }
+    function wordStatus(){
+      q('[data-mode-tab=lines] small').textContent=look.lineMotion?motionsByName[look.motion].name:'Без перехода';
+      q('[data-mode-tab=words] small').textContent=look.sweep?wordEffects[look.wordMotion].name:'Без подсветки';
+      wordPlay.disabled=!look.sweep||quiet();
+      wordNote.textContent=!look.sweep?'Подсветка выключена. Выбранный эффект сохранён.':
+        quiet()?'Движение ограничено. Работает обычная подсветка.':
+        wordEffects[look.wordMotion].name+' · '+look.wordPower+' % · В такт вокалу';
+      for(const b of all('[data-choice=wordMotion],[data-flag=glow],[data-flag=lift]'))b.disabled=!look.sweep;
+      for(const [k,off] of Object.entries({
+        speed:!look.lineMotion,motionPower:!look.lineMotion,stagger:!look.lineMotion||!motionsByName[look.motion].lag,
+        softness:!look.blur,lineGlowPower:!look.lineGlow,wordSpeed:!look.sweep,wordEdge:!look.sweep||['karaoke','typewriter'].includes(look.wordMotion),
+        wordPower:!look.sweep,glowPower:!look.sweep||!look.glow,liftPower:!look.sweep||!look.lift
+      })){
+        const el=q('[data-range='+k+']');
+        el.disabled=off;
+        if(k==='stagger')el.title=off?'Интервал доступен для переходов с задержкой между строками.':'';
+      }
+    }
+    function previewWords(){
+      demoStart=null;
+      if(!editing||motionPage!=='words'||!wordPlay.offsetWidth)return;
+      if(look.sweep&&!quiet())demoStart=performance.now();
+      paintWordDemo(performance.now(),true);
+    }
+    function paintWordDemo(now,force=false){
+      if(demoStart===null&&!force)return;
+      const elapsed=demoStart===null?760:now-demoStart;
+      for(const w of wordDemoRows)paintWord(w,elapsed,true);
+      if(elapsed>2500)demoStart=null;
+    }
+    wordPlay.onclick=previewWords;
+    for(const btn of all('[data-mode-tab]'))btn.onclick=()=>{
+      const next=btn.dataset.modeTab;
+      stopPreview();stopSelection();motionPage=next;
+      motionPanels();motionStatus();
+      q('.drawer-scroll').scrollTop=0;
+      if(next==='words')previewWords();else previewMotion();
+      const panel=q('[data-motion-panel='+next+']');
+      if(!quiet())panel.animate?.([{opacity:.4,translate:next==='words'?'8px 0':'-8px 0'},{opacity:1,translate:'0 0'}],
+        {duration:230,easing:'ease-out'});
+    };
+    // Read grapheme boundaries once for the current word. Keep the original text node,
+    // shaping and line breaks intact, including combining marks and right-to-left scripts.
+    function glyphStops(w){
+      if(w.stops&&w.stopsVersion===wordGeneration)return w.stops;
+      const el=w.el,text=el.textContent;
+      segmenter??=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+      const parts=segmenter?Array.from(segmenter.segment(text),part=>part.segment):Array.from(text);
+      const stops=[0],range=document.createRange?.();
+      const width=el.getBoundingClientRect().width;
+      let offset=0;
+      if(parts.length<=96)for(let i=0;i<parts.length-1;i++){
+        offset+=parts[i].length;
+        let stop=(i+1)/parts.length;
+        if(range&&el.firstChild?.nodeType===3&&width>0){
+          range.setStart(el.firstChild,0);range.setEnd(el.firstChild,offset);
+          stop=range.getBoundingClientRect().width/width;
+        }
+        stops.push(clamp(stop,stops.at(-1),1));
+      }
+      stops.push(1);w.stopsVersion=wordGeneration;return w.stops=stops;
+    }
+    function paintWord(w,t,demo=false){
+      const duration=Math.max(1,w.end-w.start),elapsed=t-w.start;
+      const fx=quiet()?'fill':look.wordMotion;
+      const wave=fx==='wave'&&look.lift&&elapsed>0;
+      const p=clamp(Math.round(1000*elapsed/duration)/10,0,100);
+      const moving=wave||elapsed>-55&&elapsed<duration+180;
+      if(w.generation===wordGeneration&&w.percent===p&&(!moving&&!w.moving||t===w.t))return;
+      w.t=t;w.generation=wordGeneration;w.percent=p;w.moving=moving;
+      const el=w.el,style=el.style;
+      const progress=p/100,now=p>0&&p<100;
+      let edge=p;
+      if(now&&(fx==='letters'||fx==='typewriter')){
+        const stops=glyphStops(w),count=stops.length-1;
+        const j=Math.min(count-1,Math.floor(progress*count));
+        if(fx==='typewriter')edge=100*stops[j+1];
+        else{
+          const rtl=style.getPropertyValue('--flow')==='270deg';
+          style.setProperty('--slice-left',100*(rtl?1-stops[j+1]:stops[j])+'%');
+          style.setProperty('--slice-right',100*(rtl?stops[j]:1-stops[j+1])+'%');
+        }
+      }
+      const sharp=fx==='typewriter'||fx==='karaoke';
+      const em=sharp?0:Number(((edge*.0075-.375)*look.wordEdge/100).toFixed(4));
+      style.setProperty('--edge','calc('+edge+'% + '+em+'em)');
+      el.classList.toggle('now',now);
+      const power=look.wordPower/100,rate=look.wordSpeed/100;
+      const sustain=smooth(clamp((duration-140)/810,0,1));
+      const attack=smooth(clamp((elapsed+55)*rate/Math.min(290,duration*.48+65),0,1));
+      const release=1-smooth(Math.pow(clamp((elapsed-duration*.72)/(duration*.28+180),0,1),1/rate));
+      const pulse=moving?attack*release*(.48+.52*sustain):0;
+      const amplitude=look.lift&&!quiet()?look.liftPower/100*power*(wide||demo?1:.58):0;
+      const lift=amplitude*pulse;
+      let y=-.092*lift,sx=1+lift*Math.min(.046,.27/el.textContent.length),sy=1+.058*lift;
+      let light=look.glow?pulse*look.glowPower/100*power:0;
+      const phase=progress*Math.PI*rate;
+      switch(fx){
+        case 'glow':light*=1.8;y*=.18;break;
+        case 'pop':sx=sy=1+.14*lift*Math.abs(Math.sin(phase));y=0;break;
+        case 'rise':y=-.22*lift;sx=sy=1;break;
+        case 'letters':y=0;sx=sy=1;style.setProperty('--letter-y',(-.18*lift*Math.abs(Math.sin(phase*3)))+'em');break;
+        case 'karaoke':case 'typewriter':sx=sy=1;y=0;break;
+        case 'focus':style.setProperty('--defocus',.095*power*(1-smooth(clamp(progress*rate*1.9,0,1)))+'em');y=0;break;
+        case 'bounce':y=-.29*lift*Math.abs(Math.sin(phase*2.15))*(1-progress*.7);break;
+        case 'neon':light*=1+.48*Math.sin(phase*2);sx=sy=1;y=0;break;
+        case 'shimmer':light*=1.25;y*=.3;break;
+        case 'reveal':style.setProperty('--reveal',100*(1-smooth(clamp(progress*rate*1.75,0,1)))+'%');y=.11*lift*(1-progress);break;
+        case 'glitch':style.setProperty('--split',.052*lift*Math.sin(phase*5)+'em');y=0;break;
+        case 'wave':y=wave?-.065*amplitude*Math.sin(elapsed*rate/174):0;sx=sy=1;break;
+        case 'ink':style.setProperty('--diffuse',.13*power*(1-progress)+'em');y=0;break;
+        case 'stretch':sx=1+lift*Math.min(.21,.56/el.textContent.length)*(.45+.55*sustain);sy=1;y=0;break;
+        case 'echo':style.setProperty('--echo-x',.22*lift+'em');y*=.65;break;
+      }
+      style.setProperty('--rise',clamp(y,-.34,.19).toFixed(4)+'em');
+      style.setProperty('--stretch',Math.min(sx,1+Math.min(.3,.55/el.textContent.length)).toFixed(4));
+      style.setProperty('--height',Math.min(sy,1.3).toFixed(4));
+      style.setProperty('--light',clamp(light*.78,0,1).toFixed(3));
+      style.setProperty('--pulse',clamp(power*pulse,0,1).toFixed(3));
+      el.classList.toggle('lit',light>0);
+    }
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
@@ -2875,9 +3229,9 @@
       releaseCheck.hidden=true;
       notesInto(releaseNotes);
       if(windowsDownloads){
-        releaseInstall.href=windowsDownloads+'DRP-Lyrics-Setup-'+version+'-win-x64.exe';
+        releaseInstall.href=windowsDownloads+'DRP-Lyrics-Setup-'+version+'-win-x64.zip';
         releaseInstall.hidden=false;
-        releaseStatus.textContent='Доступна '+version+'. Сохрани правки и запусти установщик. Spotify перезапустится.';
+        releaseStatus.textContent='Доступна '+version+'. Распакуй ZIP и открой Install-DRP.cmd. Обновление появится при следующем запуске Spotify.';
         return;
       }
       const pending=read(()=>JSON.parse(window.sessionStorage.getItem(reloadKey)));
@@ -3743,7 +4097,7 @@
       const [,tone,shade,ink]=themes[s.theme],active=s.activeColor||fullHex(ink);
       const accent=s.accentColor||(s.cardTheme==='custom'?s.customColor:cardThemes[s.cardTheme][1]);
       return {activeColor:active,wordColor:s.wordColor||active,pendingColor:s.pendingColor||'#ffffff',
-        pastColor:s.pastColor||'#ffffff',futureColor:s.futureColor||'#ffffff',glowColor:s.glowColor||active,
+        pastColor:s.pastColor||'#ffffff',futureColor:s.futureColor||'#ffffff',lineGlowColor:s.lineGlowColor||active,wordGlowColor:s.wordGlowColor||active,
         topColor:s.topColor||tone,baseColor:s.baseColor||shade,accentColor:accent,
         railColor:s.railColor||'#ffffff',clockTint:s.clockTint||'#ffffff',
         controlColor:s.controlColor||'#ffffff',barColor:s.barColor||(s.progress==='beam'?accent:'#ffffff'),
@@ -3763,7 +4117,7 @@
     host.style.setProperty('--wave-shape',waveShape());
     function applyStudio(prop){
       arrangeControls();
-      const c=colorsOf(look),glow=c.glowColor;
+      const c=colorsOf(look),glow=c.lineGlowColor;
       for(const [k,v] of Object.entries(c))prop(k,v);
       prop('word-space',look.wordSpace/100+'em');prop('text-width',look.textWidth+'%');
       prop('edge-fade',look.edgeFade+'%');prop('clock-scale',look.clockScale/100);
@@ -3773,9 +4127,9 @@
       prop('ink',c.activeColor);prop('tone',c.topColor);prop('shade',c.baseColor);
       const tinted=look.topColor||look.baseColor||look.theme!=='album';
       prop('strength',!tinted&&look.backdrop?0:look.theme==='black'?.99:look.backdrop?.81:1);
-      const alpha=n=>Math.round(n*look.glowPower/100).toString(16).padStart(2,'0');
-      prop('halo',look.glow&&look.glowPower?'0 0 .45em '+glow+alpha(77)+',0 0 .18em '+glow+alpha(38):'none');
-      prop('spark',glow.slice(1).match(/../g).map(hex=>parseInt(hex,16)).join(','));
+      const alpha=n=>Math.round(n*look.lineGlowPower/100).toString(16).padStart(2,'0');
+      prop('halo',look.lineGlow&&look.lineGlowPower?'0 0 .45em '+glow+alpha(77)+',0 0 .18em '+glow+alpha(38):'none');
+      prop('spark',c.wordGlowColor.slice(1).match(/../g).map(hex=>parseInt(hex,16)).join(','));
       prop('rest',look.restScale/100);prop('word-alpha',look.wordOpacity+'%');
       prop('shade-level',look.shadeDepth/100);
       prop('art-blur','clamp('+look.artBlur*.64+'px,'+look.artBlur*.08+'vw,'+look.artBlur*1.78+'px)');
@@ -3828,7 +4182,7 @@
       if(remember)previousDesign={...overrides};
       overrides=validDesign(values);
       localWrite(lookKey,JSON.stringify(overrides));
-      stopPreview();cancelMotion();finishSlide();applyLook();paint();
+      stopPreview();stopSelection();cancelMotion();finishSlide();applyLook();paint();
     }
     for(const btn of designButtons)btn.onclick=()=>{
       const preset=gallery[btn.dataset.design];
@@ -4882,6 +5236,7 @@
       host.classList.toggle('wide',on);
       arrangeStage();
       if(on&&look.face==='wide')loadWideFont();
+      styleWords();
       if(playButton)playButton.active=on;
       label(expand,on?'Закрыть DRP Lyrics (Esc)':'Развернуть DRP Lyrics');
       expand.setAttribute('aria-expanded',String(on));
@@ -5195,7 +5550,7 @@
         top=Math.max(0,target+lines.offsetTop-h*.115);
         if(until>start)follow={top,travel:height-h*.72,start,span:until-start};
       }
-      const motion=animate&&b&&!quiet()&&!!b.animate&&!manual;
+      const motion=animate&&look.lineMotion&&b&&!quiet()&&!!b.animate&&!manual;
       const carry=new Map();
       if(motion&&motions.length){
         for(const {b:el} of band)carry.set(el,parseFloat(getComputedStyle(el).translate.split(" ")[1])||0);
@@ -5230,6 +5585,7 @@
       syncMotionPreference();
       const now=performance.now(),pos=progressMs();
       if(wide)updateIdleControls(now);
+      if(editing)paintWordDemo(now);
       if(wide&&(now-lastControls>=150||read(()=>player()?.isPlaying(),false)!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
       if(!safeItem()||!rows.length){if(dirty)align(false);return;}
@@ -5264,40 +5620,15 @@
         const y=follow.top+fraction*follow.travel;
         if(Math.abs(y-box.scrollTop)>.5)box.scrollTop=y;
       }
-      if(wide&&!look.sweep)return;
-      if(i<0)return;
-      const move=wide&&!quiet()&&look.lift, glow=wide&&look.glow;
-      for(const row of [rows[i],...overlap])for(const w of row.spans){
-        const duration=w.end-w.start, elapsed=t+40-w.start;
-        // All effects are sampled from the transport, including pauses and seeks.
-        // Short syllables move gently. Sustained notes get more room to breathe.
-        if((move||glow||w.pulse)&&(w.pulse||elapsed>-55&&elapsed<duration+180)){
-          const sustain=smooth(clamp((duration-140)/810,0,1));
-          const attack=smooth(clamp((elapsed+55)/Math.min(290,duration*.48+65),0,1));
-          const release=1-smooth(clamp((elapsed-duration*.72)/(duration*.28+180),0,1));
-          const intensity=attack*release*(.48+.52*sustain);
-          const pulse=Math.round(intensity*1000);
-          const state=(move||glow)&&pulse?pulse*(move?1:-1)*(glow?2:1):0;
-          // While paused the timestamp stays fixed, but effect levels can change.
-          if(state!==w.pulse||state&&(w.liftPower!==look.liftPower||w.glowPower!==look.glowPower)){
-            w.liftPower=look.liftPower;w.glowPower=look.glowPower;
-            w.pulse=state;
-            const lift=move?intensity*look.liftPower/100:0;
-            const style=w.el.style;
-            style.setProperty('--rise',(-.092*lift).toFixed(4)+'em');
-            style.setProperty('--stretch',(1+lift*Math.min(.046,.27/w.el.textContent.length)).toFixed(4));
-            style.setProperty('--height',(1+.058*lift).toFixed(4));
-            style.setProperty('--light',(glow?.78*intensity*look.glowPower/100:0).toFixed(3));
-            w.el.classList.toggle('lit',glow&&pulse>0);
-          }
+      if(i<0){
+        if(wide&&look.autoPlain&&!quiet()&&!manual&&rows.length&&!Number.isFinite(rows[0].time)&&durationMs()>0){
+          const y=Math.max(0,box.scrollHeight-box.clientHeight)*clamp(pos/durationMs(),0,1);
+          if(Math.abs(y-box.scrollTop)>.5)box.scrollTop=y;
         }
-        const p=clamp(Math.round(1000*elapsed/duration)/10,0,100);
-        if(p===w.percent)continue;
-        w.percent=p;
-        const em=Number((p*.0075-.375).toFixed(4));
-        w.el.style.setProperty('--edge','calc('+p+'% + '+em+'em)');
-        w.el.classList.toggle('now',p>0&&p<100);
+        return;
       }
+      if(!look.sweep)return;
+      for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t+40);
     }
     function animate(ts){
       frame=pip?pip.requestAnimationFrame(animate):requestAnimationFrame(animate);
@@ -5357,7 +5688,7 @@
       mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
     };
     function browse(){
-      if(active<0)return;
+      if(active<0&&!(look.autoPlain&&rows.length))return;
       manual=performance.now()+3500;
       cancelMotion();box.classList.toggle('manual',true);
     }
