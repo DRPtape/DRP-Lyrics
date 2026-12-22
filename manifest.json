@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.25.3",
+  "version": "0.25.4",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,10 +23,9 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-KSMuwVso/8QT6Im7iT+FNcFpV7kpMm5i20v4rNgKwt1yxYbAyZJvg+k+mOL4FqNa",
+  "drpIntegrity": "sha384-YRkH7xtvasjLlE1QLF/mkMDYcuoJzZ8DosgOYY4ZFMuMARvZdyX2A/9kT0rowqqc",
   "drpNotes": [
-    "Узкий шрифт сохраняет пропорции даже с жирностью Black.",
-    "Источник теперь ближе к заголовку. Индикатор светится в цвет обложки. Нажми на точку, чтобы выбрать цвет вручную.",
-    "У кнопки DRP Lyrics на панели Spotify появился тёмный квадрат со скруглёнными углами."
+    "Если большая обложка недоступна, DRP проверяет другие размеры и миниатюру текущего трека в Spotify.",
+    "Индикатор подбирает цвет по доступной обложке. Ручной выбор цвета сохраняется."
   ]
 }

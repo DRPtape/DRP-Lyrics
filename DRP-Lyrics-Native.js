@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.25.3 · Spicetify extension
+// DRP Lyrics Native 0.25.4 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.25.3';
+  const drpVersion='0.25.4';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.25.3 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.25.4 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -3396,14 +3396,65 @@
       if(target&&target!==document&&target.fonts)
         for(const face of parts.values())target.fonts.add(face);
     }
+    // Spotify sometimes supplies a working thumbnail before the album metadata.
+    // Only use a native thumbnail that belongs to the current track.
+    function playbarCover(item){
+      if(!item?.uri?.startsWith('spotify:track:'))return '';
+      const bar=document.querySelector('[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying,.main-nowPlayingBar-left');
+      if(!bar?.querySelector)return '';
+      const link=bar.querySelector('a[href*="/track/"],a[href^="spotify:track:"]');
+      if(link){
+        const ref=link.getAttribute('href').split(/[?#]/)[0].replace(/\/$/,'');
+        if(ref!==item.uri&&!ref.endsWith('/track/'+item.uri.slice(14)))return '';
+      }else{
+        const title=bar.querySelector('[data-testid="context-item-info-title"],.main-trackInfo-name')?.textContent?.trim();
+        if(!title||title!==(item.metadata?.title||item.name))return '';
+      }
+      const img=bar.querySelector('[data-testid="cover-art-image"] img,img[data-testid="cover-art-image"],.cover-art img,img');
+      return img?.currentSrc||img?.src||'';
+    }
+    function coverSources(item,m){
+      const urls=new Set();
+      function add(value){
+        if(typeof value!=='string')return;
+        const url=value.replace(/^spotify:image:/,'https://i.scdn.co/image/');
+        if(/^https:\/\/(?:i\.scdn\.co|image-cdn-(?:ak|fa)\.spotifycdn\.com)\//.test(url))urls.add(url);
+      }
+      for(const src of [m.image_xlarge_url,m.image_large_url,m.image_url,m.image_small_url,m.image_xsmall_url])add(src);
+      const album=item?.album?.images;
+      if(Array.isArray(album))for(const image of album.slice(0,4))add(image?.url);
+      add(playbarCover(item));
+      // The desktop proxy may use a different CDN for the same Spotify image ID.
+      for(const url of [...urls]){
+        const hash=url.match(/\/image\/([a-f0-9]{40})(?:[?#]|$)/i)?.[1];
+        if(hash)add('https://i.scdn.co/image/'+hash);
+      }
+      return [...urls];
+    }
+    let artTrack='',artRevision=0,artCandidates=[];
+    const failedArt=new Set();
     // Wait for the next image before blending. A late response cannot replace newer art.
-    function showArt(url){
-      if(url===artURL)return;
+    function showArt(sources){
+      artCandidates=sources;
+      const changed=artTrack!==uri;
+      if(changed){failedArt.clear();artTrack=uri;}
+      const url=sources.find(s=>!failedArt.has(s))||'';
+      if(!changed&&url===artURL)return;
+      const revision=++artRevision;
       artURL=url;
-      updateCoverSignal(url);
       const images=[q('.art'),q('.bg'),q('.thumbnail')];
+      const currentArt=()=>!stopped&&revision===artRevision;
+      const failed=()=>{
+        if(!currentArt()||!url)return;
+        failedArt.add(url);
+        showArt(artCandidates);
+      };
+      coverSignal=defaultSignal;syncSignal();
+      images[0].onerror=failed;
+      images[0].onload=()=>{if(currentArt()&&url)updateCoverSignal(url,revision);};
+      if(!url)updateCoverSignal('',revision);
       function commit(value,blend=false){
-        if(stopped||url!==artURL)return;
+        if(!currentArt())return;
         const thumb=q('.track-cover');
         thumb.hidden=!value;
         if(value)thumb.src=value;else thumb.removeAttribute('src');
@@ -3422,7 +3473,7 @@
       if(!url||!wide||!window.Image||images[0].hidden){commit(url);return;}
       const next=new window.Image();
       next.src=url;
-      next.decode().then(()=>commit(url,true),()=>commit(''));
+      next.decode().then(()=>commit(url,true),failed);
     }
     overrides=validDesign(read(()=>JSON.parse(localRead(lookKey)),{}));
     function applyLook(){
@@ -5769,29 +5820,32 @@
       const lift=Math.max(0,85-Math.min(...rgb)*255/high);
       return '#'+rgb.map(v=>Math.round(lift+(255-lift)*v/high).toString(16).padStart(2,'0')).join('');
     }
-    async function updateCoverSignal(url){
-      coverSignal=defaultSignal;
-      syncSignal();
-      if(!url||!window.Image)return;
+    async function updateCoverSignal(url,revision){
+      const valid=()=>!stopped&&revision===artRevision;
       let rgb;
-      try{
+      if(url&&window.Image)try{
         const probe=new window.Image();
         probe.crossOrigin='anonymous';
         probe.src=url;
         await probe.decode();
-        if(stopped||url!==artURL)return;
+        if(!valid())return;
         rgb=sampleSignal(probe);
       }catch{} // Some CDN responses permit display only. Keep the actual cover untouched.
-      if(!rgb&&!stopped&&url===artURL&&S.colorExtractor){
-        const id=url.match(/\/image\/([a-f0-9]{40})$/i)?.[1];
-        if(id)try{
-          const palette=await S.colorExtractor('spotify:image:'+id);
-          const hex=[palette?.VIBRANT,palette?.LIGHT_VIBRANT,...Object.values(palette||{})]
-            .find(v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v));
-          if(hex)rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
-        }catch{}
+      if(!rgb&&valid()&&S.colorExtractor){
+        const id=url.match(/\/image\/([a-f0-9]{40})(?:[?#]|$)/i)?.[1];
+        const refs=[id&&'spotify:image:'+id,/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)&&uri];
+        for(const ref of refs){
+          if(rgb||!valid())break;
+          if(!ref)continue;
+          try{
+            const palette=await S.colorExtractor(ref);
+            const hex=[palette?.VIBRANT,palette?.LIGHT_VIBRANT,...Object.values(palette||{})]
+              .find(v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v));
+            if(hex)rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
+          }catch{}
+        }
       }
-      if(!rgb||stopped||url!==artURL)return;
+      if(!rgb||!valid())return;
       coverSignal=luminousSignal(rgb);
       syncSignal();
     }
@@ -7691,7 +7745,8 @@
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
       if (next!==uri) {endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
-      const key=JSON.stringify([next,m.title,item?.name,m.artist_name,item?.artists?.[0]?.name,m.image_url,m.image_large_url,m.image_xlarge_url,m.artist_uri,m.album_uri,m.album_title,m.album_name,item?.album?.name]);
+      const covers=coverSources(item,m);
+      const key=JSON.stringify([next,m.title,item?.name,m.artist_name,item?.artists?.[0]?.name,covers,m.artist_uri,m.album_uri,m.album_title,m.album_name,item?.album?.name]);
       if (lastMeta!==key) {
         lastMeta=key;
         if(!options.hidden)prepareClipSearch();
@@ -7704,9 +7759,7 @@
         q('.album-name').textContent=m.album_title||m.album_name||item?.album?.name||'';
         q('.artist').title=q('.artist').textContent;
         if(activePane!=='lyrics')setPane(activePane);
-        const src=m.image_xlarge_url||m.image_large_url||m.image_url||'';
-        const url=src.replace(/^spotify:image:/,'https://i.scdn.co/image/');
-        showArt(/^https:\/\/(?:i\.scdn\.co|image-cdn-ak\.spotifycdn\.com|image-cdn-fa\.spotifycdn\.com)\//.test(url)?url:'');
+        showArt(covers);
         if(editing)syncTrack();
       }
       like.disabled=save.disabled=!ok||!uri.startsWith('spotify:track:');
