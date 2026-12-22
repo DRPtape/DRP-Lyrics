@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.23.0 · Spicetify extension
+// DRP Lyrics Native 0.24.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.23.0';
+  const drpVersion='0.24.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.23.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.24.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -729,7 +729,7 @@
       if(window[id])return;
     }
     const read=(fn, fallback=null)=>{try {return fn() ?? fallback;} catch {return fallback;}};
-    const info=message=>S.showNotification?.(message);
+    const info=message=>S.showNotification?.(localized(message));
     // Spicetify can replace Player during bootstrap. Its controls read live state
     // even when a previously captured Player.data has never received an item.
     function current(){
@@ -815,7 +815,7 @@
       '<p class="motion-status" role="status"></p>';
     const defaults={theme:'album',cardTheme:'lilac',customColor:'#6573dd',stage:'cinema',buttons:'disc',progress:'dot',showStop:true,screenMotion:true,face:'wide',align:'left',motion:'flow',wordMotion:'fill',lineMotion:true,lineGlow:true,lineGlowPower:100,autoPlain:false,wordPower:100,wordSpeed:100,wordEdge:100,glow:true,blur:true,sweep:true,lift:true,breathe:true,calm:false,backdrop:true,size:104,weight:800,space:.55};
     const cardThemes={lilac:['Лаванда','#8478c1','#191724'],...themes,custom:['Свой цвет','#6573dd','#101223']};
-    const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст'],framed:['В рамке'],poster:['Под обложкой'],mono:['Монохром']};
+    const layouts={service:['Как в сервисе'],cinema:['Кинотеатр'],side:['У обложки'],focus:['Только текст'],framed:['Крупный план'],poster:['Под обложкой'],mono:['Монохром']};
     const buttonDesigns={disc:['Круг'],glass:['Стекло'],classic:['Классика'],outline:['Контур'],color:['Акцент'],square:['Квадрат'],dark:['Тушь'],halo:['Неон'],pearl:['Перламутр']};
     const trackDesigns={dot:['Точка'],line:['Линия'],steps:['Штрихи'],beam:['Сияние'],wave:['Волна'],tape:['Кассета'],gradient:['Градиент'],dots:['Бусины'],needle:['Курсор'],double:['Две линии']};
     const palettes=()=>'<div class="swatches">'+Object.entries(cardThemes).map(([v,[name,color,base]])=>
@@ -843,6 +843,7 @@
       look:['Стиль','Оформление','Тема, шрифт и расположение строк','M12 3a9 9 0 1 0 0 18c5 0-2-6 4-6 7 0 7-12-4-12ZM7 11h.2M10 7.5h.2M15 7.5h.2M18 11h.2'],
       motion:['Движение','Движение','Прокрутка строк и подсветка слов','M2 14q4-8 9 0t10 0M3 8q4-7 9 0t9-1'],
       player:['Плеер','Плеер','Кнопки, перемотка, обложка и синхронизация','M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
+      languages:['Языки','Языки','Язык интерфейса DRP Lyrics','M2 5h12M8 3v2M5 8q2 5 7 7M12 5Q10 13 3 16M12 21l5-13 5 13M14 17h6'],
       stats:['Аналитика','Твоя статистика','Время с открытым текстом на этом компьютере','M3 20h18M6 17V9M12 17V3M18 17v-6']
     };
     const group=(label,content,keywords='')=>'<div class="setting" data-find="'+keywords+'"><h3>'+label+'</h3><div class="sheet">'+content+'</div></div>';
@@ -975,7 +976,7 @@
       activeColor:'Активная строка',wordColor:'Спетые слова',pendingColor:'Слова впереди',
       pastColor:'Прошедшие строки',futureColor:'Следующие строки',lineGlowColor:'Свет строки',wordGlowColor:'Свет слов',
       topColor:'Верх градиента',baseColor:'Низ градиента',accentColor:'Акцент плеера',
-      controlColor:'Значки',barColor:'Перемотка',railColor:'Стекло панели',clockTint:'Время трека',titleColor:'Название трека',artistColor:'Исполнитель'
+      indicatorColor:'Индикатор воспроизведения',controlColor:'Значки',barColor:'Перемотка',railColor:'Стекло панели',clockTint:'Время трека',titleColor:'Название трека',artistColor:'Исполнитель'
     };
     Object.assign(defaults,{
       ...Object.fromEntries(Object.keys(paintLabels).map(k=>[k,''])),
@@ -1062,11 +1063,17 @@
       '<path fill="#d2e6ff" d="M0 79Q78 53 187 97T622 122T900 90Q934 73 1000 85V130H0Z"/></svg>';
     const winterGroup=group('Сезонная тема','<div class="winter-card"><div class="winter-sky" aria-hidden="true">'+snowScene+
       '<i></i><b>✦</b><em>✦</em></div>'+winterSwitch('enabled','Новый год')+'</div>'+
-      '<div class="winter-options" hidden>'+winterSwitch('blue','Северное сияние')+winterSwitch('flakes','Снегопад')+
-      winterRange('amount','Густота снега',10,200)+winterRange('speed','Скорость падения',25,200)+
-      winterSwitch('banks','Сугробы')+winterRange('height','Высота сугробов',25,155)+
-      winterSwitch('card','Показывать и в карточке')+'<p class="winter-quiet" hidden>Движение отключено. Снег останется неподвижным.</p></div>'+
-      '<p>Выключи тему, чтобы вернуть свой фон. Цвета и профиль сохранятся.</p>','новогодняя тема снег зима снежинки сугробы новый год оформление');
+      '<div class="winter-options" hidden><h4>Большой плеер</h4>'+
+      winterSwitch('blue','Голубой фон')+winterRange('tint','Плотность фона',5,100)+
+      winterSwitch('flakes','Снегопад')+winterRange('amount','Густота снега',10,200)+winterRange('size','Размер снежинок',50,200)+winterRange('speed','Скорость падения',25,200)+
+      winterSwitch('banks','Сугробы')+winterRange('height','Высота сугробов',25,155)+winterRange('opacity','Яркость сугробов',5,100)+
+      '<h4>Кнопка смены сторон</h4>'+winterSwitch('buttonBank','Мини-сугроб на ⇄')+winterRange('buttonHeight','Высота на кнопке',50,150)+winterRange('buttonOpacity','Яркость на кнопке',5,100)+
+      '<h4>Карточка и мини-окно</h4>'+winterSwitch('card','Зимняя карточка')+
+      '<div class="winter-mini">'+winterSwitch('cardBlue','Голубой фон карточки')+winterRange('cardTint','Плотность фона карточки',5,100)+
+      winterSwitch('cardFlakes','Снег в карточке')+winterRange('cardAmount','Густота снега в карточке',10,200)+winterRange('cardSize','Размер снежинок в карточке',50,200)+winterRange('cardSpeed','Скорость в карточке',25,200)+
+      winterSwitch('cardBanks','Мини-сугроб в карточке')+winterRange('cardHeight','Высота мини-сугроба',25,155)+winterRange('cardOpacity','Яркость мини-сугроба',5,100)+'</div>'+
+      '<p class="winter-quiet" hidden>Движение отключено. Снег останется неподвижным.</p></div>'+
+      '<p>Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.</p>','новогодняя тема снег зима снежинки сугробы новый год оформление');
     const galleryHTML='<div data-page="gallery">'+
       group('Профили плеера','<div class="design-grid">'+
         '<button type="button" class="theme-tile" data-design="drp" aria-pressed="false" style="--sample:#b9b0ff">'+
@@ -1090,7 +1097,7 @@
     const colorHTML='<div data-page="colors">'+
       group('Строки и слова',paintFields(['activeColor','wordColor','pendingColor','pastColor','futureColor','lineGlowColor','wordGlowColor'])+range('wordOpacity','Неспетые слова'),'цвет текст караоке подсветка')+
       group('Фон плеера',paintFields(['topColor','baseColor'])+range('shadeDepth','Затемнение')+range('artBlur','Размытие фона')+range('saturation','Насыщенность обложки'),'градиент фон цвет яркость')+
-      group('Управление и подписи',paintFields(['accentColor','controlColor','barColor','clockTint','railColor','titleColor','artistColor'])+
+      group('Управление и подписи',paintFields(['indicatorColor','accentColor','controlColor','barColor','clockTint','railColor','titleColor','artistColor'])+
       '<button class="subtle reset-colors">Сбросить цвета</button>','цвет иконки прогресс кнопки трек')+'</div>';
     function validDesign(input){
       const clean={};
@@ -1128,6 +1135,10 @@
       '<h2 id="drp-heading"></h2><p></p><label class="find">'+glyph('M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0')+'<input type="search" placeholder="Поиск настроек" aria-label="Поиск настроек"></label></div>',
       '<div class="drawer-scroll">',
       galleryHTML,colorHTML,
+      '<div data-page="languages">'+group('Язык интерфейса',
+        '<div class="languages"><button data-language="ru" lang="ru" aria-pressed="true">Русский</button>'+
+        '<button data-language="en" lang="en" aria-pressed="false">English</button></div>'+
+        '<p>Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.</p>','language язык русский английский english')+'</div>',
       '<div data-page="stats"><div class="setting stat-summary" data-find="аналитика статистика треки активность время строки дни"><h3>Всего</h3>'+
         '<div class="stat-metrics">'+['с текстом','треков','строк','дней подряд'].map(v=>'<div><b>0</b><small>'+v+'</small></div>').join('')+'</div></div>',
       group('Последние 14 дней<span class="stat-day-label"></span>','<div class="stat-plot" role="group" aria-label="Время с текстом за 14 дней">'+
@@ -1235,7 +1246,7 @@
     <style>
     :host{--body:var(--encore-body-font-stack,SpotifyMixUI,SpotifyMixUI-Cyrl,system-ui,sans-serif);--title:var(--encore-title-font-stack,SpotifyMixUITitle,SpotifyMixUITitle-Cyrl,system-ui,sans-serif);display:block;width:100%;min-width:0;flex:none;color:#fff;text-align:left;font:500 14px/1.35 var(--body);-webkit-app-region:no-drag}
     *{box-sizing:border-box} [hidden]{display:none!important}
-    section{background:radial-gradient(115% 90% at 0 0,#554f79,transparent 85%),linear-gradient(168deg,#2f2c3b,#191724 64%,#15151c);border-radius:14px;box-shadow:inset 0 0 0 1px #ffffff16;padding:12px 14px;overflow:hidden;position:relative;isolation:isolate}
+    section{background:radial-gradient(115% 90% at 0 0,#554f79,transparent 85%),linear-gradient(168deg,#2f2c3b,#191724 64%,#15151c);border-radius:14px;border:0;padding:12px 14px;overflow:hidden;position:relative;isolation:isolate}
     button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-app-region:no-drag}
     button{border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
     button:disabled{cursor:default}button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:-2px}
@@ -1339,7 +1350,7 @@
     .cover{
       position:relative;width:100%;aspect-ratio:1;border-radius:clamp(9px,3.7cqw,22px);overflow:hidden;
       background:linear-gradient(145deg,#ffffff19,#ffffff06);
-      box-shadow:0 20px 46px -14px #0007,0 6px 12px -5px #0003,inset 0 0 0 1px #ffffff12
+      box-shadow:0 20px 46px -14px #0007,0 6px 12px -5px #0003
     }
     .cover>svg{position:absolute;width:24%;height:24%;top:38%;left:38%;stroke-width:1.5;opacity:.38}
     .art{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
@@ -1397,7 +1408,7 @@
     .repeat.one:after{content:"1";position:absolute;top:3%;right:0;font:700 clamp(9px,2.6cqw,14px)/1.05 var(--body)}
     .transport button[aria-pressed=true]{color:#1ed760}
     .transport button:enabled:hover,.sound button:enabled:hover{transform:scale(1.08);background:#ffffff10}
-    .meta button:enabled:active,.like:enabled:active{transform:scale(.94)}
+    .meta button:not(.cover):enabled:active,.like:enabled:active{transform:scale(.94)}
     .sound{gap:clamp(6px,2.1cqw,14px);color:#ffffffa3}
     .sound button,.loud{width:clamp(18px,5.2cqw,27px);flex:none;aspect-ratio:1;height:auto}
     .sound button svg{height:100%;width:100%}
@@ -1532,8 +1543,7 @@
       backdrop-filter:blur(16px);box-shadow:inset 0 0 0 1px #ffffff18;opacity:0;transform:scale(.82);transition:opacity .25s,transform .36s;pointer-events:none}
     .cover-control svg{width:46%;height:46%;stroke:none;fill:#fff}
     .view:not(.grabbing) .cover:is(:hover,:focus-visible) .cover-control{opacity:1;transform:none}
-    :host(.wide) .cover:enabled:active{transform:scale(.985)}
-    :host(.wide.breathe) .cover.paused:enabled:active{transform:scale(.85)}
+    :host(.wide) .view.grabbing .cover{transform:none;transition:none}
     :host(.wide) .caption .title{font-family:"DRP Wide",var(--title);font-size:clamp(16px,5.15cqw,35px)}
     :host(.wide) .rows.plain{mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent);padding-block:3vh}
     :host(.wide) .rows.plain .row{padding-block:max(.22em,var(--space))}
@@ -1545,13 +1555,17 @@
     :host(.wide.editing) .scrim{opacity:1;pointer-events:auto}
     :host(.wide) .drawer{
       display:flex;--green:#1ed760;position:absolute;top:66px;right:12px;bottom:12px;width:min(520px,calc(100% - 24px));
-      z-index:5;overflow:hidden;border-radius:21px;border:1px solid #ffffff15;background:linear-gradient(155deg,#26272cf7,#19191dfc);
+      z-index:5;overflow:hidden;border-radius:21px;border:0;isolation:isolate;background:linear-gradient(155deg,#26272cf7,#19191dfc);
       color:#fafafa;box-shadow:0 22px 70px #0006;backdrop-filter:blur(26px);font:500 13px/1.35 var(--body);
       opacity:0;visibility:hidden;transform:translateX(42px) scale(.978);transform-origin:100% 30%;
       transition:transform .33s cubic-bezier(.22,.8,.32,1),opacity .24s,visibility 0s .33s
     }
     :host(:fullscreen) .drawer{top:12px}
     :host(.wide.editing) .drawer{opacity:1;visibility:visible;transform:none;transition:transform .46s cubic-bezier(.2,1.06,.36,1),opacity .24s,visibility 0s}
+    .languages{display:flex;gap:8px;margin-bottom:10px}
+    .languages button{flex:1;background:#ffffff0b;border-radius:12px;padding:14px 6px;font-weight:700}
+    .languages button[aria-pressed=true]{background:#1ed76021;box-shadow:inset 0 0 0 1px var(--green)}
+    .languages button[aria-pressed=true]:before{content:"✓";margin-right:7px;color:var(--green)}
     .drawer nav{width:79px;flex:none;background:#08080d42;border-right:1px solid #ffffff0b;padding:12px 7px;overflow:auto;scrollbar-width:none}
     .drawer nav button{width:100%;height:67px;position:relative;flex-direction:column;gap:7px;color:#ffffff9a;font-size:10px;font-weight:700;border-radius:14px;margin-bottom:4px}
     .drawer nav svg{width:20px;height:20px;stroke-width:1.75}
@@ -1617,7 +1631,11 @@
     .drawer .storage-warning{color:#ffd2af;padding:12px}
     @media(max-width:500px),(max-height:540px){
       :host(.wide) .drawer{right:6px;bottom:6px;width:min(486px,calc(100% - 12px));border-radius:16px}
-      .drawer nav{width:64px;padding:6px 3px}.drawer nav button{font-size:9px;height:57px}
+      .languages{display:flex;gap:8px;margin-bottom:10px}
+    .languages button{flex:1;background:#ffffff0b;border-radius:12px;padding:14px 6px;font-weight:700}
+    .languages button[aria-pressed=true]{background:#1ed76021;box-shadow:inset 0 0 0 1px var(--green)}
+    .languages button[aria-pressed=true]:before{content:"✓";margin-right:7px;color:var(--green)}
+    .drawer nav{width:64px;padding:6px 3px}.drawer nav button{font-size:9px;height:57px}
       .drawer nav button[aria-pressed=true]:before{left:-3px}
       .drawer-head{padding:10px}.drawer h2{font-size:17px}.drawer-head p{display:none}
       .find{margin-top:10px;height:30px}.drawer-scroll{padding:0 9px 14px}
@@ -1630,7 +1648,7 @@
     @media(max-height:400px){.drawer-head .find{display:none}.drawer-head h2{line-height:34px}}
     header{container-type:inline-size;position:relative}
     .identity{min-width:0;display:flex;align-items:center;gap:8px;flex:1;position:relative;padding-left:15px}
-    .identity:before{content:"";position:absolute;left:1px;top:50%;width:7px;height:7px;transform:translateY(-50%);border-radius:50%;background:#aaa1e6;box-shadow:0 0 0 4px #beb0ff10,0 0 13px #b3a1ff99}
+    .identity:before{content:"";position:absolute;left:1px;top:50%;width:7px;height:7px;transform:translateY(-50%);border-radius:50%}
     .rename{justify-content:flex-start;flex:0 1 auto;min-width:0;max-width:100%;border-radius:4px}
     .rename strong,.source-credit{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
     .rename strong{display:block;min-width:0;font:800 16px/1.35 var(--body);letter-spacing:normal;padding-inline-end:2px}
@@ -1674,7 +1692,7 @@
     :host([data-card=album]:not(.wide)) section:before{content:"";position:absolute;inset:0;background:linear-gradient(140deg,#09081728,#090817ad);z-index:-1}
     :host(:not(.wide)) .identity:before,:host(.wide) .color-trigger{display:none}
     .color-trigger{position:absolute;left:-7px;top:calc(50% - 11px);height:22px;width:22px;border-radius:50%}
-    .color-trigger:after{content:"";width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--card-color) 64%,white);box-shadow:0 0 0 4px #ffffff12,0 0 14px var(--card-color);transition:transform .2s}
+    .color-trigger:after{content:"";width:8px;height:8px;border-radius:50%;}
     .color-trigger:hover:after,.color-trigger[aria-expanded=true]:after{transform:scale(1.32)}
     .palette{position:absolute;z-index:5;top:51px;left:11px;max-height:calc(100% - 58px);overflow:auto;width:min(266px,100% - 22px);padding:13px;border-radius:15px;background:#191a22f7;box-shadow:0 12px 30px #0008,inset 0 0 0 1px #fff2;backdrop-filter:blur(20px)}
     .swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:center}
@@ -1684,15 +1702,15 @@
     .swatches button:hover{transform:scale(1.11)}
     .swatches button[aria-pressed=true]{outline:2px solid #fff;outline-offset:2px}
     .swatches button[aria-pressed=true]:after{content:"";width:7px;height:4px;border-left:2px solid white;border-bottom:2px solid white;transform:rotate(-45deg) translate(1px,-1px);filter:drop-shadow(0 1px 1px #0009)}
+    .palette .custom-color{margin-top:7px;padding-top:6px;font-size:12px}
     .custom-color{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 13px var(--body);margin-top:13px;padding-top:10px;border-top:1px solid #fff2}
-    .color-picker{width:46px;height:24px;border:none;background:none;padding:0}
-    .color-picker::-webkit-color-swatch-wrapper{padding:0}
-    .color-picker::-webkit-color-swatch{border-radius:7px;border:1px solid #fff4}
+    :is(.color-picker,.signal-picker){width:46px;height:24px;border:none;background:none;padding:0}
+    :is(.color-picker,.signal-picker)::-webkit-color-swatch-wrapper{padding:0}
+    :is(.color-picker,.signal-picker)::-webkit-color-swatch{border-radius:7px;border:1px solid #fff4}
 
     /* Cinema layout. Controls have their own row so the artwork can slide past the lyrics. */
     .album-name{display:none}
     :host(.wide) section{overflow:clip}
-    :host(.wide.cinema){--side:min(22vw,47vh,560px)}
     :host(.wide.cinema) section{padding:0 clamp(22px,5.5vw,150px);background:#0a0a0d}
     :host(.wide.cinema) section:before{background:linear-gradient(105deg,#08091212,#07081066),linear-gradient(180deg,#0004,transparent 43%,#0006)}
     :host(.wide.cinema) header{display:none}
@@ -1706,7 +1724,12 @@
     .deck-info,.deck-right,.nudge{display:flex;align-items:center;min-width:0}
     .deck-info,.deck-right{gap:clamp(4px,.55vw,14px);min-height:clamp(46px,4.1vw,72px)}
     .deck-info .source-credit{min-width:0;max-width:100%;flex:0 1 auto;font-size:clamp(10px,.73vw,15px);padding:7px 11px;background:#ffffff15}
-    .deck-info .source-credit:before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--card-color);margin-right:.55em;vertical-align:.09em;box-shadow:0 0 7px var(--card-color)}
+    .deck-info .source-credit:before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;margin-right:.55em;vertical-align:.09em}
+    .color-trigger:after,.identity:before,.deck-info .source-credit:before{
+      background:#84848b77;box-shadow:none;transition:background .22s,box-shadow .22s,transform .2s
+    }
+    :host(.signal-on) .color-trigger:after,:host(.signal-on) .identity:before,:host(.signal-on) .deck-info .source-credit:before{
+      background:var(--indicatorColor);box-shadow:0 0 0 4px color-mix(in srgb,var(--indicatorColor) 16%,transparent),0 0 13px var(--indicatorColor)}
     .nudge{border:1px solid #ffffff13;border-radius:40px;background:#ffffff0d;flex:none;padding:1px 3px}
     .nudge button{width:24px;height:26px;border-radius:20px;color:#fffc;font-size:17px}
     .nudge .offset-value{font:600 11px var(--body);width:54px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1802,7 +1825,7 @@
       color:var(--ink,#fff);opacity:.88;filter:none;transform:none
     }
     /* Lyrics and cover controls stay independent from the editor palette. */
-    :host(.wide.cinema){--side:var(--art-width)}
+    :host(.wide.cinema){--side:var(--cinema-width)}
     :host(.wide.cinema) .row{--rest:inherit;line-height:var(--cinema-leading)}
     :host(.wide) .rows:not(.no-lyrics){mask-image:linear-gradient(transparent,#000 var(--edge-fade) calc(100% - var(--edge-fade)),transparent)}
     :host(.wide) .lines{width:var(--text-width);margin-inline:auto}
@@ -1858,7 +1881,7 @@
     :host(:not(.wide):not(.cardLens)) .lens{display:none}
     :host(:not(.wide).cardFont) .row[aria-current=true] .word:after{color:var(--wordColor)}
     /* Theme studio */
-    .drawer nav button{height:clamp(52px,8vh,68px)}
+    .drawer nav button{height:clamp(46px,calc((100vh - 146px)/9),68px)}
     .drawer .stage{grid-template-columns:repeat(3,minmax(0,1fr))}
     .stage [data-value=focus] .layout-sample i:first-child{display:none}
     .stage [data-value=focus] .layout-sample i+i{width:70%}
@@ -2870,7 +2893,17 @@
     .winter-card label{min-height:84px;padding:0 16px 3px;font:800 17px/1.2 "DRP Wide",var(--title);color:white;letter-spacing:-.03em;text-shadow:0 2px 6px #07113799}
     .winter-card .setting-switch input:not(:checked){background:#ffffff42;box-shadow:0 0 0 1px #fff3}
     .winter,.winter-sky{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
-    .winter-sky,.winter.polar{
+    .winter-options h4{margin:14px 0 2px;padding:13px 0 0;border-top:1px solid #fff1;font-size:13px;color:#c5ddff}
+    .winter.polar:before{content:"";position:absolute;inset:0;opacity:var(--winter-tint,1)}
+    .swap{position:relative}
+    :host(.snow-switch) :is(.swap,.panel-key[data-action=swap]):after{
+     content:"";pointer-events:none;position:absolute;left:8%;width:84%;bottom:0;height:var(--switch-snow-h);
+     opacity:var(--switch-snow-alpha);filter:drop-shadow(0 1px 3px #98dbff5e);
+     background:radial-gradient(ellipse 42% 70% at 72% 96%,#eaf7ff 96%,transparent),
+     radial-gradient(ellipse 32% 76% at 33% 79%,white 95%,transparent),linear-gradient(#c0dfff,#86b1ec);
+     clip-path:polygon(0 48%,13% 17%,24% 8%,36% 12%,52% 39%,68% 32%,81% 12%,93% 17%,100% 32%,96% 72%,72% 91%,44% 100%,12% 87%)
+    }
+    .winter-sky,.winter.polar:before{
      background:radial-gradient(ellipse at 38% -18%,#51d2d57a,transparent 58%),
      radial-gradient(ellipse at 100% 3%,#9679d58a,transparent 56%),
      linear-gradient(155deg,#102246ed,#0a1735ed 62%,#233f63f7)
@@ -2882,7 +2915,7 @@
     .winter-card~p,.winter-options{margin-top:10px}
     .winter .flakes{position:absolute;inset:0;width:100%;height:100%}
     .winter svg.snow-banks,.winter-sky svg.snow-banks{position:absolute;width:100%;height:var(--bank-h,38%);bottom:-1px;left:0;display:block;stroke:none;filter:drop-shadow(0 -5px 16px #a5eaff39)}
-    .winter svg.snow-banks{opacity:.9;mask-image:linear-gradient(to right,#000,rgba(0,0,0,.4) 14%,#0001 35% 65%,rgba(0,0,0,.4) 86%,#000)}
+    .winter svg.snow-banks{opacity:var(--bank-alpha,.9);mask-image:linear-gradient(to right,#000,rgba(0,0,0,.4) 14%,#0001 35% 65%,rgba(0,0,0,.4) 86%,#000)}
     :host(:not(.wide)) .winter svg.snow-banks{max-height:19%}
     .drawer .face [data-value=softfocus] .type-sample,:host(.wide[data-font=softfocus]) .row .word,:host([data-font=softfocus].cardFont:not(.wide)) .row .word{filter:blur(.014em)}
     .drawer .face [data-value=angelpixel] .type-sample{font-size:29px}
@@ -2926,7 +2959,7 @@
       background:linear-gradient(90deg,white 45%,#fff5 45%) top/100% 1px no-repeat,linear-gradient(#fffd,#fffd) bottom/55% 2px no-repeat
     }
     .stage [data-value=framed] .layout-sample i:first-child{
-      width:20px;height:20px;border:2px solid #9edaae;margin-bottom:10px;
+      width:20px;height:20px;border:0;border-radius:3px;margin-bottom:10px;
       background:radial-gradient(circle at 65% 35%,#cefcd0 0 9%,transparent 10%),linear-gradient(145deg,transparent 56%,#092a23 57%),linear-gradient(25deg,#142f22 42%,transparent 43%),linear-gradient(#2f8561,#a6ec7a)
     }
     .stage [data-value=framed] .layout-sample i:first-child:after{
@@ -2934,14 +2967,13 @@
     }
     .stage :is([data-value=framed],[data-value=poster],[data-value=mono]) .layout-sample i+i{width:44%;max-width:44px}
 
-    /* Frame the current artwork without cropping the image or changing the saved shape. */
+    /* Keep the saved layout ID, with artwork filling the column. */
     :host(.wide.framed){--side:min(30vw,50vh,calc(77vh - 174px),680px)}
     :host(.wide.framed:not(.has-video)) .meta{gap:clamp(7px,1.35vh,22px)}
     :host(.wide.framed) .cover{
-      border:clamp(9px,7cqw,42px) solid #ffffff3b;background-clip:padding-box;
-      box-shadow:0 12px 30px -6px #0007,inset 0 1px 3px #fff3
+      border:0;
+      box-shadow:0 12px 30px -6px #0007
     }
-    :host(.wide.framed:not([data-artshape=frame])) .cover{background-color:#fff1}
     :host(.wide.framed) .byline{margin-top:clamp(2px,.85vh,12px)}
     :host(.wide.framed) .actions{gap:1.75cqw}
     :host(.wide.framed) .actions button{background:#ffffff21}
@@ -3008,7 +3040,7 @@
         <button class="edit" title="Редактировать оформление и текст" aria-label="Редактировать оформление и текст" aria-controls="drp-editor" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
         <button class="full" title="На весь экран (F)" aria-label="На весь экран (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </header>
-      <div id="card-palette" class="palette" role="group" aria-label="Цвет карточки Spotify" hidden>${palettes()}</div>
+      <div id="card-palette" class="palette" role="group" aria-label="Цвет карточки Spotify" hidden>${palettes()}<label class="custom-color">Индикатор воспроизведения<input type="color" class="signal-picker" aria-label="Цвет индикатора"></label></div>
       <div class="view">
         <div class="song-tabs" role="group" aria-label="Информация о треке">
           <button data-pane="queue" aria-pressed="false">Далее</button>
@@ -3364,11 +3396,12 @@
       confirmErase(false);
       if(name==='stats'||search)renderListening();
       if(name==='look'||search)refreshType(search);
+      if(english&&search)translateTree(drawer);
       let found=0;
       for(const page of all('[data-page]')){
         let any=false;
         for(const el of page.querySelectorAll('.setting')){
-          const haystack=el.dataset.find+' '+el.querySelector('h3').textContent+' '+(['text','stats'].includes(page.dataset.page)?'':el.textContent);
+          const haystack=el.dataset.find+' '+localized(tabs[page.dataset.page]?.[0]||'')+' '+el.querySelector('h3').textContent+' '+(['text','stats'].includes(page.dataset.page)?'':el.textContent);
           el.hidden=!!search&&!haystack.toLowerCase().includes(search);
           if(!el.hidden)any=true;
         }
@@ -3571,7 +3604,7 @@
     }
     q('.copy-current').onclick=()=>{
       if(!safeItem()||draftTrack!==uri||currentLines===choicesForTrack.musixmatch||!currentLines.length)return;
-      if(drafts.has(uri)&&draft.value!==asText()&&!window.confirm('Заменить черновик текущим текстом песни?'))return;
+      if(drafts.has(uri)&&draft.value!==asText()&&!window.confirm(localized('Заменить черновик текущим текстом песни?')))return;
       rememberTiming();draft.value=asText();draft.oninput();draft.focus({preventScroll:true});
     };
     for(const type of ['dragenter','dragover','dragleave','drop'])draft.addEventListener(type,event=>{
@@ -3609,6 +3642,837 @@
       const url=URL.createObjectURL(new Blob([raw],{type:'text/plain;charset=utf-8'}));
       file.href=url;file.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     };
+    // UI only. Keep the source labels reversible and the locale outside portable profiles.
+    const languageKey=id+':language:v1';
+    let english=localRead(languageKey)==='en';
+    const englishLabels={
+  "Цвет карточки": "Card color",
+  "Название карточки": "Card title",
+  "Убрать из любимых треков": "Remove from Liked Songs",
+  "Открыть мини-окно": "Open mini player",
+  "Цвет карточки Spotify": "Spotify card color",
+  "Лаванда": "Lavender",
+  "Обложка": "Cover",
+  "Неон": "Neon",
+  "Графит": "Graphite",
+  "Океан": "Ocean",
+  "Закат": "Sunset",
+  "Полночь": "Midnight",
+  "Лес": "Forest",
+  "Янтарь": "Amber",
+  "Сирень": "Lilac",
+  "Розовый": "Pink",
+  "Дождь": "Rain",
+  "Чёрный": "Black",
+  "Свой цвет": "Custom color",
+  "Свой цвет карточки": "Custom card color",
+  "Индикатор воспроизведения": "Playback indicator",
+  "Цвет индикатора": "Indicator color",
+  "Информация о треке": "Track info",
+  "Далее": "Up next",
+  "Текст": "Lyrics",
+  "О треке": "About",
+  "Пауза или продолжение": "Play or pause",
+  "Управление Spotify": "Spotify controls",
+  "Пауза": "Pause",
+  "Ещё": "More",
+  "Действия с треком": "Track actions",
+  "Открыть альбом": "Open album",
+  "К исполнителю": "Go to artist",
+  "Найти клип на YouTube ↗": "Find video on YouTube ↗",
+  "Выбрать видеофайл": "Choose video file",
+  "Загрузить текст": "Load lyrics",
+  "Текст песни": "Lyrics",
+  "Сдвиг текста": "Lyrics offset",
+  "Уменьшить сдвиг на 100 мс": "Decrease offset by 100 ms",
+  "Сбросить сдвиг текста": "Reset lyrics offset",
+  "Увеличить сдвиг на 100 мс": "Increase offset by 100 ms",
+  "Позиция трека": "Track position",
+  "Вперемешку": "Shuffle",
+  "Предыдущий трек": "Previous track",
+  "Следующий трек": "Next track",
+  "Стоп": "Stop",
+  "Стоп · вернуться к началу": "Stop and rewind",
+  "Повтор выключен": "Repeat off",
+  "Перемотка в нижней панели": "Bottom seek bar",
+  "Выключить или включить звук": "Mute or unmute",
+  "Громкость": "Volume",
+  "Видео": "Video",
+  "Переместить плеер вправо": "Move player right",
+  "Редактировать оформление и текст": "Edit style and lyrics",
+  "На весь экран (F)": "Full screen (F)",
+  "Закрыть DRP Lyrics (Esc)": "Close DRP Lyrics (Esc)",
+  "Свернуть видео": "Minimize video",
+  "Свернуть видео (Esc)": "Minimize video (Esc)",
+  "Видео для трека": "Track video",
+  "Закрыть меню видео": "Close video menu",
+  "Файл": "File",
+  "К плееру Spotify ↗": "Spotify player ↗",
+  "Заменить": "Replace",
+  "Отвязать": "Unlink",
+  "Повторять короткий ролик": "Loop short videos",
+  "−0,5 с": "−0.5 s",
+  "Отмотать видео на полсекунды": "Rewind video by half a second",
+  "Сбросить сдвиг видео": "Reset video offset",
+  "+0,5 с": "+0.5 s",
+  "Продвинуть видео на полсекунды": "Advance video by half a second",
+  "Заполнить": "Fill",
+  "Развернуть": "Expand",
+  "Файл не загружается в сеть. Привязка действует до закрытия Spotify. Звук идёт из Spotify.": "The file stays on this device until Spotify closes. Audio plays through Spotify.",
+  "Настроить панель": "Customize controls",
+  "Редактор DRP Lyrics": "DRP Lyrics editor",
+  "Лирика": "Lyrics",
+  "Галерея": "Gallery",
+  "Цвета": "Colors",
+  "Источники": "Sources",
+  "Стиль": "Style",
+  "Движение": "Motion",
+  "Плеер": "Player",
+  "Языки": "Languages",
+  "Аналитика": "Stats",
+  "Закрыть редактор": "Close editor",
+  "Закрыть редактор (Esc)": "Close editor (Esc)",
+  "Этот трек": "This track",
+  "Источник, синхронизация и правки": "Source, timing and edits",
+  "Поиск настроек": "Search settings",
+  "Профили плеера": "Player profiles",
+  "Поддерживает видео": "Supports video",
+  "Создать свой профиль": "Create a profile",
+  "Настрой текст, движение и панель. Сохрани их вместе под своим именем.": "Customize lyrics, motion and controls. Save them together under one name.",
+  "Название профиля": "Profile name",
+  "Сохранить": "Save",
+  "Отменить ввод": "Cancel",
+  "Отменить замену оформления": "Undo style change",
+  "Сезонная тема": "Seasonal theme",
+  "Новый год": "New Year",
+  "Большой плеер": "Full player",
+  "Голубой фон": "Blue background",
+  "Плотность фона": "Background opacity",
+  "Снегопад": "Snowfall",
+  "Густота снега": "Snow density",
+  "Размер снежинок": "Flake size",
+  "Скорость падения": "Falling speed",
+  "Сугробы": "Snowdrifts",
+  "Высота сугробов": "Drift height",
+  "Яркость сугробов": "Drift brightness",
+  "Кнопка смены сторон": "Switch sides button",
+  "Мини-сугроб на ⇄": "Mini snowdrift on ⇄",
+  "Высота на кнопке": "Button drift height",
+  "Яркость на кнопке": "Button drift brightness",
+  "Карточка и мини-окно": "Card and mini player",
+  "Зимняя карточка": "Winter card",
+  "Голубой фон карточки": "Blue card background",
+  "Плотность фона карточки": "Card background opacity",
+  "Снег в карточке": "Card snowfall",
+  "Густота снега в карточке": "Card snow density",
+  "Размер снежинок в карточке": "Card flake size",
+  "Скорость в карточке": "Card falling speed",
+  "Мини-сугроб в карточке": "Mini snowdrift on card",
+  "Высота мини-сугроба": "Mini drift height",
+  "Яркость мини-сугроба": "Mini drift brightness",
+  "Движение отключено. Снег останется неподвижным.": "Reduced motion is on. Snow stays still.",
+  "Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.": "Turn off the blue background to see album colors through the snow. Your settings will be saved.",
+  "Перенос профиля": "Transfer profile",
+  "Скопируй настройки оформления или вставь код профиля с другого устройства.": "Copy your settings or paste a profile code from another device.",
+  "Показать код": "Show code",
+  "Вставить код": "Paste code",
+  "Код профиля": "Profile code",
+  "Вставь код профиля": "Paste a profile code",
+  "Применить профиль": "Apply profile",
+  "Строки и слова": "Lines and words",
+  "Активная строка": "Active line",
+  "Вернуть цвет темы": "Restore theme color",
+  "Спетые слова": "Sung words",
+  "Слова впереди": "Upcoming words",
+  "Прошедшие строки": "Past lines",
+  "Следующие строки": "Upcoming lines",
+  "Свет строки": "Line glow",
+  "Свет слов": "Word glow",
+  "Неспетые слова": "Unsung words",
+  "Фон плеера": "Player background",
+  "Верх градиента": "Gradient top",
+  "Низ градиента": "Gradient bottom",
+  "Затемнение": "Dimming",
+  "Размытие фона": "Background blur",
+  "Насыщенность обложки": "Cover saturation",
+  "Управление и подписи": "Controls and labels",
+  "Акцент плеера": "Player accent",
+  "Значки": "Icons",
+  "Перемотка": "Seek bar",
+  "Время трека": "Track time",
+  "Стекло панели": "Glass panel",
+  "Название трека": "Track title",
+  "Исполнитель": "Artist",
+  "Сбросить цвета": "Reset colors",
+  "Язык интерфейса": "Interface language",
+  "Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.": "Changes apply immediately. Lyrics and custom labels keep their original language.",
+  "Всего": "Total",
+  "с текстом": "with lyrics",
+  "треков": "songs",
+  "строк": "lines",
+  "дней подряд": "day streak",
+  "Последние 14 дней": "Last 14 days",
+  "Время с текстом за 14 дней": "Time with lyrics in the last 14 days",
+  "Топ треков": "Top songs",
+  "Топ исполнителей": "Top artists",
+  "На этом компьютере": "On this computer",
+  "Вести статистику": "Track listening stats",
+  "Считаем время воспроизведения с открытым текстом и подсвеченные строки. Для рейтинга храним последние 2 000 треков только на этом устройстве.": "We count playback time with lyrics open and lines highlighted. Rankings use up to 2,000 recent tracks, stored only on this device.",
+  "Очистить статистику": "Clear stats",
+  "Отмена": "Cancel",
+  "Удалить навсегда": "Delete permanently",
+  "Как в песне": "Original",
+  "АБВ": "ABC",
+  "абв": "abc",
+  "Курсив": "Italic",
+  "Расстояние между буквами": "Letter spacing",
+  "Расстояние между словами": "Word spacing",
+  "Ширина текста": "Text width",
+  "Затухание у краёв": "Edge fade",
+  "Высота строки": "Line height",
+  "Положение активной строки": "Active line position",
+  "Чистый": "Clean",
+  "Черта": "Underline",
+  "Плашка": "Pill",
+  "Линия": "Line",
+  "Масштаб соседних строк": "Nearby line scale",
+  "Боковая карточка": "Sidebar card",
+  "Размер текста карточки": "Card text size",
+  "Высота текста карточки": "Card lyrics height",
+  "Скругление": "Corner radius",
+  "Использовать шрифт плеера": "Use player font",
+  "Рамка активной строки": "Active line outline",
+  "Цвет боковой панели и мини-окна. Его также можно изменить нажатием на точку рядом с названием.": "Color for the sidebar and mini player. Click the dot next to the title to change it.",
+  "Оставь поле пустым, чтобы вернуть Lyrics.": "Leave blank to restore Lyrics.",
+  "Тема": "Theme",
+  "Аа": "Aa",
+  "Шрифт": "Font",
+  "Подборки шрифтов": "Font collections",
+  "Все": "All",
+  "Титры": "Captions",
+  "Постер": "Poster",
+  "Ретро": "Retro",
+  "Арт": "Art",
+  "Базовые": "Basic",
+  "Пример для всех шрифтов": "Sample for all fonts",
+  "Напиши свой пример": "Type a sample",
+  "Системный": "System",
+  "С засечками": "Serif",
+  "Моно": "Mono",
+  "Узкий": "Narrow",
+  "Гуманист": "Humanist",
+  "Книга": "Book",
+  "Мягкий": "Soft",
+  "Типографика": "Typography",
+  "Размер": "Size",
+  "Средний": "Medium",
+  "Жирный": "Bold",
+  "Точная толщина": "Fine weight",
+  "Интервал между строками": "Line spacing",
+  "Слева": "Left",
+  "По центру": "Center",
+  "Справа": "Right",
+  "Вернуть исходное оформление": "Restore defaults",
+  "Что настроить": "Customize",
+  "Строки": "Lines",
+  "Слова": "Words",
+  "Дальний свет": "Distant lights",
+  "В ритме города": "The city beat",
+  "За окном": "Outside",
+  "Повторить анимацию": "Replay animation",
+  "В": "The",
+  "ритме": "city",
+  "города": "beat",
+  "Повторить эффект слов": "Replay word effect",
+  "Смена строк": "Line transitions",
+  "Волна": "Wave",
+  "Скольжение": "Smooth scroll",
+  "Приближение": "Zoom in",
+  "Растворение": "Dissolve",
+  "Мягкий фокус": "Soft focus",
+  "Пружина": "Bounce",
+  "Барабан": "Drum",
+  "Пролёт": "Fly through",
+  "Параллакс": "Parallax",
+  "Сдвиг вбок": "Sideways",
+  "Поворот": "Rotation",
+  "Каскад": "Cascade",
+  "Прокрутка строк": "Line scrolling",
+  "Анимировать переходы": "Animate transitions",
+  "Скорость прокрутки": "Scroll speed",
+  "Размах перехода": "Transition distance",
+  "Задержка между строками": "Line delay",
+  "Три точки во вступлении и паузах": "Three dots during intros and breaks",
+  "Прокрутка текста без таймкодов": "Auto-scroll unsynced lyrics",
+  "Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.": "Follows the track duration when timing is missing. Pauses after manual scrolling.",
+  "Глубина и свет": "Depth and light",
+  "Размытие дальних строк": "Blur distant lines",
+  "Сила размытия": "Blur strength",
+  "Свечение активной строки": "Glow on active line",
+  "Яркость строки": "Line brightness",
+  "Эффекты слов": "Word effects",
+  "Подсветка по словам": "Word-by-word highlight",
+  "Заливка": "Fill",
+  "Свечение": "Glow",
+  "Импульс": "Pulse",
+  "Подъём": "Rise",
+  "Волна букв": "Letter wave",
+  "Цвет акцента": "Accent color",
+  "Резкость": "Focus",
+  "Отскок": "Bounce",
+  "Печать": "Typing",
+  "Блик": "Shine",
+  "Из-за маски": "Reveal",
+  "Сдвиг цвета": "Color shift",
+  "Волна слов": "Word wave",
+  "Чернила": "Ink",
+  "Растяжение": "Stretch",
+  "Эхо": "Echo",
+  "Движение слов": "Word motion",
+  "Сила эффекта": "Effect strength",
+  "Скорость импульса": "Pulse speed",
+  "Мягкость заливки": "Fill softness",
+  "Движение и масштаб слов": "Move and scale words",
+  "Амплитуда движения": "Motion range",
+  "Свечение слов": "Word glow on playback",
+  "Яркость свечения": "Glow brightness",
+  "Скорость импульса меняет отклик эффекта. Начало и конец слова задаёт текст песни.": "Pulse speed changes the animation response. The lyrics set the timing of each word.",
+  "Общие настройки": "General",
+  "Плавный переход на весь экран": "Smooth full screen transition",
+  "Уменьшить движение": "Reduce motion",
+  "DRP также учитывает системное ограничение анимации.": "DRP also respects your system motion preference.",
+  "Обновления": "Updates",
+  "Проверить": "Check",
+  "Обновить": "Update",
+  "Обновить ↗": "Update ↗",
+  "Режим обновлений": "Update mode",
+  "С уведомлением": "Notify me",
+  "Вручную": "Manual",
+  "Проверь, вышла ли новая версия.": "Check for a newer version.",
+  "Быстрые стили": "Quick styles",
+  "Оригинал": "Original",
+  "Микс": "Mix",
+  "Фото": "Photo",
+  "Призма": "Prism",
+  "Лаунж": "Lounge",
+  "Орбита": "Orbit",
+  "Меняются обложка, кнопки, фон панели и шкала. Положение плеера и текст сохраняются.": "Changes the cover, buttons, panel and seek bar. Keeps the player position and lyrics.",
+  "Отменить примерку": "Undo preview",
+  "Нижняя панель": "Bottom panel",
+  "Добавляй кнопки и перетаскивай их в любое место окна. Меняй подписи, шрифты и цвета.": "Add buttons and drag them anywhere. Customize labels, fonts and colors.",
+  "Вернуть стандартную панель": "Restore default controls",
+  "Боковые элементы внизу": "Show side controls",
+  "В макетах с нижней панелью вернёт источник, сдвиг, лайк и громкость.": "Adds source, timing, like and volume to bottom panel layouts.",
+  "Расположение управления": "Control layout",
+  "Как в сервисе": "Service layout",
+  "Кинотеатр": "Cinema",
+  "У обложки": "By cover",
+  "Только текст": "Lyrics only",
+  "Крупный план": "Close-up",
+  "Под обложкой": "Below cover",
+  "Монохром": "Mono",
+  "Порядок кнопок": "Button order",
+  "Перемешивание": "Shuffle",
+  "Повтор": "Repeat",
+  "Передвинуть влево": "Move left",
+  "Передвинуть вправо": "Move right",
+  "Перетащи кнопку или выбери её и используй стрелки.": "Drag a button or select one and use the arrows.",
+  "Исходный порядок": "Reset order",
+  "Вид обложки": "Cover style",
+  "Альбом": "Album",
+  "Круг": "Circle",
+  "Винил": "Vinyl",
+  "Снимок": "Snapshot",
+  "Плитка": "Tile",
+  "Скругление углов": "Corner radius",
+  "Центр диска": "Disc center",
+  "Вращать во время музыки": "Spin during playback",
+  "Время оборота": "Rotation time",
+  "Свет вокруг обложки": "Cover glow",
+  "Размер в макетах с нижней панелью": "Cover size in bottom panel layouts",
+  "Показывать альбом": "Show album",
+  "Показывать исполнителя": "Show artist",
+  "Панель управления": "Control panel",
+  "Без фона": "No fill",
+  "Стекло": "Glass",
+  "Капсула": "Capsule",
+  "Дымка": "Mist",
+  "Рамка": "Frame",
+  "Ореол": "Halo",
+  "Кнопки плеера": "Player buttons",
+  "Классика": "Classic",
+  "Контур": "Outline",
+  "Акцент": "Accent",
+  "Квадрат": "Square",
+  "Тушь": "Ink",
+  "Перламутр": "Pearl",
+  "Размер значков": "Icon size",
+  "Показывать кнопку «Стоп»": "Show Stop button",
+  "Точка": "Dot",
+  "Штрихи": "Ticks",
+  "Сияние": "Glow",
+  "Кассета": "Tape",
+  "Градиент": "Gradient",
+  "Бусины": "Beads",
+  "Курсор": "Needle",
+  "Две линии": "Double",
+  "Толщина перемотки": "Seek bar thickness",
+  "Яркость остатка": "Remaining track brightness",
+  "Частота делений": "Tick density",
+  "Время под курсором": "Time on hover",
+  "Справа от шкалы": "Right time label",
+  "Авто": "Auto",
+  "Остаток": "Remaining",
+  "Длина": "Duration",
+  "Проценты": "Percentage",
+  "Уменьшать обложку на паузе": "Shrink cover on pause",
+  "Фон из цветов обложки": "Use album colors",
+  "Геометрия панели": "Panel layout",
+  "Ширина панели": "Panel width",
+  "Расстояние между кнопками": "Button spacing",
+  "Отступ снизу": "Bottom margin",
+  "Размер времени": "Time size",
+  "Скрывать при бездействии": "Hide when idle",
+  "Скрывать через": "Hide after",
+  "Ширина, расстояния и отступы действуют в макетах с нижней панелью.": "Width, spacing and margins apply to bottom panel layouts.",
+  "Фон панели": "Panel background",
+  "Внутренний отступ": "Padding",
+  "Скругление панели": "Panel radius",
+  "Яркость рамки": "Border brightness",
+  "Цвет фона и времени можно выбрать в разделе «Цвета».": "Choose background and time colors under Colors.",
+  "Синхронизация": "Sync",
+  "Сдвиг текста для этого трека": "Lyrics offset for this track",
+  "Плюс показывает слова раньше, минус — позже.": "Positive values show words earlier. Negative values show them later.",
+  "Вернуть исходный сдвиг": "Reset offset",
+  "Для этого трека": "For this track",
+  "Сохранённый текст": "Saved lyrics",
+  "Чтобы вернуться к поиску, открой «Лирика» и нажми «Вернуть исходный текст».": "To search again, open Lyrics and select Restore original lyrics.",
+  "Автовыбор": "Auto select",
+  "Найти заново": "Search again",
+  "Искать до первого совпадения": "Search until",
+  "Режим поиска": "Search mode",
+  "По словам": "Word sync",
+  "По строкам": "Line sync",
+  "Любой текст": "Any lyrics",
+  "Ищем разметку по словам. Если её нет, оставляем лучшую найденную версию.": "Looks for word timing and keeps the best available version.",
+  "Предпочитать текст без цензуры": "Prefer uncensored lyrics",
+  "Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.": "Search continues if asterisks hide words. You can manually select any result.",
+  "Источники · сверху вниз": "Sources, top to bottom",
+  "Возможна синхронизация по словам": "Supports word sync",
+  "Paxsenix · слоги, бэк-вокал и дуэты": "Paxsenix · syllables, backing vocals and duets",
+  "Локальная версия": "Local version",
+  "Поднять": "Move up",
+  "Опустить": "Move down",
+  "YouLy+ · разметка TTML": "YouLy+ · TTML timing",
+  "RichSync, строки или текст": "RichSync, line sync or plain text",
+  "Нужен ключ · подключение ниже": "Key required · connect below",
+  "Встроенные тексты Spotify": "Spotify lyrics",
+  "NetEase Cloud Music · YRC и LRC": "NetEase Cloud Music · YRC and LRC",
+  "Текст, строки и слова из Lyricsfile": "Plain, line and word lyrics from Lyricsfile",
+  "Разметка сообщества · TTML": "Community timing · TTML",
+  "WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.": "WORD indicates word timing support. Click a source to test it or select its version.",
+  "Вернуть исходный порядок": "Restore default order",
+  "Открыть в браузере": "Open in browser",
+  "Найти песню": "Find song",
+  "Подключение на этом ПК": "Connect on this computer",
+  "Автоподключение": "Auto connect",
+  "Проверяем подключение…": "Checking connection…",
+  "Нет значка в трее? Открой DRP Connect через «Пуск» или DRP-Connect.cmd.": "No tray icon? Open DRP Connect from Start or run DRP-Connect.cmd.",
+  "Ввести код вручную": "Enter code manually",
+  "Код сеанса DRP": "DRP session code",
+  "Код сеанса": "Session code",
+  "Подключить": "Connect",
+  "Для NetEase ключ не нужен. Для Musixmatch введи API-ключ в DRP Connect. Сервис учитывает просмотры текста.": "NetEase needs no key. Enter your Musixmatch API key in DRP Connect. The service counts lyric views.",
+  "Данные": "Data",
+  "Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "Search uses the title, artist, album and duration. Paxsenix receives the Apple Music ID. Unison may receive the Spotify ID. Your edits and local files stay on this device.",
+  "Сейчас играет": "Now playing",
+  "Свой текст": "Custom lyrics",
+  "Источник текста": "Lyrics source",
+  "Выбор источника": "Source selection",
+  "Автоматический выбор текста": "Automatic lyrics selection",
+  "Лучший вариант": "Best match",
+  "Нужен ключ": "Key required",
+  "Проверить все источники": "Test all sources",
+  "Настроить": "Manage",
+  "Редактирование и импорт": "Edit and import",
+  "Текст текущей песни": "Lyrics for the current song",
+  "На 100 мс раньше": "100 ms earlier",
+  "На 100 мс позже": "100 ms later",
+  "Из файла": "Import file",
+  "Из текущего": "Use current",
+  "Скачать .lrc": "Download .lrc",
+  "Сохранить для трека": "Save for this track",
+  "Вернуть исходный текст": "Restore original lyrics",
+  "Выбери строку и нажми «Время трека», чтобы поставить метку. Файлы LRC, TXT, TTML и YRC до 500 КБ можно перетащить в поле. Твои правки хранятся на устройстве и имеют приоритет.": "Select a line and click Track time to stamp it. Drop LRC, TXT, TTML or YRC files up to 500 KB here. Saved edits stay on this device and take priority.",
+  "Таких настроек нет": "No matching settings",
+  "Твои профили оформления": "Your style profiles",
+  "Текст, подсветка, фон и кнопки": "Lyrics, highlights, background and controls",
+  "Доступные версии текста": "Available versions",
+  "Оформление": "Appearance",
+  "Тема, шрифт и расположение строк": "Theme, font and layout",
+  "Прокрутка строк и подсветка слов": "Line scrolling and word highlights",
+  "Кнопки, перемотка, обложка и синхронизация": "Controls, seeking, cover and sync",
+  "Проверяю версию…": "Checking version…",
+  "Язык интерфейса DRP Lyrics": "DRP Lyrics interface language",
+  "Твоя статистика": "Your stats",
+  "Время с открытым текстом на этом компьютере": "Time with lyrics open on this computer",
+  "Чт": "Th",
+  "Пт": "Fr",
+  "Сб": "Sa",
+  "Вс": "Su",
+  "Пн": "Mo",
+  "Вт": "Tu",
+  "Ср": "We",
+  "Открой текст и включи песню, чтобы начать.": "Open lyrics and play a song to start.",
+  "Здесь появятся исполнители.": "Your top artists will appear here.",
+  "Название изменено только на этот сеанс.": "The title was changed for this session only.",
+  "Вернуть в боковую панель (Esc)": "Return to sidebar (Esc)",
+  "мс": "ms",
+  "Spotify не смог сохранить изменения на этом устройстве.": "Spotify could not save changes on this device.",
+  "Анимация отключена в настройках движения системы.": "Your system motion preference disables animations.",
+  "Включён режим «Уменьшить движение».": "Reduce motion is on.",
+  "Переходы выключены. Строки меняются сразу.": "Transitions are off. Lines change instantly.",
+  "Переместить плеер влево": "Move player left",
+  "Поиск": "Search",
+  "Результаты по всем разделам": "Results from all sections",
+  "Черновик ещё не сохранён.": "Your draft is unsaved.",
+  "Musixmatch доступен для просмотра. Здесь можно добавить свою версию.": "Musixmatch lyrics are read-only. Add your own version here.",
+  "Выбери строку песни с одной меткой времени или без неё.": "Select a line with at most one timestamp.",
+  "Текст слишком большой.": "Lyrics are too long.",
+  "Время строки": "Line time",
+  "Введи от 1 до 3000 строк.": "Enter 1 to 3,000 lines.",
+  "Есть строки без времени. Добавь метки ко всем строкам или убери их у всех.": "Some lines have no time. Add a timestamp to every line or remove all timestamps.",
+  "Текст сохранён на этом устройстве.": "Lyrics saved on this device.",
+  "Восстановлен исходный текст.": "Original lyrics restored.",
+  "Выбери файл LRC, TXT, TTML или YRC.": "Choose an LRC, TXT, TTML or YRC file.",
+  "Выбери файл до 500 КБ.": "Choose a file up to 500 KB.",
+  "В файле должно быть от 1 до 3000 строк.": "The file must contain 1 to 3,000 lines.",
+  "Не удалось прочитать файл.": "Could not read the file.",
+  "Скачать .txt": "Download .txt",
+  "Заменить черновик текущим текстом песни?": "Replace your draft with the current lyrics?",
+  "Пуск / пауза": "Play / pause",
+  "Любимые треки": "Liked Songs",
+  "Вкл. / выкл. звук": "Mute / unmute",
+  "Назад на 5 секунд": "Back 5 seconds",
+  "Вперёд на 5 секунд": "Forward 5 seconds",
+  "Назад на 10 секунд": "Back 10 seconds",
+  "Вперёд на 10 секунд": "Forward 10 seconds",
+  "Назад на 30 секунд": "Back 30 seconds",
+  "Вперёд на 30 секунд": "Forward 30 seconds",
+  "К началу трека": "Restart song",
+  "Предыдущая строка": "Previous line",
+  "Повторить строку": "Replay line",
+  "Следующая строка": "Next line",
+  "Тише на 5 %": "Volume −5%",
+  "Громче на 5 %": "Volume +5%",
+  "Громкость 50 %": "Volume 50%",
+  "Сдвиг текста −100 мс": "Lyrics offset −100 ms",
+  "Сдвиг текста +100 мс": "Lyrics offset +100 ms",
+  "Сбросить сдвиг": "Reset offset",
+  "Править текст": "Edit lyrics",
+  "Движение строк": "Line motion",
+  "Галерея стилей": "Style gallery",
+  "Переместить обложку": "Move cover",
+  "Открыть редактор": "Open editor",
+  "Полный экран": "Full screen",
+  "Закрыть плеер": "Close player",
+  "Плоский": "Flat",
+  "Ободок": "Rim",
+  "Объём": "Raised",
+  "Вдавленный": "Inset",
+  "Строка ↑": "Line ↑",
+  "Ещё раз": "Replay",
+  "Строка ↓": "Line ↓",
+  "Панель": "Panel",
+  "Увеличь окно для свободной расстановки кнопок.": "Enlarge the window to position buttons freely.",
+  "Своя раскладка ·": "Custom layout",
+  "Изменить раскладку": "Edit layout",
+  "Источник": "Source",
+  "Углы": "Corners",
+  "Нет треков для показа": "No tracks to show",
+  "Очередь Spotify пуста или недоступна.": "Spotify queue is empty or unavailable.",
+  "Композиция": "Song",
+  "Время": "Time",
+  "Выбери трек в Spotify": "Select a track in Spotify",
+  "Нет текста": "No lyrics",
+  "Обычный текст": "Plain lyrics",
+  "Нет совпадения": "No match",
+  "Сервис недоступен": "Service unavailable",
+  "Лимит запросов": "Rate limit",
+  "Проверить отдельно": "Test separately",
+  "В очереди": "Queued",
+  "Идёт поиск…": "Searching…",
+  "Нужен DRP Connect · без ключа": "DRP Connect needed · no key required",
+  "Проверь ключ или тариф": "Check key or plan",
+  "Текст недоступен по лицензии": "Lyrics unavailable under license",
+  "Открыть песню": "Open song",
+  "Выключен": "Off",
+  "Поиск…": "Searching…",
+  "Выбран": "Selected",
+  "Лимит": "Limit",
+  "Ошибка": "Error",
+  "Ключ": "Key",
+  "Недоступен": "Unavailable",
+  "Нужен ключ Musixmatch в DRP Connect": "Musixmatch key required in DRP Connect",
+  "Включи в разделе «Источники»": "Enable under Sources",
+  "Проверено": "Checked",
+  "из": "of",
+  "Найдено": "Found",
+  "Через": "Via",
+  "Загруженный файл": "Uploaded file",
+  "Своя версия в приоритете. Другой источник можно просмотреть без удаления правок.": "Your version has priority. Preview other sources without losing edits.",
+  "Выбрано вручную": "Selected manually",
+  "Ищем другие версии": "Looking for alternatives",
+  "Ищем текст песни…": "Looking for lyrics…",
+  "Не удалось получить текст.": "Could not retrieve lyrics.",
+  "Открой DRP Connect через «Пуск» и проверь автоподключение в разделе «Источники».": "Open DRP Connect from Start and check auto connect under Sources.",
+  "Текст не найден.": "Lyrics not found.",
+  "Можно повторить поиск или добавить файл во вкладке «Лирика».": "Try again or import a file under Lyrics.",
+  "Добавь текст во вкладке «Лирика».": "Add the lyrics under Lyrics.",
+  "Локальные записи не отправляются в сеть.": "Local tracks stay on this device.",
+  "Поиск текстов выключен.": "Lyrics search is off.",
+  "Включи хотя бы один источник.": "Enable at least one source.",
+  "Ждём название и исполнителя…": "Waiting for title and artist…",
+  "Подойдёт первая версия с метками строк или слов.": "Uses the first result with line or word timing.",
+  "Показываем первый доступный текст, даже без таймкодов.": "Uses the first available lyrics, even without timing.",
+  "Ждём запуска DRP Connect…": "Waiting for DRP Connect…",
+  "Автоподключение выключено": "Auto connect is off",
+  "Подключено через DRP Connect в трее. Код не нужен.": "Connected via DRP Connect in the tray. No code needed.",
+  "Скопируй код из окна DRP Connect или включи автоматический режим.": "Copy the code from DRP Connect or enable automatic mode.",
+  "Отключить": "Disconnect",
+  "Сеанс завершён.": "Session ended.",
+  "Вставь код из DRP Connect целиком. В нём 20 символов.": "Paste all 20 characters of the code from DRP Connect.",
+  "Ручное подключение действует до перезапуска.": "Manual connection lasts until restart.",
+  "Проверь код сеанса.": "Check the session code.",
+  "Нет соединения. Проверь, открыто ли окно DRP Connect. Если локальное подключение недоступно, для NetEase можно импортировать YRC через вкладку «Лирика».": "No connection. Check that DRP Connect is open. If local access is unavailable, import NetEase YRC files under Lyrics.",
+  "Своя версия": "Custom version",
+  "Сравниваем источники…": "Comparing sources…",
+  "Сегодня": "Today",
+  "трек": "song",
+  "трека": "songs",
+  "запуск": "play",
+  "запуска": "plays",
+  "запусков": "plays",
+  "строка": "line",
+  "строки": "lines",
+  "день": "day",
+  "дня": "days",
+  "дней": "days",
+  "подряд": "in a row",
+  "Предыдущее оформление восстановлено.": "Previous style restored.",
+  "Переименовать": "Rename",
+  "Настройки профиля сохранятся.": "Your profile settings will be kept.",
+  "В профиль войдут текущие настройки оформления.": "The profile will use your current settings.",
+  "Скопируй выделенный код. В нём только оформление.": "Copy the selected code. It only contains appearance settings.",
+  "Не удалось прочитать профиль. Проверь, что код скопирован полностью.": "Could not read the profile. Check that you copied the whole code.",
+  "Профиль применён. Чтобы оставить копию, нажми «Создать свой профиль».": "Profile applied. Select Create a profile to save a copy.",
+  "Отменить": "Undo",
+  "Прежняя версия профиля восстановлена.": "Previous profile restored.",
+  "Профиль удалён.": "Profile deleted.",
+  "Вернуть": "Restore",
+  "Профиль восстановлен.": "Profile restored.",
+  "Введи название стиля.": "Enter a style name.",
+  "Это имя уже занято. Выбери другое.": "This name is taken. Choose another.",
+  "Профиль переименован.": "Profile renamed.",
+  "Сохранено 32 стиля. Удали один, чтобы добавить новый.": "32 styles saved. Remove one to add another.",
+  "Сохраним твои кнопки и их позиции. Меняются обложка, фон панели и шкала.": "Keeps your buttons and positions. Updates the cover, panel background and seek bar.",
+  "Одно начертание": "One weight",
+  "Вес": "Weight",
+  "Для этого шрифта доступен вес до": "Maximum weight for this font",
+  "Воспроизвести": "Play",
+  "Вернуться в окно (F)": "Exit full screen (F)",
+  "Для выхода из полного экрана нажми Esc.": "Press Esc to exit full screen.",
+  "Spotify не разрешил полный экран. Текст остаётся открытым в окне.": "Spotify blocked full screen. Lyrics are still open in the window.",
+  "Полный экран недоступен. Текст остаётся открытым в окне.": "Full screen is unavailable. Lyrics are still open in the window.",
+  "Развернуть DRP Lyrics": "Expand DRP Lyrics",
+  "Повтор трека": "Repeat one",
+  "Повтор включён": "Repeat on",
+  "Выбери файл до 500 КБ": "Choose a file up to 500 KB",
+  "Трек сменился. Выбери файл заново.": "The track changed. Select the file again.",
+  "Проверь формат и содержимое файла.": "Check the file format and contents.",
+  "Не удалось прочитать файл": "Could not read file",
+  "Загружаю трек…": "Loading track…",
+  "Выбери трек": "Select a track",
+  "Добавить в любимые треки": "Add to Liked Songs",
+  "Выбери песню в Spotify.": "Select a song in Spotify.",
+  "Первый голос": "First voice",
+  "Второй голос": "Second voice",
+  "Вместе": "Together",
+  "Для этой песни пока нет текста.": "No lyrics yet for this song.",
+  "Проверяем при запуске и каждые 15 минут. Обновляем в фоне, когда редактор закрыт.": "Checks on startup and every 15 minutes. Updates in the background when the editor is closed.",
+  "Проверяем при запуске и каждые 15 минут. Ты решаешь, когда обновить.": "Checks on startup and every 15 minutes. You decide when to update.",
+  "Фоновая проверка выключена. Нажми «Проверить», когда будешь готов.": "Background checks are off. Click Check when ready.",
+  "Установщик запускается вручную.": "Run the installer manually.",
+  "Проверка по запросу.": "Check on demand.",
+  "Сохрани или отмени изменения панели перед обновлением.": "Save or discard your panel changes before updating.",
+  "Сохрани или сбрось черновики текста перед обновлением.": "Save or discard your lyrics drafts before updating.",
+  "Сначала сохрани настройки. Есть несохранённые изменения.": "Save settings first. You have unsaved changes.",
+  "Заверши редактирование или подключение перед обновлением.": "Finish editing or connecting before updating.",
+  "Закрой мини-окно перед обновлением.": "Close the mini player before updating.",
+  "Выйди из полноэкранного режима перед обновлением.": "Exit full screen before updating.",
+  "Обновление отложено до возвращения в плеер.": "Update postponed until you return to the player.",
+  "Доступна версия": "Version available",
+  "Доступна": "Available",
+  "Версия": "Version",
+  "ещё распространяется. Проверь через несколько минут.": "is still rolling out. Check again in a few minutes.",
+  "Перезагрузить Spotify": "Reload Spotify",
+  "Обновим после закрытия плеера и редактора.": "Will update when the player and editor close.",
+  "Можно обновить без перезапуска Spotify.": "You can update without restarting Spotify.",
+  "Установлена актуальная версия.": "You are up to date.",
+  "Установленная версия новее опубликованной.": "Your version is newer than the published one.",
+  "Повторить": "Retry",
+  "Не удалось проверить версию. Проверь подключение к GitHub.": "Could not check the version. Check your connection to GitHub.",
+  "Загружаю и проверяю": "Downloading and verifying",
+  "Не удалось загрузить проверенную сборку. Версия": "Could not load a verified build. Version",
+  "работает. Сохрани правки перед перезагрузкой.": "is running. Save changes before reloading.",
+  "DRP Lyrics · обновление отложено. Текущая версия сохранена.": "DRP Lyrics · update postponed. Current version kept.",
+  "Не удалось восстановить DRP. Перезагрузи интерфейс Spotify.": "DRP could not be restored. Reload Spotify.",
+  "DRP Lyrics · ошибка запуска. Восстановлена версия": "DRP Lyrics · launch failed. Restored version",
+  "DRP Lyrics обновлён до": "DRP Lyrics updated to",
+  "Не удалось показать видео в DRP. Оно осталось в плеере Spotify.": "Could not show the video in DRP. It is still in Spotify.",
+  "Загружаю видео…": "Loading video…",
+  "Не удалось открыть видео. Попробуй WebM (VP9) или MP4 (H.264).": "Could not open video. Try WebM (VP9) or MP4 (H.264).",
+  "Воспроизведение остановлено. Нажми «Файл», чтобы повторить.": "Playback stopped. Click File to retry.",
+  "Клип": "Music video",
+  "Для этого трека выбрана обложка.": "Cover selected for this track.",
+  "Пауза и перемотка следуют за треком. Сдвиг меняет только время видео.": "Pause and seek follow playback. Offset changes the video timing only.",
+  "Клип Spotify появится после закрытия меню.": "The Spotify video will appear when the menu closes.",
+  "В Spotify открой «Сейчас играет» и выбери «Переключиться на видеорежим». Затем вернись в DRP.": "In Spotify, open Now Playing and select Switch to video. Then return to DRP.",
+  "Вписать": "Fit",
+  "Выбери непустой файл MP4, M4V, WebM или OGV.": "Choose a nonempty MP4, M4V, WebM or OGV file.",
+  "Включи клип в «Сейчас играет» и снова открой DRP.": "Start the music video in Now Playing, then reopen DRP.",
+  "Без перехода": "No transition",
+  "Без подсветки": "No highlight",
+  "Подсветка выключена. Выбранный эффект сохранён.": "Highlighting is off. Your effect is saved.",
+  "Движение ограничено. Работает обычная подсветка.": "Reduced motion is on. Using simple highlights.",
+  "Интервал доступен для переходов с задержкой между строками.": "Delay is available for transitions with staggered lines.",
+  "Перенести настройки на другую сторону": "Move settings to the other side",
+  "Перенести на другую сторону": "Move to the other side",
+  "Открыть панель": "Open panel",
+  "Перетащи кнопку мышью. Стрелки сдвигают её на 1 пиксель, с Shift — на 10.": "Drag a button with your mouse. Arrows move it by 1 pixel, or 10 with Shift.",
+  "Выбранная кнопка": "Selected button",
+  "＋ Добавить": "＋ Add",
+  "Вернуть в ряд": "Back to row",
+  "Удалить": "Remove",
+  "Действие": "Action",
+  "Подпись": "Label",
+  "Пусто — значок": "Blank for icon",
+  "Цвет": "Color",
+  "Фон": "Background",
+  "Цвет фона": "Background color",
+  "Время и перемотка": "Time and seeking",
+  "Полоса": "Bar",
+  "Не удалось сохранить панель на этом устройстве.": "Could not save the panel on this device.",
+  "Вставь текст песни или перетащи файл сюда\n\nПо строкам\n[00:12.30] Первая строка\n[00:15.10] Вторая строка\n\nПо словам\n[00:12.30] <00:12.30>Первое <00:12.70>слово": "Paste lyrics or drop a file here\n\nLine sync\n[00:12.30] First line\n[00:15.10] Second line\n\nWord sync\n[00:12.30] <00:12.30>First <00:12.70>word",
+  "Профиль сохранён на этом устройстве.": "Profile saved on this device.",
+  "Нажми, чтобы изменить название": "Click to rename",
+  "Выбрать источник текста": "Choose lyrics source",
+  "Перетащи плеер вправо": "Drag player right",
+  "Перетащи плеер влево": "Drag player left",
+  "Обновление DRP Lyrics": "DRP Lyrics update",
+  "Позже": "Later",
+  "Скачать ↗": "Download ↗",
+  "Применяется сразу": "Applies instantly",
+  "В такт вокалу": "In sync with vocals",
+  "YRC и LRC": "YRC and LRC",
+  "разметка TTML": "TTML timing",
+  "слоги, бэк-вокал и дуэты": "syllables, backing vocals and duets",
+  "Разметка сообщества": "Community timing",
+  "Есть пропуски": "Missing words",
+  "Ожидание": "Waiting",
+  "Автоматически": "Automatic",
+  "Ищем другую версию…": "Looking for alternatives…",
+  "Ищем другие версии…": "Looking for alternatives…",
+  "подключение ниже": "connect below",
+  "Для контраста показан белый цвет. Твой выбор сохранён.": "Using white for contrast. Your color is saved.",
+  "Для контраста показан чёрный цвет. Твой выбор сохранён.": "Using black for contrast. Your color is saved.",
+  "Свой текст в приоритете": "Custom lyrics take priority"
+};
+    const uiOriginals=new WeakMap();
+    const uiAttributes=['title','aria-label','placeholder'];
+    const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.mx-credit,.panel-pick option,[data-verbatim]';
+    const localized=s=>english?enUI(s):s;
+    function enUI(raw){
+      if(!raw||!/[а-яё]/i.test(raw))return raw;
+      const s=raw.trim();
+      if(Object.hasOwn(englishLabels,s))return raw.replace(s,()=>englishLabels[s]);
+      const parts=s.match(/^(Переименовать|Записать текущее оформление в|Удалить профиль|Применён стиль|Профиль) «(.*)»/);
+      if(parts){
+        const verbs={'Переименовать':'Rename','Записать текущее оформление в':'Overwrite','Удалить профиль':'Delete profile','Применён стиль':'Applied style','Профиль':'Updated profile'};
+        return verbs[parts[1]]+' “'+parts[2]+'”';
+      }
+      if(s.endsWith(' · Нажми, чтобы изменить название'))return s.replace(/Нажми, чтобы изменить название$/,'Click to rename');
+      if(s.startsWith('HEX · '))return 'HEX · '+enUI(s.slice(6));
+      if(s.includes(' Установщик запускается вручную.'))return enUI(s.split(' Установщик')[0])+' Run the installer manually.';
+      if(/^Доступна [\d.]+ /.test(s))return s.replace(/^Доступна ([\d.]+) (.*)$/,(_,v,msg)=>
+        'Available '+v+' '+(msg.startsWith('Распакуй')?'Extract the ZIP and open Install-DRP.cmd. Changes take effect next time Spotify starts.':
+        msg.startsWith('Для этого обновления')?'Save edits and reload Spotify to apply this update.':enUI(msg)));
+      if(/^Не удалось загрузить проверенную сборку/.test(s))return s.replace(/^.*Версия ([\d.]+) работает.*$/,'Could not load a verified build. Version $1 is running. Save edits before reloading.');
+      if(s.startsWith('DRP Lyrics · ошибка запуска. Восстановлена версия '))return s.replace('ошибка запуска. Восстановлена версия','launch failed. Restored version');
+      if(s.includes(' · '))return raw.split(' · ').map(enUI).join(' · ');
+      return raw.replace(/([−+\-]?\d+)(?:,(\d+))? (мс|с|мин|em)(?![а-я])/gi,(_,n,d,u)=>n+(d?'.'+d:'')+' '+({'мс':'ms','с':'s','мин':'min',em:'em'})[u])
+        .replace(/(\d+),(\d+) (em|px|%)/g,'$1.$2 $3')
+        .replace(/^(Проверено|Найдено) (\d+) из (\d+)$/,(_,k,i,n)=>enUI(k)+' '+i+' of '+n)
+        .replace(/^(\d+) из 24\..*$/,'$1 of 24. Drag buttons or use the arrow keys.')
+        .replace(/^Время строки /,'Line time ').replace('нажми «Сохранить».','click Save.')
+        .replace(/^Вес /,'Weight ').replace(/^Для этого шрифта доступен вес до /,'Maximum font weight ')
+        .replace(/^Найдено версий: /,'Versions found · ').replace(/^Через /,'Via ')
+        .replace(/^Видео · /,'Video · ').replace(/^Доступна версия /,'Version available ')
+        .replace(/^Загружаю и проверяю /,'Downloading and verifying ')
+        .replace(/^Версия ([\d.]+) ещё распространяется.*$/,'Version $1 is rolling out. Check again in a few minutes.')
+        .replace(/^DRP Lyrics обновлён до /,'DRP Lyrics updated to ');
+    }
+    // Update only changed text and accessible labels. Never replace elements, input values or focus.
+    function translateNode(node){
+      const element=node.nodeType===1;
+      const el=element?node:node.parentElement;
+      if(!el||el.closest(uiSkip))return;
+      for(const key of element?uiAttributes:['text']){
+        const value=element?node.getAttribute(key):node.data;
+        if(!value)continue;
+        if(element&&key==='title'&&node.hasAttribute('data-choice')&&node.dataset.choice==='face')continue;
+        const cache=uiOriginals.get(node)||{};
+        const prev=cache[key];
+        const original=prev&&value===prev.rendered?prev.original:value;
+        const rendered=localized(original);
+        if(value===rendered)continue;
+        cache[key]={original,rendered};uiOriginals.set(node,cache);
+        if(element)node.setAttribute(key,rendered);else node.data=rendered;
+      }
+    }
+    function translateTree(top){
+      if(top.nodeType===3){translateNode(top);return;}
+      if(top.nodeType===1){
+        if(top.closest(uiSkip))return;
+        translateNode(top);
+      }
+      const walker=document.createTreeWalker(top,5,{acceptNode:n=>n.nodeType===1&&n.matches(uiSkip)?2:1});
+      while(walker.nextNode())translateNode(walker.currentNode);
+    }
+    const languageObserver=window.MutationObserver?new window.MutationObserver(changes=>{
+      for(const m of changes){
+        if(m.type==='childList'){
+          for(const node of m.addedNodes)if(node.nodeType===1||node.nodeType===3)translateTree(node);
+        }else translateNode(m.target);
+      }
+    }):null;
+    function setLanguage(code,save=false){
+      languageObserver?.disconnect();
+      english=code==='en';
+      if(save)localWrite(languageKey,code);
+      host.setAttribute('lang',code);
+      for(const btn of all('[data-language]')){
+        btn.setAttribute('aria-pressed',String(btn.dataset.language===code));
+        btn.onclick=()=>setLanguage(btn.dataset.language,true);
+      }
+      if((english||save)&&document.createTreeWalker)translateTree(root);
+      if(english)languageObserver?.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttributes});
+      if(save){
+        renderListening();refreshType();syncPanelIcons();
+        if(activePane!=='lyrics')setPane(activePane);
+        if(editing){find.value='';selectPage('languages',false);}
+      }
+    }
     // Word effects use the same clock for karaoke, transforms and preview. No per-word timers.
     const wordDemoRows=all('.sample-phrase .word').map((el,i)=>({
       el,start:[0,320,1120][i],end:[320,1120,2200][i],percent:-1
@@ -3844,6 +4708,7 @@
       else now.textContent=releaseReload.textContent;
       now.onclick=()=>{dismissRelease();if(!windowsDownloads)installRelease(false);};
       later.onclick=()=>{postponed=available?.version||'';dismissRelease();};
+      if(english)translateTree(ui);
       document.body.append(toast);
       const expire=()=>{
         if(toast?.matches(':hover,:focus-within'))toastTimer=setTimeout(expire,2500);
@@ -3967,7 +4832,7 @@
           }
         }catch{}finally{clearTimeout(short);}
         if(stopped||!hotLoad||window[id]!==dispose)return;
-        script.dataset.drpHot='1';
+        script.charset='utf-8';script.dataset.drpHot='1';
         script.crossOrigin='anonymous';script.referrerPolicy='no-referrer';script.integrity=integrity;
         script.drpRegister=(candidate,start)=>{
           if(candidate===version&&typeof start==='function')entryPoint=start;
@@ -4639,6 +5504,8 @@
       const path=e.composedPath();
       if(!path.includes(palette)&&!path.includes(colorTrigger))showPalette(false);
     }
+    const signalPicker=q('.signal-picker');
+    signalPicker.oninput=()=>adjust('indicatorColor',signalPicker.value);
     colorTrigger.onclick=()=>showPalette(palette.hidden);
     for(const field of colorInputs)field.oninput=()=>{
       if(!/^#[\da-f]{6}$/i.test(field.value))return;
@@ -4706,6 +5573,11 @@
       if(activePane!=='lyrics')setPane('lyrics');
       syncVideo();syncPanel();
       layout();
+      if(desktop&&editing&&screenMotion()){
+        cancelStage();
+        stageAnimations.push(view.animate([{opacity:.06,transform:'scale(.966)',filter:'blur(6px)'},
+          {opacity:1,transform:'none',filter:'blur(0)'}],{duration:320,easing:'cubic-bezier(.2,.72,.24,1)'}));
+      }
     }
     function changeOffset(delta){
       if(!safeItem())return;
@@ -4812,7 +5684,7 @@
       const accent=s.accentColor||(s.cardTheme==='custom'?s.customColor:cardThemes[s.cardTheme][1]);
       return {activeColor:active,wordColor:s.wordColor||active,pendingColor:s.pendingColor||'#ffffff',
         pastColor:s.pastColor||'#ffffff',futureColor:s.futureColor||'#ffffff',lineGlowColor:s.lineGlowColor||active,wordGlowColor:s.wordGlowColor||active,
-        topColor:s.topColor||tone,baseColor:s.baseColor||shade,accentColor:accent,
+        topColor:s.topColor||tone,baseColor:s.baseColor||shade,accentColor:accent,indicatorColor:s.indicatorColor||'#aaa1e6',
         railColor:s.railColor||'#ffffff',clockTint:s.clockTint||'#ffffff',
         controlColor:s.controlColor||'#ffffff',barColor:s.barColor||(s.progress==='beam'?accent:'#ffffff'),
         titleColor:s.titleColor||'#ffffff',artistColor:s.artistColor||'#dddddf'};
@@ -4833,6 +5705,7 @@
       renderStyleTools(prop);
       const c=colorsOf(look),glow=c.lineGlowColor;
       for(const [k,v] of Object.entries(c))prop(k,v);
+      if(signalPicker.value!==c.indicatorColor)signalPicker.value=c.indicatorColor;
       prop('word-space',look.wordSpace/100+'em');prop('text-width',look.textWidth+'%');
       prop('edge-fade',look.edgeFade+'%');prop('clock-scale',look.clockScale/100);
       prop('rail-width',look.railWidth/100);prop('rail-gap',look.railGap/100);
@@ -4850,6 +5723,7 @@
       prop('art-sat',look.saturation*.0172);
       prop('card-size',look.cardSize+'px');prop('card-height',look.cardHeight+'px');
       prop('card-radius',look.cardRadius+'px');prop('art-radius',look.artRadius+'%');
+      prop('cinema-width','min('+look.artScale*.33+'vw,'+look.artScale*.49+'vh,38vw,calc(78vh - 144px),700px)');
       prop('art-width','min('+look.artScale*.22+'vw,'+look.artScale*.47+'vh,600px)');
       prop('bar-height',({wave:18,steps:11,tape:8,line:3,beam:5,dot:4,gradient:6,dots:7,needle:3,double:8}[look.progress]*look.barSize/100)+'px');
       prop('letter-case',({upper:'uppercase',lower:'lowercase',normal:'none'})[look.letterCase]);
@@ -5042,13 +5916,13 @@
           const song=entry?.contextTrack?.metadata||entry?.metadata;
           if(song?.title)add(song.title,song.artist_name);
         }
-        if(!info.childElementCount)add('Нет треков для показа','Очередь Spotify пуста или недоступна.');
+        if(!info.childElementCount)add(localized('Нет треков для показа'),localized('Очередь Spotify пуста или недоступна.'));
       }else{
         const item=safeItem()?current():null,m=item?.metadata||{};
         for(const [title,value] of [['Композиция',m.title||item?.name],['Исполнитель',m.artist_name],
           ['Альбом',m.album_title||m.album_name||item?.album?.name],['Время',durationMs()?clock(durationMs()):''],
-          ['Текст',badge.hidden?'':badge.textContent]])if(value)add(title,value);
-        if(!info.childElementCount)add('Выбери трек в Spotify');
+          ['Текст',badge.hidden?'':badge.textContent]])if(value)add(localized(title),value);
+        if(!info.childElementCount)add(localized('Выбери трек в Spotify'));
       }
       info.scrollTop=0;
     }
@@ -5489,6 +6363,7 @@
         btn._state=signature;btn.disabled=!panelDraft&&!!disabled;
         if(pressed!=null)btn.setAttribute('aria-pressed',pressed);else btn.removeAttribute('aria-pressed');
         btn.dataset.action=k;
+        btn.toggleAttribute('data-verbatim',!!a.text);
         label(btn,text?text+' · '+title:title);
         if(icon)btn.replaceChildren(icon.cloneNode(true));else btn.textContent=text||title;
         btn.classList.toggle('has-label',!icon);
@@ -5710,7 +6585,7 @@
     }
     function writePanelOption(i){
       const a=panelDraft.items[i];
-      q('.panel-pick').options[i].textContent=(i+1)+' · '+(a.text||actionsForPanel[a.action]);
+      q('.panel-pick').options[i].textContent=(i+1)+' · '+(a.text||localized(actionsForPanel[a.action]));
     }
     function selectPanelKey(a){
       picked=panelDraft.items.indexOf(a);q('.panel-pick').selectedIndex=picked;
@@ -5765,7 +6640,7 @@
       const art=typeLibrary[key]?.[1]==='art';
       exampleBox.hidden=!art;
       if(!art)return;
-      const sample=example.value.trim()||({star222:'*222*',angelpixel:'#АНГЕЛ'})[key]||'Ангел';
+      const sample=example.value.trim()||({star222:'*222*',angelpixel:english?'#ANGEL':'#АНГЕЛ'})[key]||(english?'Angel':'Ангел');
       exampleBox.textContent=sample;
       exampleBox.style.fontFamily=faces[key][1];
       exampleBox.style.setProperty('--example-size',Math.min(22,122/Math.max(1,sample.length))+'cqw');
@@ -5773,7 +6648,7 @@
     }
     function refreshType(search=''){
       showArtType(look.face);
-      const phrase=example.value.trim().slice(0,24)||'Аа';
+      const phrase=example.value.trim().slice(0,24)||localized('Аа');
       for(const btn of all('[data-font-group]'))btn.setAttribute('aria-pressed',String(btn.dataset.fontGroup===fontGroup));
       for(const btn of typeCards){
         const key=btn.dataset.value,category=typeLibrary[key]?.[1]||'basic',sample=btn.querySelector('.type-sample');
@@ -5784,7 +6659,7 @@
         const exampleText=!example.value.trim()&&key==='star222'?'*22*':phrase;
         if(sample.textContent!==exampleText)sample.textContent=exampleText;
         sample.classList.toggle('has-phrase',phrase.length>2);
-        btn.title=faces[key][0]+' · '+phrase;
+        btn.title=localized(faces[key][0])+' · '+phrase;
         btn.setAttribute('aria-label',faces[key][0]);
       }
     }
@@ -5924,12 +6799,14 @@
       if(!inSight&&!pip)endSample();
     }):null;
     sight?.observe(box);
-    const localNumber=n=>n.toLocaleString('ru-RU').replace(/\u00a0/g,' ');
+    const localNumber=n=>n.toLocaleString(english?'en-US':'ru-RU').replace(/\u00a0/g,' ');
     function elapsedLabel(ms){
       const sec=Math.floor(ms/1000),min=Math.floor(sec/60),h=Math.floor(min/60);
+      if(english)return min>=60?h+' h'+(min%60?' '+min%60+' min':''):min?min+' min':(ms&&sec===0?'<1':sec)+' s';
       return min>=60?h+' ч'+(min%60?' '+min%60+' м':''):min?min+' мин':(ms&&sec===0?'<1':sec)+' с';
     }
     function ruForm(n,a,b,c){
+      if(english)return localized(n===1?a:c);
       const last=n%10;
       return (n%100>=11&&n%100<=14?c:last===1?a:last>=2&&last<=4?b:c);
     }
@@ -5938,7 +6815,7 @@
     let displayedDays=[],pinnedDay=13;
     function inspectDay(i){
       if(displayedDays.length!==14)return;
-      const date=i===13?'Сегодня':statDay(i).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+      const date=i===13?'Сегодня':statDay(i).toLocaleDateString(english?'en-US':'ru-RU',{day:'numeric',month:'short'});
       q('.stat-day-label').textContent=date+' · '+elapsedLabel(displayedDays[i]);
       for(const btn of all('[data-day]'))btn.setAttribute('aria-pressed',String(+btn.dataset.day===i));
     }
@@ -5948,7 +6825,7 @@
       btn.onmouseleave=btn.onblur=()=>inspectDay(pinnedDay);
     }
     function leaderList(target,items,artists){
-      const list=q(target),signature=JSON.stringify(items.map(s=>[s.title,s.artist,elapsedLabel(s.ms),s.lines,s.plays,s.count]));
+      const list=q(target),signature=String(english)+JSON.stringify(items.map(s=>[s.title,s.artist,elapsedLabel(s.ms),s.lines,s.plays,s.count]));
       if(list.lastDisplay===signature)return;
       list.lastDisplay=signature;list.replaceChildren();
       function add(parent,tag,text){
@@ -5970,7 +6847,7 @@
       const values=[elapsedLabel(metrics.ms),localNumber(metrics.count),localNumber(metrics.lines),localNumber(metrics.streak)];
       all('.stat-metrics b').forEach((el,i)=>{el.textContent=values[i];el.title=values[i];});
       const captions=['с текстом',ruForm(metrics.count,'трек','трека','треков'),
-        ruForm(metrics.lines,'строка','строки','строк'),ruForm(metrics.streak,'день','дня','дней')+' подряд'];
+        ruForm(metrics.lines,'строка','строки','строк'),english?'day streak':ruForm(metrics.streak,'день','дня','дней')+' подряд'];
       all('.stat-metrics small').forEach((el,i)=>{el.textContent=captions[i];});
       displayedDays=metrics.days;
       const max=Math.max(1000,...displayedDays);
@@ -5978,7 +6855,7 @@
         const i=+el.dataset.day,date=statDay(i),amount=displayedDays[i];
         el.querySelector('i').style.height=amount?Math.max(8,amount/max*100)+'%':'4%';
         el.querySelector('span').textContent=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][date.getDay()];
-        el.title=date.toLocaleDateString('ru-RU')+' · '+elapsedLabel(amount);
+        el.title=date.toLocaleDateString(english?'en-US':'ru-RU')+' · '+elapsedLabel(amount);
         el.setAttribute('aria-label',el.title);
       }
       inspectDay(Number(q('[data-day]:hover')?.dataset.day??q('[data-day]:focus-visible')?.dataset.day??pinnedDay));
@@ -6032,21 +6909,33 @@
     }
     // Independent of the selected profile, with one shared animation clock for every view.
     const winterKey=id+':winter:v1',winterLayer=q('.winter'),snow=q('.flakes');
-    const winter={enabled:false,blue:true,flakes:true,banks:true,card:true,amount:100,speed:100,height:100};
+    const winter={enabled:false,blue:true,flakes:true,banks:true,card:true,amount:100,speed:100,height:100,size:100,tint:100,opacity:90,
+      buttonBank:true,buttonHeight:100,buttonOpacity:90};
+    // Old installs shared the stage settings. Start both surfaces from the user's saved values.
+    const winterParts=['blue','flakes','banks','amount','speed','height','size','tint','opacity'];
+    const cardPart=k=>'card'+k[0].toUpperCase()+k.slice(1);
+    const partOwner={amount:'flakes',speed:'flakes',size:'flakes',height:'banks',opacity:'banks',tint:'blue',buttonHeight:'buttonBank',buttonOpacity:'buttonBank'};
+    for(const k of winterParts){
+      winter[cardPart(k)]=winter[k];
+      if(partOwner[k])partOwner[cardPart(k)]=cardPart(partOwner[k]);
+    }
     const winterSaved=read(()=>JSON.parse(localRead(winterKey)));
     const snowInputs=all('[data-winter]');
     let sky=null,flakes=[],lastSnow=-Infinity,staticSnow=false,weatherDirty=true,weatherMode='',winterActive=false;
     function winterUI(){
       q('.winter-options').hidden=!winter.enabled;
-      q('.winter-quiet').hidden=!quiet()||!winter.flakes;
+      q('.winter-mini').hidden=!winter.card;
+      host.classList.toggle('snow-switch',winter.enabled&&winter.buttonBank);
+      host.style.setProperty('--switch-snow-h',winter.buttonHeight*.23+'%');
+      host.style.setProperty('--switch-snow-alpha',winter.buttonOpacity/100);
       for(const el of snowInputs){
         const key=el.dataset.winter;
         if(el.type==='checkbox')el.checked=winter[key];
         else{
           el.value=winter[key];
           const meter=el.closest('label');
-          meter.hidden=key==='height'?!winter.banks:!winter.flakes;
-          el.disabled=key==='speed'&&quiet();
+          meter.hidden=!winter[partOwner[key]];
+          el.disabled=(key==='speed'||key==='cardSpeed')&&quiet();
           meter.querySelector('output').textContent=el.value+' %';
           el.style.setProperty('--pos',(Number(el.value)-Number(el.min))/(el.max-el.min)*100+'%');
         }
@@ -6054,7 +6943,9 @@
       weatherDirty=true;paintSnow(performance.now());
     }
     for(const el of snowInputs){
-      const key=el.dataset.winter,v=winterSaved?.[key],flag=el.type==='checkbox';
+      const key=el.dataset.winter,flag=el.type==='checkbox';
+      const fallback=winterParts.find(k=>cardPart(k)===key);
+      const v=winterSaved?.[key]??(fallback?winterSaved?.[fallback]:undefined);
       if(flag&&typeof v==='boolean')winter[key]=v;
       if(!flag&&Number.isFinite(v))winter[key]=clamp(v,+el.min,+el.max);
       el.oninput=()=>{
@@ -6066,21 +6957,26 @@
       if(!winter.enabled&&!winterActive)return;
       const show=winter.enabled&&(wide||winter.card)&&!videoZoom;
       const calm=quiet(),mode=show?(wide?'stage':'card')+(calm?' still':''):'off';
+      const falling=wide?winter.flakes:winter.cardFlakes;
       const reset=weatherDirty||mode!==weatherMode;
       if(reset){
         weatherDirty=false;weatherMode=mode;winterActive=show;
-        winterLayer.hidden=!show;winterLayer.classList.toggle('polar',winter.blue);
-        const banks=q('.winter .snow-banks');banks.style.display=winter.banks?'':'none';
-        banks.style.setProperty('--bank-h',(wide?12:11)*winter.height/100+'%');
-        snow.hidden=!winter.flakes;staticSnow=false;
-        q('.winter-quiet').hidden=!calm||!winter.flakes;
-        for(const input of snowInputs)if(input.dataset.winter==='speed')input.disabled=calm;
-        if(!show||!winter.flakes){
+        const part=k=>winter[wide?k:cardPart(k)];
+        winterLayer.hidden=!show;winterLayer.classList.toggle('polar',part('blue'));
+        winterLayer.style.setProperty('--winter-tint',part('tint')/100);
+        const banks=q('.winter .snow-banks');
+        banks.style.display=part('banks')?'':'none';
+        banks.style.setProperty('--bank-h',(wide?12:11)*part('height')/100+'%');
+        banks.style.setProperty('--bank-alpha',part('opacity')/100);
+        snow.hidden=!falling;staticSnow=false;
+        q('.winter-quiet').hidden=!calm||!(winter.flakes||(winter.card&&winter.cardFlakes));
+        for(const input of snowInputs)if(['speed','cardSpeed'].includes(input.dataset.winter))input.disabled=calm;
+        if(!show||!falling){
           if(sky){snow.width=1;snow.height=1;flakes=[];}
           return;
         }
       }
-      if(!show||!winter.flakes||(!wide&&!pip&&!inSight)||(!reset&&(staticSnow||now-lastSnow<33)))return;
+      if(!show||!falling||(!wide&&!pip&&!inSight)||(!reset&&(staticSnow||now-lastSnow<33)))return;
       const w=snow.clientWidth,h=snow.clientHeight;
       if(!w||!h)return;
       if(!sky)sky=snow.getContext?.('2d');
@@ -6091,14 +6987,14 @@
       if(snow.width!==sw||snow.height!==sh){snow.width=sw;snow.height=sh;}
       sky.setTransform(scale,0,0,scale,0,0);
       sky.clearRect(0,0,w,h);
-      const count=Math.round(clamp(w*h/6700,18,360)*winter.amount/100);
+      const count=Math.round(clamp(w*h/6700,18,360)*(wide?winter.amount:winter.cardAmount)/100);
       if(flakes.length>count)flakes.length=count;
       while(flakes.length<count)flakes.push({x:Math.random(),y:Math.random(),z:Math.random(),phase:Math.random()*6.28});
-      const dt=calm?0:Math.min(.075,Math.max(0,now-lastSnow)/1000)*winter.speed/100;
+      const dt=calm?0:Math.min(.075,Math.max(0,now-lastSnow)/1000)*(wide?winter.speed:winter.cardSpeed)/100;
       lastSnow=now;staticSnow=calm;
       sky.fillStyle='#f0faff';
       for(const f of flakes){
-        const r=(wide?1:.73)*(.65+2.25*f.z*f.z);
+        const r=(wide?winter.size:.73*winter.cardSize)/100*(.65+2.25*f.z*f.z);
         f.phase+=dt*(.45+f.z*.55);
         f.y=(f.y+dt*(wide?1:.55)*(22+f.z*55)/(h+10))%1;
         f.x=(f.x+dt*(6+Math.sin(f.phase)*19+8*f.z)/(w+10)+1)%1;
@@ -6124,9 +7020,7 @@
       slideFrame=0;
       host.classList.toggle('player-left',left);
       if(!slide)return;
-      panel.style.removeProperty('transform');
-      box.style.removeProperty('transform');
-      box.style.removeProperty('opacity');
+      for(const node of [panel,box])for(const key of ['transform','opacity','filter'])node.style.removeProperty(key);
       view.classList.toggle('moving',false);
       slide=null;
     }
@@ -6160,13 +7054,32 @@
         sideLabels();
       }
       const start=slide.at,delta=Number(left)-start;
-      if(quiet()||Math.abs(delta)<.001){finishSlide();return;}
-      const duration=fromDrag?180+300*Math.abs(delta):300+280*Math.abs(delta);
+      if(quiet()||document.hidden||(fromDrag&&Math.abs(delta)<.001)){finishSlide();return;}
+      const duration=fromDrag?180+300*Math.abs(delta):460;
+      // Only the glyph turns. Its hit area and the winter decoration stay put.
+      if(window.Animation&&(next!==!!slide.base||!fromDrag)){
+        for(const icon of all('.swap svg,.panel-key[data-action=swap] svg')){
+          for(const old of icon.getAnimations())if(old.id==='drp-swap')old.cancel();
+          icon.animate([{transform:'none'},{transform:'rotate('+(next?-90:90)+'deg) scale(.74)',opacity:.6,offset:.46},
+            {transform:'rotate('+(next?-180:180)+'deg)'}],{id:'drp-swap',duration:390,easing:'cubic-bezier(.27,.65,.25,1)'});
+        }
+      }
+      const initial=Number(panel.style.opacity||1);
       const since=performance.now();
       function step(ts){
         const t=clamp((ts-since)/duration,0,1);
         if(t===1){finishSlide();return;}
-        drawSide(start+delta*(fromDrag?1-(1-t)**3:smooth(t)));
+        if(fromDrag)drawSide(start+delta*(1-(1-t)**3));
+        else{
+          // The crossing happens behind the fade. Keep the backdrop, controls and editor still.
+          const gain=t<.26?initial*(1-smooth(t/.26)):1-(1-clamp((t-.44)/.56,0,1))**3;
+          drawSide(start+delta*smooth(clamp((t-.26)/.18,0,1)));
+          for(const node of [panel,box]){
+            node.style.opacity=String(gain);
+            node.style.filter='blur('+(6*(1-gain))+'px)';
+            node.style.transform+=' scale('+(.962+.038*gain)+')';
+          }
+        }
         slideFrame=requestAnimationFrame(step);
       }
       slideFrame=requestAnimationFrame(step);
@@ -6183,6 +7096,7 @@
       if(!wide||grip||compact.matches||service==='tidal'||e.button!==0||!e.isPrimary)return;
       e.preventDefault();
       closeOptions();
+      if(slide&&panel.style.opacity)finishSlide();
       cover.setPointerCapture(e.pointerId);
       beginSlide();
       grip={id:e.pointerId,x:e.clientX,y:e.clientY,at:slide.at};
@@ -6395,10 +7309,10 @@
       const end=look.timeMode==='percent'?Math.round(clamp(100*t/(d||1),0,100))+'%':
         look.timeMode==='total'||(look.timeMode==='auto'&&service&&service!=='apple'&&service!=='vk')?clock(d):'−'+left;
       if(q('.duration').textContent!==end)q('.duration').textContent=end;
-      seek.setAttribute('aria-valuetext',elapsed+' из '+clock(d));
+      seek.setAttribute('aria-valuetext',elapsed+(english?' of ':' из ')+clock(d));
       if(service==='cloud'){
         slim.disabled=seek.disabled;slim.max=seek.max;slim.value=seek.value;fill(slim);
-        slim.setAttribute('aria-valuetext',elapsed+' из '+clock(d));
+        slim.setAttribute('aria-valuetext',elapsed+(english?' of ':' из ')+clock(d));
         if(q('.slim-start').textContent!==elapsed)q('.slim-start').textContent=elapsed;
         if(q('.slim-end').textContent!==end)q('.slim-end').textContent=end;
       }
@@ -6470,7 +7384,7 @@
       if (lastMeta!==key) {
         lastMeta=key;
         if(!options.hidden)prepareClipSearch();
-        q('.title').textContent=m.title||item?.name||(ok?'Загружаю трек…':'Выбери трек');
+        q('.title').textContent=m.title||item?.name||localized(ok?'Загружаю трек…':'Выбери трек');
         q('.artist').textContent=m.artist_name||item?.artists?.[0]?.name||'';
         q('.title').disabled=!ok||!/^spotify:(album|track):/.test(m.album_uri||next);
         q('.artist').disabled=artistAction.disabled=!ok||!m.artist_uri;
@@ -6719,14 +7633,18 @@
       dirty=false;
       if(snap){void box.offsetHeight;box.classList.toggle('snap',false);snap=false;}
     }
+    let signalOn=false;
     function paint(){
       if(stopped||!host.isConnected)return;
       syncMotionPreference();
       const now=performance.now(),pos=progressMs();
+      const playing=read(()=>player()?.isPlaying(),false);
+      const signal=!!playing&&safeItem();
+      if(signal!==signalOn){signalOn=signal;host.classList.toggle('signal-on',signal);}
       paintSnow(now);
       if(wide)updateIdleControls(now);
       if(editing)paintWordDemo(now);
-      if(wide&&(now-lastControls>=150||read(()=>player()?.isPlaying(),false)!==lastPlayed)){controls(pos);lastControls=now;}
+      if(wide&&(now-lastControls>=150||playing!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
       if(!safeItem()||!rows.length){sampleListening(now,pos);if(dirty)align(false);return;}
       const t=pos+readingOffset;
@@ -6851,7 +7769,7 @@
     }
     const dispose=window[id]=()=>{
       if(stopped)return;
-      stopped=true;disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
+      stopped=true;languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
       pairing?.abort();probe?.abort();probe=null;connector=null;cancelLookup();engine.clear();
       for(const face of embeddedFonts)document.fonts.delete(face);
       document.removeEventListener('fullscreenchange',fullChange);
@@ -6877,6 +7795,7 @@
       document.fonts?.addEventListener?.('loadingdone',resize);
       observer=window.ResizeObserver?new window.ResizeObserver(resize):null;
       observer?.observe(box);
+      setLanguage(english?'en':'ru');
       syncPlayer();
       timer=setInterval(()=>{syncPlayer();update();pollReleases();},900);
       update();

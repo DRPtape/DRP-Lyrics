@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,10 +23,10 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-f3yMI2f2CfgNecIloM9npbuwU15WAtsYNat5uw2y6fvwQplHR7FMCwT3R8iB2DDL",
+  "drpIntegrity": "sha384-AcCTvjVCcE8aw+t927mQoFIgt0MXgK1T56TIIb558kLUqJASgrJhjTdTubYEhEtD",
   "drpNotes": [
-    "В плеере появились три макета с обложкой. Попробуй «В рамке», «Под обложкой» и «Монохром».",
-    "Три светящиеся точки отмечают вступление и длинные паузы. Их можно выключить в настройках движения строк.",
-    "Новый шрифт применяется только к тексту песни. Название под обложкой сохраняет своё начертание."
+    "Выбери русский или английский в разделе «Языки». Цвет индикатора меняется по нажатию на точку.",
+    "В «Кинотеатре» обложка крупнее с обеих сторон. Нажми ⇄ для плавного перехода. Макет «В рамке» стал «Крупным планом».",
+    "В зимней теме фон, снег и сугробы настраиваются отдельно для плеера и карточки. На кнопке ⇄ тоже есть мини-сугроб."
   ]
 }
