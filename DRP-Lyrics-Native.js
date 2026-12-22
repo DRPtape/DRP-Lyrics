@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.17.0 · Spicetify extension
+// DRP Lyrics Native 0.17.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.17.0';
+  const drpVersion='0.17.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.17.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.17.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -1406,9 +1406,9 @@
     header{container-type:inline-size;position:relative}
     .identity{min-width:0;display:flex;align-items:center;gap:8px;flex:1;position:relative;padding-left:15px}
     .identity:before{content:"";position:absolute;left:1px;top:50%;width:7px;height:7px;transform:translateY(-50%);border-radius:50%;background:#aaa1e6;box-shadow:0 0 0 4px #beb0ff10,0 0 13px #b3a1ff99}
-    .rename{justify-content:flex-start;min-width:0;max-width:100%;border-radius:4px}
+    .rename{justify-content:flex-start;flex:0 1 auto;min-width:0;max-width:100%;border-radius:4px}
     .rename strong,.source-credit{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-    .rename strong{font:800 16px/1.3 var(--body);letter-spacing:-.025em}
+    .rename strong{display:block;min-width:0;font:800 16px/1.35 var(--body);letter-spacing:normal;padding-inline-end:2px}
     .rename:hover strong{text-decoration:underline;text-decoration-color:#ffffff77;text-underline-offset:3px}
     .source-credit{flex:none;max-width:72%;padding:3px 9px;border-radius:99px;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff12;color:#ffffffcf;font:700 11.5px/1.35 var(--body);letter-spacing:-.01em;text-decoration:none}
     .source-credit[href]:hover{color:#fff;background:#ffffff35}
@@ -1501,11 +1501,12 @@
     .deck-right .volume{--track-h:3px}
     .deck-right .loud{display:none}
     .deck .swap{margin-left:.4vw}
-    :host(.wide) .expand{width:clamp(40px,3.1vw,52px);height:clamp(40px,3.1vw,52px);background:#ffffffe8;box-shadow:0 4px 20px #0004,inset 0 0 0 1px #fff7;color:#131419;transition:transform .2s,background .2s}
-    :host(.wide) .deck .expand{order:1;margin-left:.25vw}
+    :host(.wide) .deck-right>.expand{background:transparent;box-shadow:none;color:inherit}
+    :host(.wide) .deck .expand{order:1;margin-left:0}
     @media(max-height:650px){:host(.wide) header .expand{width:36px;height:36px}}
-    :host(.wide) .expand svg{width:54%;height:54%;stroke-width:2.35}
-    :host(.wide) .expand:hover,:host(.wide) .expand:focus-visible{transform:scale(1.08);background:white;outline:2px solid white;outline-offset:3px}
+    :host(.wide) .expand svg{width:54%;height:54%;stroke-width:1.9}
+    :host(.wide) .deck-right>.expand:enabled:hover{background:#fff2}
+    :host(.wide) .expand:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     @media(max-width:1160px){
       .nudge{display:none}
       .deck-right{gap:3px}
@@ -1557,9 +1558,11 @@
 
     /* Fade the controls in place. Some service footers also contain the only artwork. */
     :host(.wide.cinema) .deck,
+    :host(.wide:not(.cinema)) header,
     :host(.wide:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
     :host(.wide) .video-bar{transition:opacity .18s ease-out}
     :host(.wide.cinema.controls-idle) .deck,
+    :host(.wide.controls-idle:not(.cinema)) header,
     :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
     :host(.wide.controls-idle) .video-bar{
       opacity:0;pointer-events:none!important;transition:opacity .34s ease-in-out
@@ -2080,7 +2083,14 @@
       gap:6px;z-index:3;color:white
     }
     :host(.wide.cinema:not(.side-tools):not(:fullscreen)) .deck-right{right:max(152px,7vw)}
-    :host(.wide.cinema:not(.side-tools)) .deck .expand{width:clamp(34px,2.7vw,46px);height:clamp(34px,2.7vw,46px)}
+    :host(.wide.cinema) .deck-right>:is(.swap,.edit,.full,.expand){
+      width:clamp(32px,2.45vw,46px);height:clamp(32px,2.45vw,46px);
+      border-radius:50%;box-shadow:none;color:inherit
+    }
+    :host(.wide.cinema) .deck-right>:is(.swap,.edit,.full,.expand) svg{width:54%;height:54%}
+    @media(max-width:980px){
+      :host(.wide.cinema.side-tools) .deck-right>:is(.swap,.edit,.full,.expand){width:29px;height:29px}
+    }
     :host(.wide.cinema:not(.side-tools)) .deck .transport button{color:var(--controlColor)}
     :host(.wide.cinema:not(.side-tools)[data-buttons=disc]) .deck .transport .play,
     :host(.wide.cinema:not(.side-tools)[data-buttons=square]) .deck .transport .play{color:#000}
@@ -2100,25 +2110,36 @@
       justify-content:center;gap:clamp(4px,1vw,24px);flex-wrap:wrap;max-height:42%;overflow:auto;scrollbar-width:thin}
     .panel-key{
       pointer-events:auto;position:relative;flex:none;width:var(--diameter);height:var(--diameter);
+      background-color:var(--key-fill);isolation:isolate;
       max-width:100%;max-height:100%;font-size:min(var(--label-size),var(--diameter));font-weight:700;line-height:1;
       transition:filter .15s,scale .15s;white-space:nowrap;touch-action:none;user-select:none
     }
     .panel-key.has-label{width:max-content;min-width:var(--diameter);padding:0 .82em;overflow:hidden}
     .panel-board>.panel-key{position:absolute}
     .panel-key svg{width:56%;height:56%}
+    .panel-key.clear-key svg{filter:drop-shadow(0 0 1px var(--edge)) drop-shadow(0 1px 2px var(--edge))}
+    .panel-key.clear-key.has-label{text-shadow:0 0 2px var(--edge),0 1px 3px var(--edge)}
+    .panel-key[data-finish=rim]{box-shadow:inset 0 0 0 1.5px currentColor}
+    .panel-key[data-finish=glass]{
+      background-image:linear-gradient(153deg,#fff3,transparent 34%,transparent 77%,#ffffff12);
+      box-shadow:inset 0 1px 0 #ffffff80,inset 0 0 0 1px #ffffff42,0 4px 10px #0002;backdrop-filter:blur(12px)
+    }
+    .panel-key[data-finish=raised]{box-shadow:inset 0 2px 1px #fff5,inset 0 -3px 1px #0003,0 4px 7px #0005}
+    .panel-key[data-finish=glow]{box-shadow:inset 0 0 0 1px currentColor,0 0 11px color-mix(in srgb,currentColor 48%,transparent)}
+    .panel-key[data-finish=inset]{box-shadow:inset 0 3px 7px #0007,inset 0 -1px 0 #ffffff62,0 1px 0 #fff2}
     .panel-key:is([data-action=play],[data-action=prev],[data-action=next],[data-action=stop]) svg,
     .panel-key[data-action=save][aria-pressed=true] svg{fill:currentColor;stroke:none}
     .panel-key[data-action=mute] .off,.panel-key[data-action=mute][aria-pressed=true] .low{display:none}
     .panel-key[data-action=mute][aria-pressed=true] .off{display:block}
     .panel-key.single:after{content:"1";position:absolute;font:bold 10px var(--body);top:2px;right:3px}
     .panel-key:disabled{opacity:.42}
-    :host(:not(.panel-editing)) .panel-key:enabled:hover{scale:1.07;filter:brightness(1.13) drop-shadow(0 1px 5px #0005)}
+    :host(:not(.panel-editing)) .panel-key:enabled:hover{scale:1.07;filter:drop-shadow(0 1px 5px #0005)}
     :host(:not(.panel-editing)) .panel-key:enabled:active{scale:.95}
     :host(.controls-idle) .panel-board,:host(.video-zoom) .panel-board{opacity:0}
     :host(.controls-idle) .panel-key,:host(.video-zoom) .panel-key{pointer-events:none}
     :host(.panel-editing) .panel-board{pointer-events:auto;background:#06081330;z-index:12}
     :host(.panel-editing) .panel-key{cursor:grab;outline:1px dashed #ffffff80;outline-offset:-1px}
-    :host(.panel-editing) .panel-key.picked{outline:2px solid #56f499;box-shadow:inset 0 0 0 3px #0f1919,0 0 0 3px #07141344;z-index:1}
+    :host(.panel-editing) .panel-key.picked{outline:2px solid #56f499;outline-offset:-2px;z-index:1}
     :host(.panel-moving) .panel-key.picked{cursor:grabbing}
     :host(.panel-moving) .panel-tools{opacity:.14;pointer-events:none}
     .panel-tools{
@@ -2132,11 +2153,15 @@
     .panel-grip .panel-flip{margin-left:auto;min-width:32px;padding:0;font:20px/1 var(--body)}
     .panel-body{padding:13px 15px 10px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
     .panel-tools p{font-size:12px;font-weight:500;line-height:1.4;margin:0 0 12px;color:#ced0d5}
+    .panel-tools .panel-shortcut{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;color:white;font-weight:700}
+    .panel-shortcut span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+    .panel-shortcut kbd{display:grid;place-items:center;min-width:24px;height:23px;padding:0 6px;font:600 12px/1 var(--body);background:#ffffff12;border:1px solid #ffffff25;border-radius:6px}
+    .panel-tools .panel-contrast{font-size:11px;color:#b1ebca;margin:2px 0 6px}
     .panel-tools :is(button,input,select){min-width:0;color:inherit;font:inherit;accent-color:#34de7a}
     .panel-tools :is(button,select,input:not([type=range],[type=checkbox])){background:#ffffff10;border:1px solid #ffffff10;border-radius:9px;height:32px;padding:0 9px}
     .panel-tools button:enabled:hover{background:#ffffff20}
     .panel-tools button:disabled{opacity:.43}
-    .panel-tools select{cursor:pointer;flex:1}
+    .panel-tools select{cursor:pointer;flex:1;text-overflow:ellipsis}
     .panel-tools option{color:#fff;background:#23242a}
     .panel-tools .panel-line+.panel-line{margin-top:7px}
     .panel-line button{font-weight:700;flex:1}
@@ -3397,8 +3422,8 @@
     }
     function updateIdleControls(now){
       if(!wide||closingStage)return;
-      if(editing||panelDraft||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
-          (keyboardNav&&root.activeElement?.closest?.('.deck,.timeline,.transport,.sound,.video-bar,.panel-board'))){
+      if(editing||panelDraft||!entry.hidden||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
+          (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board'))){
         idleAt=now+controlsIdleMs;
         setControlsHidden(false);
         return;
@@ -4105,9 +4130,16 @@
     // transport remains the source of truth for playback, icons and pressed states.
     function panelActions(){
       return {...controlNames,play:'Пуск / пауза',save:'Любимые треки',mute:'Вкл. / выкл. звук',
-        rewind:'Назад на 10 секунд',forward:'Вперёд на 10 секунд',quieter:'Тише на 5 %',louder:'Громче на 5 %',
+        rewind5:'Назад на 5 секунд',forward5:'Вперёд на 5 секунд',rewind:'Назад на 10 секунд',forward:'Вперёд на 10 секунд',
+        rewind30:'Назад на 30 секунд',forward30:'Вперёд на 30 секунд',restart:'К началу трека',
+        prevLine:'Предыдущая строка',replayLine:'Повторить строку',nextLine:'Следующая строка',
+        quieter:'Тише на 5 %',louder:'Громче на 5 %',halfVolume:'Громкость 50 %',
         earlier:'Сдвиг текста −100 мс',later:'Сдвиг текста +100 мс','offset-value':'Сбросить сдвиг',
-        source:'Источник текста',swap:'Переместить обложку',edit:'Открыть редактор',full:'Полный экран',expand:'Закрыть плеер'};
+        source:'Источник текста',lyricsTab:'Править текст',colorsTab:'Цвета',motionTab:'Движение строк',
+        galleryTab:'Галерея стилей',panelEdit:'Настроить панель',swap:'Переместить обложку',edit:'Открыть редактор',full:'Полный экран',expand:'Закрыть плеер'};
+    }
+    function panelFinishes(){
+      return {plain:'Плоский',rim:'Ободок',glass:'Стекло',raised:'Объём',glow:'Свечение',inset:'Вдавленный'};
     }
     function validPanel(input){
       if(!input||!Array.isArray(input.items)||!input.items.length||input.items.length>24)return null;
@@ -4121,6 +4153,7 @@
         items.push({action:a.action,text:typeof a.text==='string'?a.text.trim().slice(0,32):'',
           size:number(a.size,26,112,disc?62:42),fontSize:number(a.fontSize,10,40,15),face:face(a.face),
           color:hex(a.color,disc?'#000000':'#ffffff'),fill:hex(a.fill,disc?'#ffffff':'#25252b'),
+          finish:typeof a.finish==='string'&&Object.hasOwn(panelFinishes(),a.finish)?a.finish:'plain',
           solid:typeof a.solid==='boolean'?a.solid:disc,radius:number(a.radius,0,56,56),
           x:pinned?clamp(a.x,0,1):null,y:pinned?clamp(a.y,0,1):null});
       }
@@ -4129,7 +4162,13 @@
     }
     const panelBoard=q('.panel-board'),panelRow=q('.panel-row'),tools=q('.panel-tools'),transport=q('.transport');
     const actionsForPanel=panelActions();
-    const actionText={rewind:'−10 с',forward:'+10 с',quieter:'−5 %',louder:'+5 %',earlier:'−100 мс',later:'+100 мс'};
+    const panelJumps={rewind5:-5,forward5:5,rewind:-10,forward:10,rewind30:-30,forward30:30,restart:0};
+    const panelTabs={source:'sources',lyricsTab:'text',colorsTab:'colors',motionTab:'motion',galleryTab:'gallery'};
+    const lineActions=['prevLine','replayLine','nextLine'];
+    const volumeActions=['quieter','louder','halfVolume'];
+    const actionText={rewind5:'−5 с',forward5:'+5 с',rewind:'−10 с',forward:'+10 с',rewind30:'−30 с',forward30:'+30 с',
+      restart:'0:00',prevLine:'Строка ↑',replayLine:'Ещё раз',nextLine:'Строка ↓',quieter:'−5 %',louder:'+5 %',halfVolume:'50 %',
+      earlier:'−100 мс',later:'+100 мс',lyricsTab:'Текст',colorsTab:'Цвета',motionTab:'Движение',galleryTab:'Галерея',panelEdit:'Панель'};
     let panelDraft=null,shownPanel=null,picked=0,panelDrag=null,toolDrag=null;
     const panelNodes=new Map();
     function starterPanel(){
@@ -4161,27 +4200,50 @@
       q('.panel-reset').hidden=!custom;
     }
     q('.panel-reset').onclick=()=>adjust('customPanel',null);
+    // Reuse a timed lyric's own seek handler, including track and offset checks.
+    function panelLine(action){
+      if(!safeItem()||!rows.length||box.classList.contains('plain'))return null;
+      const time=rows[active]?.time;
+      if(action==='replayLine')return Number.isFinite(time)?rows[active]:null;
+      const step=action==='prevLine'?-1:1;
+      for(let i=active+step;i>=0&&i<rows.length;i+=step)
+        if(Number.isFinite(rows[i].time)&&rows[i].time!==time)return rows[i];
+      return null;
+    }
     function panelAction(action){
       if(!wide||panelDraft||stopped)return;
-      if(action==='source'){tab='sources';showEditor(true);return;}
-      if(action==='rewind'||action==='forward'){
+      if(Object.hasOwn(panelTabs,action)){tab=panelTabs[action];showEditor(true);return;}
+      if(action==='panelEdit'){syncPanelSettings();q('.panel-open').click();return;}
+      if(lineActions.includes(action))panelLine(action)?.b.click();
+      else if(Object.hasOwn(panelJumps,action)){
         if(!safeItem()||!durationMs())return;
-        drag=false;manual=0;player()?.seek(clamp(progressMs()+(action==='rewind'?-10000:10000),0,durationMs()));layout();
-      }else if(action==='louder'||action==='quieter'){
-        player()?.setVolume?.(clamp(Number(volume.value)+(action==='louder'?.05:-.05),0,1));
+        const target=action==='restart'?0:progressMs()+panelJumps[action]*1000;
+        drag=false;manual=0;box.classList.toggle('manual',false);
+        player()?.seek(clamp(target,0,durationMs()));layout();
+      }else if(volumeActions.includes(action)){
+        const value=Number(player()?.getVolume?.()??volume.value);
+        const delta=action==='louder' ? 0.05 : -0.05;
+        player()?.setVolume?.(action==='halfVolume' ? 0.5 : clamp(value+delta,0,1));
       }else q('.'+action).click();
       lastControls=-Infinity;
+    }
+    function panelDisabled(k,el){
+      if(el)return el.disabled||k==='swap'&&(service==='tidal'||look.stage==='focus');
+      if(lineActions.includes(k))return !panelLine(k);
+      if(Object.hasOwn(panelJumps,k))return !safeItem()||!durationMs()||typeof player()?.seek!=='function';
+      return volumeActions.includes(k)&&typeof player()?.setVolume!=='function';
     }
     function syncPanelIcons(){
       if(!shownPanel)return;
       for(const [a,btn] of panelNodes){
-        const k=a.action,el=k==='source'||['rewind','forward','quieter','louder'].includes(k)?null:q('.'+k);
+        const k=a.action;
+        const custom=k==='source'||(Object.hasOwn(actionText,k)&&!['earlier','later'].includes(k));
+        const el=custom?null:q('.'+k);
         const pressed=el?.getAttribute('aria-pressed');
         const title=el?.title||actionsForPanel[k];
         const text=a.text||actionText[k]||(k==='offset-value'?el.textContent:k==='source'?(badge.hidden?'Источник':badge.textContent):'');
         const icon=text?null:el?.querySelector('svg');
-        const disabled=el?el.disabled||k==='swap'&&(service==='tidal'||look.stage==='focus'):
-          ['rewind','forward'].includes(k)?!safeItem()||!durationMs():k!=='source'&&typeof player()?.setVolume!=='function';
+        const disabled=panelDisabled(k,el);
         const signature=[k,title,pressed,text,disabled,icon?.querySelector('path')?.getAttribute('d')].join('|');
         if(btn._state===signature)continue;
         btn._state=signature;btn.disabled=!panelDraft&&!!disabled;
@@ -4214,14 +4276,39 @@
       el.style.left=x*100+'%';el.style.top=y*100+'%';
       el.style.transform='translate('+(-100*x)+'%,'+(-100*y)+'%)';
     }
+    // Preserve the requested colour in the profile. Re-evaluate the rendered
+    // colour on every edit and restore it automatically when the fill is removed.
+    function panelLight(hex){
+      const rgb=hex.slice(1).match(/../g).map(pair=>{
+        const v=parseInt(pair,16)/255;
+        return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+      });
+      return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+    }
+    function panelInk(a){
+      if(!a.solid)return a.color;
+      const fg=panelLight(a.color),bg=panelLight(a.fill);
+      const ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+      if(ratio>=4.5)return a.color;
+      return (bg+.05)/.05>=1.05/(bg+.05)?'#000000':'#ffffff';
+    }
     function stylePanelKey(a,btn){
+      const ink=panelInk(a);
       btn.style.setProperty('--diameter',a.size+'px');
       btn.style.setProperty('--label-size',a.fontSize+'px');
+      btn.style.setProperty('--key-fill',a.solid?a.fill:'transparent');
+      btn.style.setProperty('--edge',panelLight(ink)>.18?'#000b':'#fffc');
       btn.style.fontFamily=faces[a.face][1];
-      btn.style.borderRadius=a.radius+'px';btn.style.color=a.color;
-      btn.style.background=a.solid?a.fill:'transparent';
+      btn.style.borderRadius=a.radius+'px';btn.style.color=ink;
+      btn.dataset.finish=a.finish;
+      btn.classList.toggle('clear-key',!a.solid);
       if(a.x!==null)putPanelKey(btn,a.x,a.y);
       btn._state=null;
+    }
+    function explainInk(a){
+      const note=q('.panel-contrast'),ink=panelInk(a);
+      note.hidden=ink.toLowerCase()===a.color.toLowerCase();
+      note.textContent=note.hidden?'':'Для контраста показан '+(ink==='#ffffff'?'белый':'чёрный')+' цвет. Твой выбор сохранён.';
     }
     function drawPanel(panel){
       panelNodes.clear();panelRow.replaceChildren();panelBoard.replaceChildren(panelRow);
@@ -4307,18 +4394,21 @@
       const list=(k,name)=>'<label>'+name+'<select data-pf="'+k+'"></select></label>';
       tools.innerHTML='<div class="panel-grip"><span>⠿</span><strong>Нижняя панель</strong>'+
         '<button class="panel-flip" aria-label="Перенести настройки на другую сторону" title="Перенести на другую сторону">⇄</button></div>'+
-        '<div class="panel-body"><p>Перетащи кнопки по экрану. Стрелки сдвигают на 1 пиксель, с Shift — на 10. Открыть панель снова — Shift + P.</p>'+
+        '<div class="panel-body"><p class="panel-shortcut">Открыть панель<span><kbd>Shift</kbd> + <kbd>P</kbd></span></p>'+
+        '<p>Перетащи кнопку мышью. Стрелки сдвигают её на 1 пиксель, с Shift — на 10.</p>'+
         '<div class="panel-line"><select class="panel-pick" aria-label="Выбранная кнопка"></select><button class="panel-add">＋ Добавить</button></div>'+
         '<div class="panel-line"><button class="panel-dock">Вернуть в ряд</button><button class="panel-delete">Удалить</button></div>'+
         '<div class="panel-fields">'+list('action','Действие')+
         '<label>Подпись<input data-pf="text" maxlength="32" placeholder="Пусто — значок" autocomplete="off"></label>'+
         field('size','Размер','range',26,112)+list('face','Шрифт')+field('fontSize','Текст','range',10,40)+
         '<div class="panel-colors">'+field('color','Цвет','color')+field('solid','Фон','checkbox')+
-        '<input aria-label="Цвет фона" data-pf="fill" type="color"></div>'+field('radius','Углы','range',0,56)+'</div>'+
+        '<input aria-label="Цвет фона" data-pf="fill" type="color"></div><p class="panel-contrast" role="status" hidden></p>'+
+        list('finish','Стиль')+field('radius','Углы','range',0,56)+'</div>'+
         '<details><summary>Время и перемотка</summary>'+list('clockFace','Шрифт')+field('clockSize','Время','range',10,32)+
         '<div class="panel-colors">'+field('clockColor','Время','color')+field('lineColor','Полоса','color')+'</div></details>'+
         '<p role="alert" class="panel-error" hidden>Не удалось сохранить панель на этом устройстве.</p></div>'+
         '<div class="panel-line panel-end"><button class="panel-cancel">Отмена</button><button class="panel-apply">Сохранить</button></div>';
+      for(const [k,v] of Object.entries(panelFinishes()))q('[data-pf=finish]').add(new Option(v,k));
       for(const [k,v] of Object.entries(actionsForPanel))q('[data-pf=action]').add(new Option(v,k));
       for(const sel of all('[data-pf=face],[data-pf=clockFace]'))
         for(const [k,v] of Object.entries(faces))sel.add(new Option(v[0],k));
@@ -4332,7 +4422,7 @@
         a[k]=v;
         if(k==='fill'){a.solid=true;q('[data-pf=solid]').checked=true;}
         if(k==='text'||k==='action')writePanelOption(picked);
-        stylePanelKey(a,panelNodes.get(a));syncPanelIcons();
+        stylePanelKey(a,panelNodes.get(a));explainInk(a);syncPanelIcons();keepToolsInView();
       };
       q('.panel-pick').onchange=e=>selectPanelKey(panelDraft.items[e.target.selectedIndex]);
       q('.panel-cancel').onclick=()=>finishPanel(false);
@@ -4388,7 +4478,7 @@
         else field.value=String(v);
         if(field.type==='range')q('[data-po='+k+']').textContent=field.value+' px';
       }
-      q('.panel-dock').disabled=a.x===null;
+      explainInk(a);q('.panel-dock').disabled=a.x===null;
     }
     function refreshPanelList(index){
       drawPanel(panelDraft);
@@ -4572,7 +4662,7 @@
         // Browser Esc can leave fullscreen without dispatching a key event.
         const close=!leaving;
         leaving=false;
-        if(close&&wide){if(editing)showEditor(false);else closeStage();}
+        if(close&&wide){if(panelDraft)finishPanel(false);else if(editing)showEditor(false);else closeStage();}
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
@@ -4595,7 +4685,7 @@
       }
       const ticket=revision;
       entering=ticket;
-      try {await host.requestFullscreen();if(ownsFull()&&entering===ticket)fullChange();}
+      try {await host.requestFullscreen({navigationUI:'hide'});if(ownsFull()&&entering===ticket)fullChange();}
       catch {if(wide&&ticket===revision)info('Полный экран недоступен. Текст остаётся открытым в окне.');}
       finally {if(entering===ticket)entering=false;}
     }
