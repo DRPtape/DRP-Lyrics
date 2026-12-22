@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics for Spotify. Click a line to jump to it, edit timing and sing along with word highlighting. Интерфейс на русском.",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -19,10 +19,10 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-AdjHTqOkGZwY61Jp7PPHqxotj4CZuNOvfBN5Ol+d6cHaiIg5dMKieiX/520FQS//",
+  "drpIntegrity": "sha384-oKzWOBINq0CPuksx0x9VafSdCoGH/fik3UBoD/a7jGG8DGp2+JTTOwrxYI4LRQeB",
   "drpNotes": [
-    "В «Движении» появились две вкладки с разными миниатюрами и предпросмотром.",
-    "Можно сочетать 12 переходов между строками и 17 эффектов слов.",
-    "Скорость, сила движения и свечение настраиваются отдельно. Добавлена прокрутка текста без таймкодов."
+    "Добавили 15 встроенных шрифтов с кириллицей. Сравни их на своей фразе в разделе «Стиль».",
+    "Примеряй готовые сочетания обложек, кнопок и перемотки. Перетаскивай кнопки для смены порядка.",
+    "Новые формы обложки, вращение диска, время под курсором, оформление панели и точная настройка сдвига."
   ]
 }
