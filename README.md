@@ -7,7 +7,7 @@
 ## Как установить
 
 1. В Spotify открой **Spicetify Marketplace → Расширения**.
-2. Найди **DRP Lyrics** от **DRPtape**, нажми **Установить** и перезагрузи интерфейс.
+2. Найди **DRP Lyrics**, нажми **Установить** и перезагрузи интерфейс.
 3. Включи трек и нажми **DRP Lyrics** на панели воспроизведения.
 
 Если в боковом меню нет Marketplace, начни с [установки Spicetify](https://spicetify.app/docs/getting-started).
@@ -20,7 +20,9 @@
 | --- | --- |
 | Оставить текст на виду | Выбери боковую карточку, мини-окно или большой плеер. |
 | Изменить оформление | Настрой текст, цвета и панель. В **Галерее** нажми **＋ Создать свой профиль**. Кнопки можно перемещать через **Shift + P**. |
-| Сравнить шрифты | Открой **Стиль → Шрифт**, набери свою фразу и сравни 24 варианта. В подборках «Титры», «Постер» и «Ретро» есть 15 новых шрифтов с кириллицей. |
+| Сравнить шрифты | Открой **Стиль → Шрифт**, набери свою фразу и сравни 33 варианта. В «Арт» собраны девять декоративных шрифтов с кириллицей. |
+| Включить зимнюю тему | В **Галерея → Новый год** настрой снегопад и сугробы. Выключи тему, чтобы вернуть предыдущий фон. |
+| Посмотреть статистику | **Аналитика** показывает время с текстом, активность за 14 дней, топ треков и артистов. Учёт ведётся на этом устройстве. Внизу вкладки его можно отключить и удалить данные. |
 | Примерить плеер | В **Плеер → Быстрые стили** выбери один из шести вариантов. Чтобы вернуться к прежнему сочетанию, нажми **Отменить примерку**. |
 | Настроить движение | В **Редактор → Движение** выбери переход на вкладке **Строки** и подсветку на вкладке **Слова**. Можно сочетать 12 переходов и 17 эффектов. Оба примера работают на паузе. |
 | Сравнить тексты | В боковой карточке нажми на источник рядом с **Lyrics**. В разделе **Лирика** выбери **Проверить все источники**. Нажми **Авто**, чтобы вернуться к автоматическому выбору. |
@@ -44,9 +46,9 @@
 
 ## English
 
-**DRP Lyrics** adds synced lyrics to Spotify Desktop. Install **DRP Lyrics** by **DRPtape** from **Spicetify Marketplace → Extensions**, reload Spotify, then play a track and click **DRP Lyrics** on the playback bar. The settings are in Russian.
+**DRP Lyrics** adds synced lyrics to Spotify Desktop. Install **DRP Lyrics** from **Spicetify Marketplace → Extensions**, reload Spotify, then play a track and click **DRP Lyrics** on the playback bar. The settings are in Russian.
 
-Try six quick player styles and compare 24 typefaces using your own sample text. The 15 new font families include Cyrillic and Latin and work offline. Click a line to jump to it. Click the source beside **Lyrics** to compare available versions, edit timing, or export LRC or TXT. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, combine 12 line transitions with 17 word effects, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
+Try six quick player styles and compare 33 typefaces using your own sample text. All nine new Art faces include Cyrillic and Latin and work offline. In Gallery, toggle the New Year theme with adjustable snow and snowdrifts. Analytics shows a 14-day chart and top tracks and artists. You can turn off tracking or clear your local stats at any time. Click a line to jump to it. Click the source beside **Lyrics** to compare available versions, edit timing, or export LRC or TXT. Switch between the sidebar, a pop-out and the full player. Create and share player profiles, combine 12 line transitions with 17 word effects, import LRC or TTML files, and edit timing locally. Word highlighting depends on the track and provider.
 
 For updates, open **Редактор → Плеер → Обновления**. If your installed card shows the previous publisher, remove it and reinstall the DRPtape edition once.
 
