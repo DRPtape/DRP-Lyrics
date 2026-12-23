@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,9 +23,16 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-EH5oty4uopDaRaAu2I8nvXYunj+uRPKxwmphWH1XL0eposfV9z8xf/Nm9UZw8gef",
+  "drpIntegrity": "sha384-on3QwtWFJ8xyChv69vwagv797VdgypPYqSsrQTAFxvK4CbTHsZRxuijxHh3mKFiQ",
   "drpNotes": [
-    "Вращение дисков, фон по размеру кнопок и свой цвет перемотки.",
-    "Нажми «+» у стилей плеера, чтобы сохранить общий профиль. Настройки остаются при переустановке."
-  ]
+    "Обновления · Язык интерфейса DRP Lyrics"
+  ],
+  "drpNotesByLanguage": {
+    "ru": [
+      "Теперь описание обновления в плеере и уведомлениях отображается на выбранном языке."
+    ],
+    "en": [
+      "Update notes in the player and notifications now follow your language setting."
+    ]
+  }
 }

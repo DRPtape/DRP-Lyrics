@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.27.0 · Spicetify extension
+// DRP Lyrics Native 0.27.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.27.0';
+  const drpVersion='0.27.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.27.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.27.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -4932,7 +4932,7 @@
       if((english||save)&&document.createTreeWalker)translateTree(root);
       if(english)languageObserver?.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttributes});
       if(save){
-        renderListening();refreshType();syncPanelIcons();
+        syncReleaseLanguage();renderListening();refreshType();syncPanelIcons();
         if(activePane!=='lyrics')setPane(activePane);
         if(editing){find.value='';selectPage('languages',false);}
       }
@@ -5141,9 +5141,27 @@
       if(updateMode==='auto'&&available?.integrity&&available.version!==failed&&
          available.version!==postponed&&canInstallQuietly())installRelease(true);
     }
+    function readReleaseNotes(manifest){
+      const clean=lines=>Array.isArray(lines)?lines.filter(s=>typeof s==='string'&&s.trim()&&s.length<=120).slice(0,3):[];
+      const legacy=clean(manifest.drpNotes),byLanguage=manifest.drpNotesByLanguage;
+      const ru=clean(byLanguage?.ru),en=clean(byLanguage?.en);
+      // Older releases only supplied Russian text. Never mix untranslated lines into English UI.
+      return {ru:ru.length?ru:legacy,en:en.length?en:legacy.map(enUI).filter(line=>!/[а-яё]/i.test(line))};
+    }
+    function syncReleaseLanguage(){
+      if(!available)return;
+      notesInto(releaseNotes);
+      const ui=toast?.shadowRoot;
+      if(ui){
+        notesInto(ui.querySelector('ul'));
+        translateTree(ui);
+      }
+    }
     function notesInto(list){
       list.replaceChildren();
-      for(const line of available?.notes||[]){
+      list.lang=english?'en':'ru';
+      list.setAttribute('data-verbatim','');
+      for(const line of available.notes[list.lang]){
         const li=document.createElement('li');li.textContent=line;list.append(li);
       }
       list.hidden=!list.childElementCount;
@@ -5169,7 +5187,7 @@
       notesInto(ui.querySelector('ul'));
       const [now,later]=ui.querySelector('footer').children;
       if(windowsDownloads)now.href=releaseInstall.href;
-      else now.textContent=releaseReload.textContent;
+      else now.textContent=available.integrity&&available.version!==failed?'Обновить':'Перезагрузить Spotify';
       now.onclick=()=>{dismissRelease();if(!windowsDownloads)installRelease(false);};
       later.onclick=()=>{postponed=available?.version||'';dismissRelease();};
       if(english)translateTree(ui);
@@ -5227,8 +5245,7 @@
           return;
         }
         const integrity=typeof manifest.drpIntegrity==='string'&&/^sha384-[a-zA-Z0-9+/]{64}$/.test(manifest.drpIntegrity)?manifest.drpIntegrity:'';
-        const notes=Array.isArray(manifest.drpNotes)?manifest.drpNotes.filter(s=>typeof s==='string'&&s.length<=120).slice(0,3):[];
-        available={version:manifest.version,integrity,notes};
+        available={version:manifest.version,integrity,notes:readReleaseNotes(manifest)};
         if(manualCheck||editing&&tab==='player')notified=available.version;
         showAvailable();
         if(!manualCheck&&(updateMode==='notify'||!integrity||failed===available.version))toastRelease();
