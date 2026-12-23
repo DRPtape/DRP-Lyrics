@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.30.1 · Spicetify extension
+// DRP Lyrics Native 0.31.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.30.1';
+  const drpVersion='0.31.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.30.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.31.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -8344,7 +8344,8 @@ SOFTWARE.
       const images=Array.isArray(user?.images)?user.images:[];
       const avatar=images.map(item=>spotifyAvatar(item?.url||item)).find(Boolean)||
         spotifyAvatar(user?.imageUrl)||spotifyAvatar(image?.currentSrc||image?.src);
-      return {name,avatar};
+      // The Spotify username is local routing information, never a room member field.
+      return {name,avatar,username:roomUsername(user?.uri)||roomUsername('',user?.username)};
     }
     // Send only public track identifiers and display fields. Never serialize Player.data.
     function roomSong(raw){
@@ -8564,13 +8565,197 @@ SOFTWARE.
         share(value){if(hosting&&ready&&!closed){allow=!!value;emit(true);}},
         react(emoji){cheer(name,emoji);}};
     }
+    // An invitation is separate from the room. Keep its discovery address and
+    // lifetime independent of both the room code and the player's transport.
+    function roomUsername(link,username){
+      let value=username;
+      if(link){
+        if(typeof link!=='string'||link.length>512)return '';
+        const match=link.trim().match(/^(?:spotify:user:|(?:https:\/\/open\.spotify\.com)?\/(?:intl-[a-z-]+\/)?user\/)([^/?#:]+)\/?(?:[?#].*)?$/i);
+        if(!match)return '';
+        try{value=decodeURIComponent(match[1]);}catch{return '';}
+      }
+      return typeof value==='string'&&value.length<=128&&value!=='.'&&value!=='..'&&
+        !/[\u0000-\u0020\u007f\\/:?#]/.test(value)?value:'';
+    }
+    async function roomFriends(me){
+      const found=new Map();
+      function add(item){
+        const u=item?.user||item;
+        const id=roomUsername(u?.uri,u?.username);
+        if(!id||id===me||found.has(id))return;
+        const name=roomText(u.name||u.displayName||u.display_name,64)||id;
+        const avatar=spotifyAvatar(u.image_url||u.imageUrl||u.image?.url||u.images?.[0]?.url);
+        found.set(id,{id,name,avatar});
+      }
+      // Both sources are Spotify's. Never send the contact list to the invitation service.
+      let timer;
+      const following=async()=>{
+        const result=await S.CosmosAsync.get('https://spclient.wg.spotify.com/user-profile-view/v3/profile/'+encodeURIComponent(me)+'/following');
+        (result?.profiles||[]).forEach(add);
+      };
+      const activity=async()=>{
+        const feed=await S.Platform.BuddyFeedAPI?.presenceView?.getBuddyFeed?.();
+        (feed?.body?.friends||feed?.friends||[]).forEach(add);
+      };
+      try{await Promise.race([Promise.allSettled([following(),activity()]),new Promise(r=>{timer=setTimeout(r,4500);})]);}
+      finally{clearTimeout(timer);}
+      return Array.from(found.values()).sort((a,b)=>a.name.localeCompare(b.name));
+    }
+    async function roomInboxId(username){
+      // A routing hint, not proof of identity. PeerJS does not verify Spotify accounts.
+      if(!username||!window.RTCPeerConnection)throw Error('unavailable');
+      const data=new TextEncoder().encode('drp-lyrics/invite/1/'+username);
+      const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+      return 'drp-inbox-'+Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    }
+    function roomInvitations({update,join}){
+      const label='drp-invite-v1',out=new Map(),lifetime=90000;
+      let receiver=null,incoming=null,cooldown=0;
+      function send(link,data){
+        if(!link?.open)return false;
+        try{link.send(data);return true;}catch{return false;}
+      }
+      function drop(request){
+        if(!request||request!==incoming)return;
+        incoming=null;clearTimeout(request.timer);
+        read(()=>request.link.close());update();
+      }
+      function offer(link){
+        link.on('error',()=>{if(incoming?.link===link)drop(incoming);});
+        if(incoming||Date.now()<cooldown||link.label!==label||link.serialization!=='json'||
+           !/^drp-knock-[A-HJ-NP-Z2-9]{20}$/.test(link.peer)){
+          link.on('open',()=>link.close());return;
+        }
+        const r={link,expires:Date.now()+lifetime};
+        incoming=r;r.timer=setTimeout(()=>drop(r),9000);
+        link.on('close',()=>drop(r));
+        link.on('data',msg=>{
+          if(r!==incoming)return;
+          if(Date.now()>r.expires)return drop(r);
+          if(!r.name&&msg?.type==='offer'&&typeof msg.name==='string'&&msg.name.length<=128&&roomText(msg.name,64)){
+            r.name=roomText(msg.name,64);r.avatar=roomAvatar(msg.avatar);r.expires=Date.now()+lifetime;
+            clearTimeout(r.timer);r.timer=setTimeout(()=>drop(r),lifetime);
+            if(!send(link,{type:'shown'}))return drop(r);
+            update();return;
+          }
+          // A packet alone cannot start playback. Accept only the live offer
+          // for which the listener just pressed Join.
+          if(r.accepted&&msg?.type==='join'&&typeof msg.code==='string'&&roomCode(msg.code)){
+            send(link,{type:'received'});drop(r);join(msg.code);return;
+          }
+          drop(r);
+        });
+      }
+      function stopReceiving(reason=''){
+        if(!receiver)return;
+        const old=receiver;receiver=null;
+        clearTimeout(old.timer);drop(incoming);read(()=>old.peer?.destroy());
+        update(reason);
+      }
+      async function listen(username){
+        if(receiver)return;
+        const slot={};receiver=slot;update();
+        try{
+          const address=await roomInboxId(username);
+          if(receiver!==slot)return;
+          const peer=slot.peer=roomPeer(address);
+          const fail=err=>{
+            if(receiver!==slot)return;
+            if(slot.ready&&['webrtc','peer-unavailable','negotiation-failed'].includes(err?.type))return;
+            stopReceiving(err?.type==='unavailable-id'?'alreadyListening':'inboxFail');
+          };
+          slot.timer=setTimeout(fail,15000);
+          for(const event of ['close','disconnected','error'])peer.on(event,fail);
+          peer.on('call',call=>call.close());
+          peer.on('connection',link=>{if(slot===receiver)offer(link);else link.close();});
+          peer.on('open',()=>{if(receiver===slot){clearTimeout(slot.timer);slot.ready=true;update();}});
+        }catch{if(receiver===slot)stopReceiving('inboxFail');}
+      }
+      function answer(yes){
+        const r=incoming;
+        if(!r?.name||r.accepted)return;
+        if(!yes){cooldown=Date.now()+2200;send(r.link,{type:'no'});drop(r);return;}
+        if(Date.now()>r.expires||!send(r.link,{type:'yes'}))return drop(r);
+        r.accepted=true;clearTimeout(r.timer);r.timer=setTimeout(()=>drop(r),6000);update();
+      }
+      async function invite(target,host,code,status){
+        if(out.has(target)||out.size>=7)return status('inviteBusy');
+        const req={};out.set(target,req);
+        const live=()=>out.get(target)===req;
+        function done(reason){
+          if(!live())return;
+          out.delete(target);clearTimeout(req.timer);read(()=>req.peer?.destroy());
+          if(reason)status(reason);
+        }
+        req.cancel=()=>done();
+        const timeout=(ms,reason)=>{clearTimeout(req.timer);req.timer=setTimeout(()=>done(reason),ms);};
+        timeout(15000,'noAnswer');status('sending');
+        try{
+          const address=await roomInboxId(target);
+          if(!live())return;
+          const peer=req.peer=roomPeer('drp-knock-'+roomRandom(20));
+          const fail=()=>done(req.sent?'accepted':req.shown?'expired':'noAnswer');
+          for(const event of ['close','disconnected','error'])peer.on(event,fail);
+          peer.on('call',call=>call.close());peer.on('connection',link=>link.close());
+          peer.on('open',()=>{
+            if(!live())return;
+            try{
+              const link=peer.connect(address,{label,serialization:'json',reliable:true});
+              link.on('error',fail);link.on('close',fail);
+              link.on('open',()=>{
+                if(live()&&!send(link,{type:'offer',name:host.name,avatar:host.avatar}))fail();
+              });
+              link.on('data',msg=>{
+                if(!live())return;
+                if(!req.shown&&msg?.type==='shown'){
+                  req.shown=Date.now();timeout(lifetime,'expired');status('delivered');return;
+                }
+                if(req.shown&&!req.sent&&msg?.type==='no')return done('declined');
+                if(req.shown&&!req.sent&&msg?.type==='yes'&&Date.now()-req.shown<lifetime){
+                  if(!send(link,{type:'join',code}))return fail();
+                  req.sent=true;timeout(6000,'expired');return;
+                }
+                if(req.sent&&msg?.type==='received')return done('accepted');
+                done('expired');
+              });
+            }catch{fail();}
+          });
+        }catch{done('noAnswer');}
+      }
+      return {invite,listen,answer,stopReceiving,
+        get on(){return !!receiver;},get ready(){return !!receiver?.ready;},
+        get request(){return incoming?.name?incoming:null;},
+        reset(){for(const item of out.values())item.cancel();stopReceiving();}};
+    }
     // A separate surface survives the Spotify sidebar being unmounted or replaced.
     const together=(()=>{
-      let panel,view,top,menu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
+      let panel,view,top,menu,inviteMenu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
+      let listeningAs='',inboxError='',contacts=[],loading=false,showFriends=false;
+      const statuses=new Map();
       const icon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="8" cy="8" r="3.3"/><path d="M1.8 20c0-8.3 13-8.3 13 0M18 13V4l4 1.4"/><ellipse cx="15.7" cy="13.8" rx="2.4" ry="1.9" fill="currentColor"/></svg>';
       const labels={
         title:['Слушать вместе','Listen together'],close:['Свернуть','Minimize'],setup:['Музыка на двоих и не только','Bring your friends along'],
-        intro:['Создай комнату для 8 человек или введи код от друга. У каждого играет свой Spotify с DRP Lyrics.','Start a room for up to 8 or enter a friend’s code. Everyone needs their own Spotify with DRP Lyrics.'],
+        intro:['До 8 человек. Пригласи друзей прямо из Spotify или поделись кодом комнаты.','Invite up to 7 friends directly from Spotify or share a room code.'],
+        receive:['Принимать приглашения','Receive invites'],
+        offHelp:['Включи, чтобы входить в один клик. Работает до перезапуска DRP. Обоим нужна версия 0.31.0 или новее.','Join in one click until DRP restarts. Both friends need DRP 0.31.0 or later.'],
+        readyHelp:['Жду приглашений. Панель можно свернуть.','Ready for invites. You can minimize this panel.'],
+        inboxHelp:['Через PeerJS и WebRTC. Приглашающий может видеть твой IP. Spotify не подтверждает личность отправителя.','Uses PeerJS and WebRTC. Senders may see your IP. Spotify does not verify senders.'],
+        alreadyListening:['Этот адрес занят. Выключи приём на другом устройстве или используй код.','This address is busy. Turn invites off on the other device or use a code.'],
+        inboxFail:['Приём недоступен. Попробуй ещё раз или используй код.','Invites unavailable. Try again or use a room code.'],
+        invitation:['Приглашает слушать вместе','Invites you to listen together'],
+        consent:['В комнате будут видны твои имя и фото. Музыка синхронизируется с ведущим. Принимай только ожидаемые приглашения.','Joining shares your name and photo and syncs playback. Only accept invites you expect.'],
+        decline:['Отклонить','Decline'],friends:['Пригласить друзей','Invite friends'],inviteOne:['Пригласить','Invite'],
+        inviteUser:['Пригласить в комнату DRP','Invite to DRP room'],
+        find:['Имя или ссылка на профиль Spotify','Name or Spotify profile link'],
+        help:['Другу нужно включить «Слушать вместе → Принимать приглашения». Приглашай только знакомых. Spotify не проверяет участников DRP.','Ask your friend to turn on Listen together → Receive invites. Only invite friends you trust. Spotify does not verify DRP participants.'],
+        emptyList:['Вставь ссылку на профиль друга или открой его профиль в Spotify.','Paste a Spotify profile link or open a friend’s profile in Spotify.'],
+        current:['Открытый профиль','Open profile'],loadingFriends:['Загружаю друзей…','Loading friends…'],
+        noAnswer:['Не доставлено. Проверь, включён ли приём у друга.','Not delivered. Check that your friend has invites on.'],
+        inviteBusy:['Уже есть активные приглашения. Подожди немного.','You have pending invitations. Try again shortly.'],
+        self:['Это твой профиль','That’s your profile'],
+        delivered:['Доставлено · ждём ответа','Delivered · awaiting reply'],expired:['Приглашение истекло','Invite expired'],
+        declined:['Отклонено','Declined'],accepted:['Принято','Accepted'],sending:['Отправляю…','Sending…'],
         profile:['Твой профиль Spotify','Your Spotify profile'],loading:['Загружаю профиль…','Loading profile…'],
         fallback:['Профиль недоступен','Profile unavailable'],create:['Создать комнату','Create room'],
         code:['Код комнаты DRP','DRP room code'],join:['Войти','Join'],invalid:['Введи 6 символов кода DRP.','Enter a 6-character DRP code.'],
@@ -8596,7 +8781,7 @@ SOFTWARE.
       };
       const t=k=>labels[k]?.[english?1:0]||'';
       const get=sel=>view.querySelector(sel);
-      const visible=()=>!!panel&&!panel.hidden;
+      const visible=()=>!!panel&&!panel.hidden&&!panel.dataset.peek;
       function message(key){
         noticeKey=key;
         if(!view)return;
@@ -8633,7 +8818,9 @@ SOFTWARE.
         profileRequest=request;
         request.then(value=>{
           if(stopped||request!==profileRequest)return;
-          profileRequest=null;preview=value;showProfile();
+          profileRequest=null;preview=value;
+          if(listeningAs&&value.username!==listeningAs){listeningAs='';invitations.stopReceiving();}
+          showProfile();inboxChanged();
         });
         return request;
       }
@@ -8681,6 +8868,9 @@ SOFTWARE.
         if(changed(up,queue))up.replaceChildren(...(queue.length?queue.map(s=>track(s)):[make('p',t('empty'))]));
         get('.role').textContent=t(room.hosting?'host':!allow?'locked':'synced');
         get('.switch').hidden=!room.hosting;get('.switch').setAttribute('aria-checked',String(allow));
+        get('.friends-toggle').hidden=!room.hosting;
+        get('.friends-toggle').disabled=users.length>=8;
+        get('.friends-box').hidden=!room.hosting||!showFriends||users.length>=8;
         get('.hint').hidden=!room.eligible()||!menu;
         get('.exit').textContent=t(room.hosting?'end':'leave');
         for(const button of view.querySelectorAll('[data-cmd]'))button.disabled=!room.eligible()||!song;
@@ -8692,20 +8882,109 @@ SOFTWARE.
         const title='DRP · '+t('title');
         if(top)read(()=>{top.label=title;});
         if(menu)read(()=>{menu.name=t('add');});
+        if(inviteMenu)read(()=>{inviteMenu.name=t('inviteUser');});
         if(!view)return;
         panel.lang=english?'en':'ru';
         for(const e of view.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);
         for(const e of view.querySelectorAll('[data-label]'))label(e,t(e.dataset.label));
-        showProfile();
+        showProfile();inboxChanged();renderFriends();
         get('.note').textContent=t(noticeKey);
         get('[role=dialog]').setAttribute('aria-label',title);
         paint(true);
       }
-      function start(guest){
+      const invitations=roomInvitations({update:inboxChanged,join(code){
+        if(stopped||room)return;
+        if(!visible())toggle();
+        start(true,code);
+      }});
+      function inboxChanged(error){
+        if(!view||stopped)return;
+        if(error){inboxError=error;listeningAs='';}
+        const request=invitations.request;
+        get('.receive').setAttribute('aria-checked',String(invitations.on));
+        get('.receive').disabled=!invitations.on&&!preview?.username;
+        get('.receive-help').textContent=t(inboxError||(invitations.ready?'readyHelp':invitations.on?'waiting':preview&&!preview.username?'fallback':'offHelp'));
+        get('.offer').hidden=!request;
+        if(request){
+          const meta=make('div','','meta');
+          meta.append(make('strong',request.name),make('span',t('invitation')));
+          get('.from').replaceChildren(avatarBadge(request.name,request.avatar),meta);
+          get('.accept').disabled=get('.decline').disabled=!!request.accepted;
+          get('.accept').textContent=t(request.accepted?'waiting':'join');
+          if(!visible()){
+            panel.dataset.peek='1';panel.hidden=false;
+            (ownsFull()?root:document.body).append(panel);
+          }else get('.body').scrollTop=0;
+        }else if(panel.dataset.peek){
+          panel.remove();panel.hidden=true;delete panel.dataset.peek;
+        }
+      }
+      function toggleReceiving(){
+        inboxError='';
+        if(invitations.on){listeningAs='';invitations.stopReceiving();return;}
+        listeningAs=preview?.username||'';
+        if(listeningAs)invitations.listen(listeningAs);
+      }
+      function sendInvite(id){
+        if(!room?.hosting||!state||!id||id===preview?.username||state.users.length>=8)return;
+        const owner=room;
+        invitations.invite(id,state.users[0],room.invite,key=>{
+          if(room!==owner)return;
+          statuses.set(id,key);renderFriends();
+        });
+      }
+      function renderFriends(){
+        if(!view||!showFriends)return;
+        const input=get('.find'),query=input.value.trim(),filter=query.toLowerCase();
+        input.placeholder=t('find');input.setAttribute('aria-label',t('find'));
+        const direct=roomUsername(query),current=roomUsername(read(()=>S.Platform.History.location.pathname));
+        const me=preview?.username;
+        const rows=contacts.filter(f=>direct?f.id===direct:(f.name+' '+f.id).toLowerCase().includes(filter));
+        const extra=direct||(!query&&current);
+        if(extra&&extra!==me){
+          const index=rows.findIndex(f=>f.id===extra);
+          rows.unshift(index<0?{id:extra,name:extra}:rows.splice(index,1)[0]);
+        }
+        const list=get('.friends-list');
+        const before=list.scrollTop;
+        list.replaceChildren(...rows.slice(0,40).map(({id,name,avatar})=>{
+          const row=make('div','','friend'),meta=make('div','','meta');
+          const status=statuses.get(id);
+          const caption=status?t(status):id===current?t('current'):name!==id?id:'';
+          meta.append(make('strong',name),make('span',caption));
+          if(status)meta.lastChild.className='result';
+          const button=make('button',t('inviteOne'),'invite-one');
+          button.disabled=status==='sending'||status==='delivered'||state?.users.length>=8;
+          button.setAttribute('aria-label',t('inviteOne')+' · '+name);
+          button.onclick=()=>sendInvite(id);
+          row.append(avatarBadge(name,avatar),meta,button);return row;
+        }));
+        if(!rows.length)list.append(make('p',t(direct&&direct===me?'self':loading?'loadingFriends':'emptyList')));
+        list.scrollTop=before;
+      }
+      function setFriends(open,uri=''){
+        showFriends=open;
+        get('.friends-toggle').setAttribute('aria-expanded',String(open));
+        get('.friends-box').hidden=!open;
+        get('.find').value=uri;
+        if(!open){get('.friends-list').replaceChildren();return;}
+        const owner=room;
+        get('.body').scrollTop=0;get('.find').focus({preventScroll:true});
+        if(!loading&&!contacts.length&&preview?.username){
+          loading=true;
+          roomFriends(preview.username).then(list=>{
+            if(stopped||room!==owner)return;
+            contacts=list;loading=false;renderFriends();
+          });
+        }
+        renderFriends();
+      }
+      function start(guest,invitedCode=''){
         if(room||stopped)return;
-        const code=guest?get('.code').value.trim().toUpperCase():'';
+        const code=guest?invitedCode||get('.code').value.trim().toUpperCase():'';
         if(guest&&!roomCode(code)){message('invalid');get('.code').focus();return;}
         if(!window.RTCPeerConnection){message('unsupported');return;}
+        invitations.stopReceiving();
         const profile=loadProfile().then(({name,avatar})=>({name:name||t(guest?'guest':'host'),avatar}));
         message('');
         room=openRoom({profile,code,change(next){
@@ -8714,7 +8993,11 @@ SOFTWARE.
           state=next;received=performance.now();paint();
           if(fresh&&visible()){get('.body').scrollTop=0;get('.copy').focus({preventScroll:true});}
         },notice:message,reaction:(who,emoji)=>toast(who+'  '+emoji),finish(reason){
-          room=null;state=null;paint();message(reason||'');
+          room=null;state=null;invitations.reset();statuses.clear();contacts=[];loading=false;
+          setFriends(false);paint();message(reason||'');
+          if(listeningAs&&!stopped)loadProfile().then(p=>{
+            if(!room&&!stopped&&p.username===listeningAs)invitations.listen(listeningAs);
+          });
           if(visible())get('.create').focus({preventScroll:true});
         }});
         paint();get('.cancel').focus();room.start();
@@ -8736,7 +9019,7 @@ SOFTWARE.
 :host([hidden]),[hidden]{display:none!important}
 *{box-sizing:border-box}
 [role=dialog]{position:relative;background:#181818;border-radius:16px;border:1px solid #ffffff1f;overflow:hidden;box-shadow:0 12px 40px #0007;max-height:calc(100dvh - 78px);display:flex;flex-direction:column}
-.top,.invite,.song,.member,.switch,.join,.time,.reactions,.controls,.wave{display:flex;align-items:center;gap:10px}
+.top,.invite,.song,.member,.switch,.receive,.join,.time,.reactions,.controls,.wave,.profile-row,.friend,.choices,.friends-toggle{display:flex;align-items:center;gap:10px}
 .top{padding:14px 14px 14px 20px;border-bottom:1px solid #ffffff17;font-size:16px}
 .status{background:#828282;border-radius:50%;width:9px;height:9px}
 .status.on{background:var(--green);box-shadow:0 0 10px #1ed76066}
@@ -8797,11 +9080,32 @@ h3{font-size:15px;margin:19px 0 10px}
 .profile .avatar{width:44px;height:44px;font-size:18px}
 .avatar{position:relative;display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;overflow:hidden;background:#c9f8dc;color:#15462b;font-weight:800}
 .avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222}
-.switch{border-radius:8px;justify-content:space-between;width:100%;background:none;margin-top:12px;text-align:left;padding:9px 0}
-.switch i{position:relative;width:40px;height:23px;background:#656565;border-radius:16px;flex:none}
-.switch i:before{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;background:#fff;border-radius:50%;transition:transform .18s}
-.switch[aria-checked=true] i{background:var(--green)}
-.switch[aria-checked=true] i:before{transform:translateX(17px)}
+[role=switch]{border-radius:8px;justify-content:space-between;width:100%;background:none;margin-top:12px;text-align:left;padding:9px 0}
+[role=switch] i{position:relative;width:40px;height:23px;background:#656565;border-radius:16px;flex:none}
+[role=switch] i:before{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;background:#fff;border-radius:50%;transition:transform .18s}
+[role=switch][aria-checked=true] i{background:var(--green)}
+[role=switch][aria-checked=true] i:before{transform:translateX(17px)}
+.receive-help,.inbox-help,.offer p,.friends-box p{font-size:13px;margin:0 0 6px}
+.receive[aria-checked=true]+.receive-help{color:#8bf3af}
+.offer{background:linear-gradient(130deg,#213e32,#1e2b27);padding:14px;border:1px solid #78ffa02b;border-radius:14px;margin-bottom:16px}
+.offer .avatar{width:42px;height:42px;font-size:17px}
+.offer strong{font-size:16px}
+.offer p{margin:12px 0;color:#d4ded7}
+.choices button{flex:1;padding:10px 6px;overflow-wrap:anywhere}
+:host([data-peek]) .lobby,:host([data-peek]) .close,:host([data-peek]) .note{display:none}
+:host([data-peek]) .offer{margin:0}
+:host([data-peek]) .status{background:var(--green)}
+.friends-toggle{width:100%;color:#96f7b8;background:#1ed7601a;border-radius:11px;margin:0 0 12px;text-align:left}
+.friends-toggle svg{fill:none;width:20px;height:20px;flex:none}
+.friends-toggle i{margin-left:auto;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}
+.friends-toggle[aria-expanded=true] i{transform:rotate(225deg)}
+.friends-box{margin-bottom:16px}
+.friends-list{overflow:auto;max-height:min(31dvh,248px);scrollbar-width:thin;scrollbar-color:#555 transparent;margin:8px 0}
+.friends-list p{padding:10px 3px 4px}
+.friend{padding:7px 3px}
+.friend .result{white-space:normal;overflow-wrap:anywhere;color:#b1dccc;font-size:12px}
+.invite-one{font-size:13px;padding:8px 12px;flex:none}
+@media(max-width:345px){.friend{gap:7px}.invite-one{padding:8px;font-size:12px}.friend .avatar{width:28px;height:28px}}
 .exit{margin-top:22px;background:none;border:1px solid #ffffff36}
 @media(max-height:530px){:host{top:8px}[role=dialog]{max-height:calc(100dvh - 16px)}}
 @media(max-width:365px){.body{padding:12px}.invite{padding:10px}.invite b{font-size:18px}.copy{font-size:12px;padding:9px}}
@@ -8812,12 +9116,21 @@ h3{font-size:15px;margin:19px 0 10px}
             </div>
             <div class="body">
               <div class="note" role="status" hidden></div>
+              <div class="offer" role="status" hidden>
+                <div class="profile-row from"></div>
+                <p data-t="consent"></p>
+                <div class="choices"><button class="decline" data-t="decline"></button>
+                  <button class="primary accept" data-t="join"></button></div>
+              </div>
               <div class="lobby">
                 <div class="hero"><div class="wave">${[10,18,31,15,23,42,30,18,28,12,23,34,53,28,16,30,42,19,10].map(h=>'<i style="height:'+h+'px"></i>').join('')}</div>
                   <strong data-t="setup"></strong><p data-t="intro"></p>
                 </div>
                 <div class="profile" aria-live="polite"></div>
                 <button class="primary create" data-t="create"></button>
+                <button class="receive" role="switch" aria-checked="false"><span data-t="receive"></span><i></i></button>
+                <p class="receive-help" aria-live="polite"></p>
+                <p class="inbox-help" data-t="inboxHelp"></p>
                 <form><label for="code" data-t="code"></label>
                   <div class="join"><input class="code" id="code" maxlength="6" placeholder="ABC123" spellcheck="false" autocomplete="off">
                     <button class="join-btn" data-t="join"></button></div>
@@ -8826,6 +9139,15 @@ h3{font-size:15px;margin:19px 0 10px}
               </div>
               <div class="connecting" hidden><p data-t="waiting"></p><button class="cancel" data-t="cancel"></button></div>
               <div class="session" hidden>
+                <button class="friends-toggle" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="7" r="3.5"/><path d="M1.5 20c0-8.5 13-8.5 13 0M19 8v7m-3.5-3.5h7"/></svg>
+                  <span data-t="friends"></span><i></i>
+                </button>
+                <div class="friends-box" hidden>
+                  <input class="find" type="search" autocomplete="off" spellcheck="false" maxlength="512">
+                  <div class="friends-list" aria-live="polite"></div>
+                  <p data-t="help"></p>
+                </div>
                 <div class="invite"><b></b><button class="primary copy" data-t="copy"></button></div>
                 <p data-t="invite"></p>
                 <div class="now"></div>
@@ -8848,6 +9170,11 @@ h3{font-size:15px;margin:19px 0 10px}
             <div class="flash" role="status" hidden></div>
           </div>`;
         get('.close').onclick=hide;
+        get('.receive').onclick=toggleReceiving;
+        get('.accept').onclick=()=>invitations.answer(true);
+        get('.decline').onclick=()=>invitations.answer(false);
+        get('.friends-toggle').onclick=()=>setFriends(!showFriends);
+        get('.find').oninput=renderFriends;
         get('.create').onclick=()=>start(false);
         get('form').onsubmit=e=>{e.preventDefault();start(true);};
         get('.copy').onclick=copy;
@@ -8862,23 +9189,25 @@ h3{font-size:15px;margin:19px 0 10px}
         if(!panel)return;
         panel.hidden=true;clearInterval(ticker);clearTimeout(flash);get('.flash').hidden=true;
         panel.remove();if(returnTo?.isConnected)returnTo.focus({preventScroll:true});
-        returnTo=null;
+        returnTo=null;inboxChanged();
       }
       function toggle(){
         if(stopped)return;
         if(visible()){hide();return;}
         if(!panel)build();
         returnTo=wide?more:document.activeElement;
+        delete panel.dataset.peek;panel.hidden=false;
         (ownsFull()?root:document.body).append(panel);
-        if(!room){preview=null;showProfile();loadProfile();}
-        panel.hidden=false;paint(true);ticker=setInterval(progress,500);
-        get(state?'.copy':room?'.cancel':'.code').focus({preventScroll:true});
+        if(!room){preview=null;showProfile();inboxChanged();loadProfile();}
+        if(showFriends&&state&&room.hosting)setFriends(true);
+        paint(true);ticker=setInterval(progress,500);
+        get(state?'.copy':room?'.cancel':invitations.request?'.decline':'.code').focus({preventScroll:true});
       }
       function move(){
-        if(visible())(ownsFull()?root:document.body).append(panel);
+        if(panel&&!panel.hidden)(ownsFull()?root:document.body).append(panel);
       }
       function keys(e){
-        if(!visible())return false;
+        if(!visible())return !!panel?.dataset.peek&&document.activeElement===panel;
         if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hide();}
         return true;
       }
@@ -8893,6 +9222,16 @@ h3{font-size:15px;margin:19px 0 10px}
             S.Topbar.drpTogetherButton=top;
           }else{top.onClick=toggle;top.element.hidden=false;}
         });
+        if(S.ContextMenu?.Item)read(()=>{
+          const selected=uris=>Array.isArray(uris)&&uris.length===1&&roomUsername(uris[0]);
+          const allowed=uris=>!!(room?.hosting&&state&&state.users.length<8&&selected(uris)&&selected(uris)!==preview?.username);
+          inviteMenu=new S.ContextMenu.Item(t('inviteUser'),uris=>{
+            if(!allowed(uris))return;
+            if(!visible())toggle();
+            setFriends(true,uris[0]);
+          },allowed);
+          inviteMenu.register();
+        });
         if(S.ContextMenu?.Item&&S.addToQueue)read(()=>{
           const track=uris=>Array.isArray(uris)&&uris.length===1&&roomTrack(uris[0]);
           menu=new S.ContextMenu.Item(t('add'),uris=>{
@@ -8903,14 +9242,14 @@ h3{font-size:15px;margin:19px 0 10px}
         language();
       }
       function dispose(){
-        hide();room?.close();read(()=>menu?.deregister());
+        hide();room?.close();invitations.reset();read(()=>inviteMenu?.deregister());read(()=>menu?.deregister());
         if(!top)return;
         read(()=>{
           if(top.deregister){top.deregister();delete S.Topbar.drpTogetherButton;}
           else{top.element.hidden=true;top.onClick=()=>{};}
         });
       }
-      return {install,keys,dispose,language,move,busy:()=>!!room||visible()};
+      return {install,keys,dispose,language,move,busy:()=>!!room||visible()||!!invitations.request};
     })();
     function sideLabels(){
       label(swap,left?'Переместить плеер вправо':'Переместить плеер влево');
