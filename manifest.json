@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.30.0",
+  "version": "0.30.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,18 +23,18 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-LIwrpwZFb19JhdfujYU9svCBKXn5f9LrHwirGCV36GKjKlW31L9Eu7YFY4vbkBW6",
+  "drpIntegrity": "sha384-th3v+2FXF9YcaCNkIi0Htx7sEQ7eHIjGxNhRdiLDrm8EMxp/Hwbd8LZudENeeGqH",
   "drpNotes": [
-    "DRP Together"
+    "DRP Together · Spotify profiles"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Слушайте вместе в DRP. Создай комнату в верхней панели Spotify и поделись кодом.",
-      "Синхронизация треков, реакции и очередь. Ведущий может разрешить управление всем."
+      "«Слушать вместе» автоматически показывает имя и фото из Spotify у ведущего и гостей.",
+      "Проверь свой профиль перед входом. Если фото нет, в кружке появится первая буква имени."
     ],
     "en": [
-      "Listen together in DRP. Start a room from Spotify’s top bar and share the invite code.",
-      "Sync tracks, react and see what’s next. The host can allow everyone to control playback."
+      "Listen together now uses the Spotify name and photo of each host and guest automatically.",
+      "Preview your profile before joining. If your photo is missing, your initial appears instead."
     ]
   }
 }

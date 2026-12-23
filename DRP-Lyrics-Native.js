@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.30.0 · Spicetify extension
+// DRP Lyrics Native 0.30.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.30.0';
+  const drpVersion='0.30.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.30.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.30.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -8320,6 +8320,32 @@ SOFTWARE.
     function roomText(s,max=80){
       return typeof s==='string'?Array.from(s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,max).join(''):'';
     }
+    // Only an image key can cross the room boundary. Never load a URL chosen by a peer.
+    function roomAvatar(value){
+      return typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value)?value.toLowerCase():'';
+    }
+    function spotifyAvatar(url){
+      if(typeof url!=='string')return '';
+      return roomAvatar(url.match(/^(?:spotify:image:|https:\/\/(?:i\.scdn\.co|image-cdn(?:-[a-z]+)?\.spotifycdn\.com)\/image\/)([a-f0-9]{40})(?:[?#].*)?$/i)?.[1]);
+    }
+    async function roomProfile(){
+      let timeout,user;
+      try{
+        user=await Promise.race([
+          S.Platform.UserAPI?.getUser?.(),
+          new Promise(resolve=>{timeout=setTimeout(resolve,2000);})
+        ]);
+      }catch{}finally{clearTimeout(timeout);}
+      // The account button is also available on builds without UserAPI.
+      const widget=document.querySelector('[data-testid="user-widget-link"]');
+      const image=widget?.querySelector('img');
+      const name=roomText(user?.displayName,64)||roomText(user?.display_name,64)||
+        roomText(image?.alt,64)||roomText(widget?.getAttribute('aria-label'),64);
+      const images=Array.isArray(user?.images)?user.images:[];
+      const avatar=images.map(item=>spotifyAvatar(item?.url||item)).find(Boolean)||
+        spotifyAvatar(user?.imageUrl)||spotifyAvatar(image?.currentSrc||image?.src);
+      return {name,avatar};
+    }
     // Send only public track identifiers and display fields. Never serialize Player.data.
     function roomSong(raw){
       const item=raw?.contextTrack||raw;
@@ -8402,11 +8428,11 @@ SOFTWARE.
       }
       return {follow:sync,stop(){alive=false;clearTimeout(settleTimer);}};
     }
-    function openRoom({name,code,change,finish,reaction,notice}){
+    function openRoom({profile,code,change,finish,reaction,notice}){
       const hosting=!code,invite=code||roomRandom(6),roomId='drp-lyrics-room-'+invite;
       const localId=hosting?roomId:'drp-lyrics-guest-'+roomRandom(18);
       const links=new Map(),started=performance.now();
-      let peer,remote,closed=false,ready=false,allow=false,timer,seq=0,lastSeq=0;
+      let peer,remote,closed=false,ready=false,allow=false,timer,seq=0,lastSeq=0,name,avatar;
       let previous=null,lastSent=-Infinity,lastPing=0,latency=0,joined=false,stamp=started;
       const follower=hosting?null:roomFollower(notice);
       const canControl=()=>hosting||allow;
@@ -8426,7 +8452,7 @@ SOFTWARE.
         links.clear();read(()=>peer?.destroy());finish(reason);
       }
       function members(){
-        return [{id:localId,name},...Array.from(links.values()).filter(u=>u.name).map(({id,name})=>({id,name}))];
+        return [{id:localId,name,avatar},...Array.from(links.values()).filter(u=>u.name).map(({id,name,avatar})=>({id,name,avatar}))];
       }
       function emit(force=false){
         if(!ready||closed||!hosting)return;
@@ -8464,8 +8490,9 @@ SOFTWARE.
           if(closed||!links.has(link)||!msg||typeof msg!=='object')return;
           const now=performance.now();
           if(!user.name){
-            if(msg.type!=='hello'||!roomText(msg.name,24)){link.close();return;}
-            user.name=roomText(msg.name,24);user.seen=now;emit(true);return;
+            if(msg.type!=='hello'||!roomText(msg.name,64)){link.close();return;}
+            user.name=roomText(msg.name,64);user.avatar=roomAvatar(msg.avatar);
+            user.seen=now;emit(true);return;
           }
           if(msg.type==='ping'&&Number.isFinite(msg.stamp)&&now-user.seen>=500){
             user.seen=now;send(link,{type:'pong',stamp:msg.stamp});return;
@@ -8480,10 +8507,10 @@ SOFTWARE.
         if(closed||!msg||typeof msg!=='object')return;
         const now=performance.now();
         if(msg.type==='pong'&&msg.stamp===lastPing){latency=clamp((now-lastPing)/2,0,500);return;}
-        if(msg.type==='emoji'&&ready&&roomReactions.includes(msg.emoji)){reaction(roomText(msg.who,24),msg.emoji);return;}
+        if(msg.type==='emoji'&&ready&&roomReactions.includes(msg.emoji)){reaction(roomText(msg.who,64),msg.emoji);return;}
         if(msg.type!=='state'||!Number.isSafeInteger(msg.seq)||msg.seq<=lastSeq||
            !Array.isArray(msg.users)||!Array.isArray(msg.queue)||!Number.isFinite(msg.pos)||!Number.isFinite(msg.duration))return;
-        const users=msg.users.slice(0,8).map(u=>({id:roomText(u?.id,48),name:roomText(u?.name,24)}));
+        const users=msg.users.slice(0,8).map(u=>({id:roomText(u?.id,48),name:roomText(u?.name,64),avatar:roomAvatar(u?.avatar)}));
         if(users[0]?.id!==roomId||!users.some(u=>u.id===localId))return;
         lastSeq=msg.seq;stamp=now;allow=msg.allow===true;ready=true;
         const duration=clamp(msg.duration,0,86400000),playing=msg.playing===true;
@@ -8504,8 +8531,10 @@ SOFTWARE.
           if(now-lastPing>=3000){lastPing=now;send(remote,{type:'ping',stamp:now});}
         }
       }
-      function start(){
+      async function start(){
         try{
+          ({name,avatar}=await profile);
+          if(closed)return;
           peer=roomPeer(localId);
           peer.on('error',err=>{
             if(closed)return;
@@ -8522,7 +8551,7 @@ SOFTWARE.
             if(hosting){ready=true;emit(true);return;}
             try{
               remote=peer.connect(roomId,{label:'drp-room-v1',serialization:'json',reliable:true});
-              remote.on('open',()=>send(remote,{type:'hello',name}));
+              remote.on('open',()=>send(remote,{type:'hello',name,avatar}));
               remote.on('data',receive);
               remote.on('close',()=>close(ready?'ended':'missing'));
               remote.on('error',()=>close('lost'));
@@ -8542,9 +8571,10 @@ SOFTWARE.
       const labels={
         title:['Слушать вместе','Listen together'],close:['Свернуть','Minimize'],setup:['Музыка на двоих и не только','Bring your friends along'],
         intro:['Создай комнату для 8 человек или введи код от друга. У каждого играет свой Spotify с DRP Lyrics.','Start a room for up to 8 or enter a friend’s code. Everyone needs their own Spotify with DRP Lyrics.'],
-        name:['Твоё имя в комнате','Your display name'],nick:['Например, Саша','e.g. Alex'],create:['Создать комнату','Create room'],
+        profile:['Твой профиль Spotify','Your Spotify profile'],loading:['Загружаю профиль…','Loading profile…'],
+        fallback:['Профиль недоступен','Profile unavailable'],create:['Создать комнату','Create room'],
         code:['Код комнаты DRP','DRP room code'],join:['Войти','Join'],invalid:['Введи 6 символов кода DRP.','Enter a 6-character DRP code.'],
-        privacy:['При входе плеер подстроится под ведущего. Для связи используются PeerJS и WebRTC. Участники могут видеть твой IP-адрес. Ведущий делится треком и очередью. Отправляй код только друзьям.','Joining syncs your player to the host. PeerJS and WebRTC connect the room. Peers may see your IP address. Hosts share the track and queue. Only share the code with friends.'],
+        privacy:['В комнате видны имя и фото из Spotify. Плеер следует за ведущим, который делится треком и очередью. Для связи используются PeerJS и WebRTC. Участники могут видеть твой IP-адрес. Делись кодом только с друзьями.','People in the room see your Spotify name and photo. Your player follows the host’s music and queue. PeerJS and WebRTC connect the room. Peers may see your IP address. Only share the code with friends.'],
         waiting:['Подключение…','Connecting…'],cancel:['Отменить','Cancel'],copy:['Копировать','Copy'],copied:['Код скопирован','Code copied'],
         copyError:['Выдели код и скопируй вручную.','Select the code and copy it manually.'],
         invite:['Поделись кодом с друзьями','Share this code with friends'],host:['Ведущий','Host'],you:['Ты','You'],
@@ -8581,6 +8611,32 @@ SOFTWARE.
       function make(tag,text,cls){
         const el=document.createElement(tag);el.className=cls||'';el.textContent=text;return el;
       }
+      function avatarBadge(name,avatar){
+        const badge=make('span',Array.from(name)[0]?.toUpperCase()||'♪','avatar');
+        badge.setAttribute('aria-hidden','true');
+        if(roomAvatar(avatar)){
+          const img=document.createElement('img');img.alt='';img.referrerPolicy='no-referrer';
+          img.onerror=()=>img.remove();img.src='https://i.scdn.co/image/'+avatar;
+          badge.append(img);
+        }
+        return badge;
+      }
+      let profileRequest=null,preview=null;
+      function showProfile(){
+        const meta=make('div','','meta');
+        meta.append(make('strong',preview?preview.name||t('fallback'):t('loading')),make('span',t('profile')));
+        get('.profile').replaceChildren(avatarBadge(preview?.name||'',preview?.avatar),meta);
+      }
+      function loadProfile(){
+        if(profileRequest)return profileRequest;
+        const request=roomProfile().catch(()=>({name:'',avatar:''}));
+        profileRequest=request;
+        request.then(value=>{
+          if(stopped||request!==profileRequest)return;
+          profileRequest=null;preview=value;showProfile();
+        });
+        return request;
+      }
       function track(song,large=false){
         const row=make('div','','song'+(large?' current':''));
         const art=make('div','♪','art');
@@ -8616,8 +8672,8 @@ SOFTWARE.
         if(changed(songBox,song))songBox.replaceChildren(track(song,true));
         if(changed(list,users)){
           get('.count').textContent=users.length;
-          list.replaceChildren(...users.map(({id,name},i)=>{
-            const member=make('div','','member'),badge=make('span',Array.from(name)[0]?.toUpperCase(),'avatar');
+          list.replaceChildren(...users.map(({id,name,avatar},i)=>{
+            const member=make('div','','member'),badge=avatarBadge(name,avatar);
             member.append(badge,make('strong',name),make('span',[id===room.localId?t('you'):'',i?'':t('host')].filter(Boolean).join(' · ')));
             return member;
           }));
@@ -8640,7 +8696,7 @@ SOFTWARE.
         panel.lang=english?'en':'ru';
         for(const e of view.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);
         for(const e of view.querySelectorAll('[data-label]'))label(e,t(e.dataset.label));
-        get('.nickname').placeholder=t('nick');
+        showProfile();
         get('.note').textContent=t(noticeKey);
         get('[role=dialog]').setAttribute('aria-label',title);
         paint(true);
@@ -8650,9 +8706,9 @@ SOFTWARE.
         const code=guest?get('.code').value.trim().toUpperCase():'';
         if(guest&&!roomCode(code)){message('invalid');get('.code').focus();return;}
         if(!window.RTCPeerConnection){message('unsupported');return;}
-        const name=roomText(get('.nickname').value,24)||t(guest?'guest':'host');
+        const profile=loadProfile().then(({name,avatar})=>({name:name||t(guest?'guest':'host'),avatar}));
         message('');
-        room=openRoom({name,code,change(next){
+        room=openRoom({profile,code,change(next){
           const fresh=!state;
           if(state?.song?.uri!==next.song?.uri)message('');
           state=next;received=performance.now();paint();
@@ -8736,7 +8792,11 @@ form{margin-top:22px;border-top:1px solid #ffffff1c;padding-top:18px}
 .reactions button{font-size:19px}
 h3{font-size:15px;margin:19px 0 10px}
 .members,.up{display:grid;gap:9px}
-.avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#c9f8dc;color:#15462b;font-weight:800}
+.profile{display:flex;align-items:center;gap:12px;padding:0 2px}
+.profile strong{font-size:16px}
+.profile .avatar{width:44px;height:44px;font-size:18px}
+.avatar{position:relative;display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;overflow:hidden;background:#c9f8dc;color:#15462b;font-weight:800}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222}
 .switch{border-radius:8px;justify-content:space-between;width:100%;background:none;margin-top:12px;text-align:left;padding:9px 0}
 .switch i{position:relative;width:40px;height:23px;background:#656565;border-radius:16px;flex:none}
 .switch i:before{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;background:#fff;border-radius:50%;transition:transform .18s}
@@ -8756,8 +8816,7 @@ h3{font-size:15px;margin:19px 0 10px}
                 <div class="hero"><div class="wave">${[10,18,31,15,23,42,30,18,28,12,23,34,53,28,16,30,42,19,10].map(h=>'<i style="height:'+h+'px"></i>').join('')}</div>
                   <strong data-t="setup"></strong><p data-t="intro"></p>
                 </div>
-                <label for="nickname" data-t="name"></label>
-                <input id="nickname" class="nickname" maxlength="24" autocomplete="off">
+                <div class="profile" aria-live="polite"></div>
                 <button class="primary create" data-t="create"></button>
                 <form><label for="code" data-t="code"></label>
                   <div class="join"><input class="code" id="code" maxlength="6" placeholder="ABC123" spellcheck="false" autocomplete="off">
@@ -8811,8 +8870,9 @@ h3{font-size:15px;margin:19px 0 10px}
         if(!panel)build();
         returnTo=wide?more:document.activeElement;
         (ownsFull()?root:document.body).append(panel);
+        if(!room){preview=null;showProfile();loadProfile();}
         panel.hidden=false;paint(true);ticker=setInterval(progress,500);
-        get(state?'.copy':room?'.cancel':'.nickname').focus({preventScroll:true});
+        get(state?'.copy':room?'.cancel':'.code').focus({preventScroll:true});
       }
       function move(){
         if(visible())(ownsFull()?root:document.body).append(panel);
