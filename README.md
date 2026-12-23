@@ -44,9 +44,9 @@
 
 Настройки, правки, статистика и локальные видео остаются на устройстве. Включённые сервисы получают сведения о треке для поиска текста. Выбрать сервисы и изменить их порядок можно в разделе **Источники**. Проверка обновлений запрашивает публичный файл manifest.json без данных песни. Поиск на YouTube открывается по нажатию.
 
-Доступны семь источников — Apple Music через Paxsenix, Apple Music через LyricsPlus, Musixmatch, Spotify, NetEase, LRCLIB и Unison. Проверка охватывает включённые и подключённые источники. Если LyricsPlus сообщает, откуда взята разметка, это видно под списком.
+Автоматический поиск проверяет Apple Music через Paxsenix и LyricsPlus, Spotify, NetEase, LRCLIB и Unison. Если LyricsPlus сообщает, откуда взята разметка, это видно под списком.
 
-Для Musixmatch нужны отдельная программа DRP Connect и ключ API с доступом к текстам. Этот источник работает только для просмотра. Для NetEase может потребоваться DRP Connect без ключа. Программа и ключи в версию Marketplace не входят.
+Чтобы взять текст из описания записи SoundCloud, открой **Источники → SoundCloud**, вставь публичную ссылку на трек и нажми **Загрузить текст**.
 
 DRP Lyrics — независимое расширение для Spicetify. Шрифт Unbounded распространяется по лицензии SIL Open Font License, текст которой включён в расширение.
 
@@ -94,9 +94,9 @@ Open **Editor → Player → Updates**. Click **Check**, then **Update** if a ne
 
 Settings, edits, stats and local videos stay on your device. Enabled services receive track metadata to find lyrics. Choose services and change their order in **Sources**. Update checks request the public manifest.json file without sending track data. YouTube search opens only when you click it.
 
-Seven sources are available — Apple Music via Paxsenix, Apple Music via LyricsPlus, Musixmatch, Spotify, NetEase, LRCLIB and Unison. Testing covers enabled and connected sources. When LyricsPlus identifies where the timing data came from, the details appear below the list.
+Automatic search checks Apple Music via Paxsenix and LyricsPlus, Spotify, NetEase, LRCLIB and Unison. When LyricsPlus identifies where the timing data came from, the details appear below the list.
 
-Musixmatch requires the separate DRP Connect helper and an API key with lyrics access. This source is view-only. NetEase may require DRP Connect without a key. The Marketplace edition includes neither the helper nor API keys.
+To use lyrics from a SoundCloud description, open **Sources → SoundCloud**, paste the public track link and click **Load lyrics**.
 
 DRP Lyrics is an independent Spicetify extension. The Unbounded font is distributed under the SIL Open Font License included in the extension.
 
