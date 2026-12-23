@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.34.0 · Spicetify extension
+// DRP Lyrics Native 0.34.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.34.0';
+  const drpVersion='0.34.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -150,7 +150,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.34.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.34.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -1694,7 +1694,7 @@
     .source-credit:enabled:hover{color:#fff;background:#ffffff35}
     .name-entry,.name-setting{cursor:text;min-width:0;width:100%;color:white;border:1px solid #ffffff30;background:#0003;border-radius:7px;padding:4px 7px;font:700 14px/1.4 var(--body)}
     .name-setting{padding:9px 10px}
-    .name-entry:not([hidden]) + .source-credit,:host(.wide) .popout{display:none}
+    .name-entry:not([hidden]) + .source-credit{display:none}
     :host(:not(.wide)) header{gap:7px;margin-bottom:5px}
     :host(:not(.wide)) header > button{width:30px;height:30px;background-color:#ffffff13;box-shadow:inset 0 0 0 1px #ffffff1e}
     :host(:not(.wide)) header > button:enabled:hover,.popout[aria-pressed=true]{background-color:#ffffff2b}
@@ -1805,7 +1805,8 @@
     .nudge button{width:24px;height:26px;border-radius:20px;color:#fffc;font-size:17px}
     .nudge .offset-value{font:600 11px var(--body);width:54px;font-variant-numeric:tabular-nums;white-space:nowrap}
     .nudge button:hover{background:#fff2;color:white}
-    .deck-center{min-width:0;container-type:inline-size}
+    .deck-center{min-width:0}
+    .deck-center>.timeline{container-type:inline-size}
     .deck .transport{justify-content:center;gap:clamp(5px,1vw,24px);min-height:clamp(46px,4.1vw,72px)}
     .deck .transport button{width:clamp(30px,2.6vw,52px)}
     .deck .transport .play{width:clamp(42px,3.9vw,70px)}
@@ -1881,49 +1882,71 @@
     .track-tools .more{width:100%;height:100%;border-radius:50%;background:#ffffff12;transition:background .18s}
     .track-tools .more svg{width:56%;height:56%;fill:currentColor;stroke:none}
     .track-tools .more:is(:hover,[aria-expanded=true]){background:#ffffff29}
+    /* Align the two wings with the transport itself, regardless of the clock,
+       panel padding or a custom play button. The seek bar stays centered. */
+    :host(.wide.cinema) footer.deck{grid-template-rows:auto auto;row-gap:0}
+    :host(.wide.cinema) .deck-center{
+      grid-area:1/2/3/3;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;align-self:stretch
+    }
+    :host(.wide.cinema) .deck-center>.transport{grid-row:2;align-self:center}
+    :host(.wide.cinema) :is(.deck-info,.deck-right){grid-row:2;align-self:center}
+    :host(.wide.cinema) .deck-right{grid-column:3;gap:clamp(3px,.55vw,12px);z-index:5}
     .stage-actions{display:none}
-    :host(.wide:not(.video-zoom):not(.editing):not(.panel-editing)) .stage-actions{
-      --action-size:min(11vw,clamp(32px,2.45vw,46px));
-      display:flex;align-items:center;gap:clamp(3px,.4vw,9px);position:absolute;z-index:6;
-      width:max-content;top:14px;right:154px;pointer-events:none;user-select:none;touch-action:none;
-      -webkit-app-region:no-drag
+    :host(.wide) .stage-actions{
+      --action-size:clamp(30px,2.1vw,44px);
+      display:flex;align-items:center;justify-content:flex-end;gap:clamp(2px,.3vw,7px);
+      position:relative;z-index:6;min-width:0;user-select:none;-webkit-app-region:no-drag
     }
+    :host(.wide.side-tools) .deck-right .stage-actions:before{
+      content:"";flex:none;width:1px;height:calc(var(--action-size)*.55);
+      background:#ffffff26;margin-inline:clamp(1px,.28vw,7px)
+    }
+    :host(.wide.cinema) .deck-right .sound{min-width:18px}
+    :host(.wide.cinema:not([data-rail=bare])) :is(.deck-info,.deck-right){margin-top:5px}
+    @media(max-width:1150px){
+      :host(.wide.cinema) .deck-right:has(.video-start:not([hidden])) .sound{width:20px}
+      :host(.wide.cinema) .deck-right:has(.video-start:not([hidden])) .volume{display:none}
+    }
+    :host(.wide:not(.cinema)) .stage-actions{
+      --action-size:clamp(32px,2.1vw,44px);flex:none;padding:0 0 clamp(6px,1.3vh,16px)
+    }
+    @media(width>720px) and (height>490px){
+      :host(.wide:not(.cinema,.service,.has-video)) .view{padding-block:8px 4px}
+    }
+    @media(width>720px) and (490px<height<=650px){
+      :host(.wide:not(.cinema,.service,.has-video)){--side:min(31vw,50vh,100vh - 308px)}
+    }
+    :host(.wide.service) .stage-actions{padding:5px 2vw}
+    :host([data-skin=bandcamp]) .stage-actions{color:#17232a}
+    :host(.wide:is(.editing,.video-zoom,.panel-editing)) .stage-actions{visibility:hidden}
     :host(.wide) .stage-actions>:is(button,.track-tools){
-      position:relative;inset:auto;order:0;flex:none;margin:0;padding:0;
+      position:relative;inset:auto;order:0;flex:0 1 var(--action-size);min-width:0;margin:0;padding:0;
       width:var(--action-size);height:var(--action-size);border-radius:50%;
-      pointer-events:auto;touch-action:none;box-shadow:none;background:transparent;color:inherit;translate:var(--action-offset,none)
+      box-shadow:none;background:transparent;color:inherit
     }
-    :host(.wide) .stage-actions>.track-tools{order:-1}
-    @media(max-width:520px){
-      :host(.wide:not(:fullscreen)) header{padding-top:82px}
-      :host(.wide:fullscreen) header{padding-top:50px}
-    }
-    :host(.wide) .stage-actions>.action-handle{order:-2;width:calc(var(--action-size)*.66);opacity:.58;cursor:grab}
     :host(.wide) .stage-actions>button svg{width:53%;height:53%}
-    :host(.wide) .stage-actions>.action-handle svg{width:16px;fill:currentColor;stroke:none}
     :host(.wide) .stage-actions>button span,:host(.wide) .stage-actions .video-trigger:after{display:none}
     .stage-actions .track-tools .more:not(:hover,[aria-expanded=true]){background:transparent}
     :host(.wide) .stage-actions>button:is(:hover,:focus-visible,[aria-expanded=true]:not(.expand)){
       background:#ffffff20;opacity:1
     }
-    :host(.wide) .stage-actions.moving button{cursor:grabbing}
     :host(.wide.controls-idle) .stage-actions *{pointer-events:none!important}
     :host(.wide) .stage-actions .track-tools .options{width:min(244px,90vw);overflow:auto;overscroll-behavior:contain}
     /* Keep the artwork, title and lyrics anchored while controls recede. */
     :host(.wide.cinema) .deck,
     :host(.wide.cinema) :is(.deck-center,.deck-info,.deck-right),
     :host(.wide:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
-    :host(.wide) :is(.video-bar,.panel-board,.stage-actions){
+    :host(.wide) :is(.video-bar,.panel-board),:host(.wide:not(.cinema)) .stage-actions{
       transition:opacity .24s ease-out,translate .32s cubic-bezier(.18,.75,.22,1)
     }
     :host(.wide.cinema.controls-idle) .deck,
     :host(.wide.controls-idle:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
-    :host(.wide.controls-idle) :is(.video-bar,.panel-board,.stage-actions){
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board),:host(.wide.controls-idle:not(.cinema)) .stage-actions{
       opacity:0;pointer-events:none!important;transition-duration:.46s,.5s;transition-timing-function:ease-in-out
     }
     :host(.wide.cinema.controls-idle) :is(.deck-center,.deck-info,.deck-right),
     :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek),
-    :host(.wide.controls-idle) :is(.video-bar,.panel-board){
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board),:host(.wide.controls-idle:not(.cinema)) .stage-actions{
       translate:0 clamp(10px,1.55vh,20px);transition-duration:.46s,.5s;transition-timing-function:ease-in-out
     }
     :host(.wide.controls-idle:not(.cinema)) header{translate:0 -9px}
@@ -2518,9 +2541,10 @@
     /* Keep the album palette, artwork and lyrics independent of the controls. */
     :host(.wide.cinema:not(.side-tools)) .deck-info,
     :host(.wide.cinema:not(.side-tools)) .deck-right :is(.save,.sound){display:none}
-    :host(.wide.cinema:not(.side-tools)) .deck-center{grid-column:2}
-    :host(.wide.cinema:not(.side-tools)) .deck{grid-template-columns:1fr min(82vw,calc(clamp(360px,32vw,760px) * var(--rail-width))) 1fr}
-    :host(.wide.cinema:not(.side-tools)) .deck-right{display:none}
+    /* Leave each side at least 162px after both column gaps, even on a wide custom rail. */
+    :host(.wide.cinema:not(.side-tools)) .deck{
+      grid-template-columns:minmax(0,1fr) min(100% - 3.2vw - 324px,clamp(360px,32vw,760px) * var(--rail-width)) minmax(0,1fr)
+    }
     :host(.wide.cinema:not(.side-tools)) .deck .transport button:not(.play){color:var(--controlColor)}
     :host(.wide.cinema:not(.side-tools)[data-buttons=disc]) .deck .transport .play,
     :host(.wide.cinema:not(.side-tools)[data-buttons=square]) .deck .transport .play{color:#000}
@@ -3259,10 +3283,10 @@
     :host(.wide.cinema.minimalControls) .deck-info .source-credit{font-size:clamp(10px,.65vw,12px);padding:7px 10px}
     :host(.wide.cinema.minimalControls) .nudge{border-color:transparent;background:#ffffff12}
     :host(.wide.cinema.minimalControls) .nudge button:not(:hover,:focus-visible){color:#ffffffab}
-    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.save,.mute,.swap,.edit,.full,.expand,.more,.video-trigger) svg{
+    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.save,.mute,.swap,.popout,.edit,.full,.expand,.more,.video-trigger) svg{
       width:clamp(15px,1vw,19px);height:clamp(15px,1vw,19px);stroke-width:1.8
     }
-    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.mute,.swap,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
+    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.mute,.swap,.popout,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
     :host(.wide.cinema.minimalControls) .stage-actions .expand svg{stroke-width:1.65}
     @media(min-width:981px){
       :host(.wide.cinema.minimalControls) .deck-right .sound{width:clamp(84px,6.6vw,120px);gap:9px}
@@ -3510,15 +3534,7 @@
           <input type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>
         </div>
       </div>
-      <div class="stage-actions">
-        <button type="button" class="action-handle">
-          <svg viewBox="0 0 16 24" aria-hidden="true" fill="currentColor" stroke="none">
-            <circle cx="5" cy="5" r="1.7"/><circle cx="11" cy="5" r="1.7"/>
-            <circle cx="5" cy="12" r="1.7"/><circle cx="11" cy="12" r="1.7"/>
-            <circle cx="5" cy="19" r="1.7"/><circle cx="11" cy="19" r="1.7"/>
-          </svg>
-        </button>
-      </div>
+      <div class="stage-actions"></div>
       <div class="idle-progress" aria-hidden="true" hidden><i></i></div>
       <div class="video-layer" hidden>
         <div class="video-picture"></div>
@@ -5046,7 +5062,6 @@
       english=code==='en';
       if(save)localWrite(languageKey,code);
       host.setAttribute('lang',code);
-      label(actionHandle,english?'Drag to move all buttons · Double-click to reset':'Перетащи весь ряд · Двойной щелчок, чтобы вернуть наверх');
       for(const btn of all('[data-language]')){
         btn.setAttribute('aria-pressed',String(btn.dataset.language===code));
         btn.onclick=()=>setLanguage(btn.dataset.language,true);
@@ -5747,7 +5762,9 @@
     label(popout,miniHint);
     popout.onclick=async e=>{
       if(mini){closeMini();return;}
-      if(openingMini||wide||stopped)return;
+      if(openingMini||stopped||entering||leaving)return;
+      // Switch views synchronously so the PiP request keeps the original click.
+      if(wide)setWide(false);
       showPalette(false);
       openingMini=true;
       const ticket=revision;
@@ -6202,7 +6219,6 @@
     }
     function blurStage(event){
       keyboardNav=false;
-      endActionDrag(false);
       cancelGrip();
       heldPointer=null;
       volumeDrag=drag=false;
@@ -6332,17 +6348,8 @@
       arrangeStage();
     }
     // Use the original controls so shortcuts, playback state and focus stay in sync.
-    // Store fractions of the usable viewport. A resize must never overwrite a layout.
-    const actionRow=q('.stage-actions'),actionHandle=q('.action-handle');
-    const actionItems=[q('.video-start'),q('.video-trigger'),swap,edit,full,expand,q('.track-tools')];
-    const actionKey=id+':stage-actions:v1';
-    const actionSlots=new Map([[actionRow,'row'],...actionItems.map(el=>[el,el.className])]);
-    let actionLayout={},actionDrag=null,suppressAction=false;
-    const savedActions=read(()=>JSON.parse(localRead(actionKey)),null);
-    for(const key of actionSlots.values()){
-      const pos=savedActions?.[key];
-      if(Array.isArray(pos)&&pos.length===2&&pos.every(n=>Number.isFinite(n)&&n>=0&&n<=1))actionLayout[key]=pos;
-    }
+    const actionRow=q('.stage-actions');
+    const actionItems=[q('.track-tools'),q('.video-start'),q('.video-trigger'),swap,popout,edit,full,expand];
     function placeTrackOptions(){
       if(!wide||options.hidden)return;
       const r=more.getBoundingClientRect(),below=innerHeight-r.bottom>r.top;
@@ -6351,98 +6358,6 @@
       Object.assign(options.style,{bottom:'auto',right:'auto',left:(x-r.left)+'px',
         top:(below?r.height+8:-options.offsetHeight-8)+'px'});
     }
-    function actionRange(el){
-      return [Math.max(1,innerWidth-el.offsetWidth-16),Math.max(1,innerHeight-el.offsetHeight-16)];
-    }
-    function positionActions(){
-      if(!wide||!actionRow.offsetWidth)return;
-      const [width,height]=actionRange(actionRow);
-      const narrow=innerWidth<=520;
-      const x=actionLayout.row?8+width*actionLayout.row[0]:Math.max(8,innerWidth-actionRow.offsetWidth-(isFull||narrow?18:154));
-      const y=actionLayout.row?8+height*actionLayout.row[1]:(!isFull&&narrow?44:14);
-      const rowTop=!isFull&&x+actionRow.offsetWidth>innerWidth-146?Math.max(44,y):y;
-      actionRow.style.left=Math.round(x)+'px';actionRow.style.top=Math.round(rowTop)+'px';
-      // offsetLeft/Top stay stable during CSS hover, drag and idle transitions.
-      const occupied=[];
-      if(!isFull)occupied.push({left:innerWidth-146,top:0,right:innerWidth,bottom:38});
-      const boxAt=(el,left,top)=>({left,top,right:left+el.offsetWidth,bottom:top+el.offsetHeight});
-      for(const el of [actionHandle,...actionItems]){
-        if(!el.offsetWidth||actionLayout[actionSlots.get(el)])continue;
-        occupied.push(boxAt(el,actionRow.offsetLeft+el.offsetLeft,actionRow.offsetTop+el.offsetTop));
-      }
-      for(const el of actionItems){
-        const pos=actionLayout[actionSlots.get(el)];
-        if(!pos){el.style.removeProperty('--action-offset');continue;}
-        if(!el.offsetWidth)continue;
-        const [w,h]=actionRange(el);
-        const left=Math.round(8+w*pos[0]),top=Math.round(8+h*pos[1]);
-        let target=boxAt(el,left,top);
-        // Keep dropped controls accessible when the window shrinks.
-        if(!actionDrag){
-          const free=b=>occupied.every(a=>b.right+2<=a.left||a.right+2<=b.left||b.bottom+2<=a.top||a.bottom+2<=b.top);
-          for(let i=1;i<=actionSlots.size&&!free(target);i++){
-            const step=i*(el.offsetHeight+4);
-            const choice=[[0,step],[0,-step],[-step,0],[step,0]].map(([dx,dy])=>
-              boxAt(el,clamp(left+dx,8,w+8),clamp(top+dy,8,h+8))).find(free);
-            if(choice)target=choice;
-          }
-        }
-        occupied.push(target);
-        el.style.setProperty('--action-offset',(target.left-actionRow.offsetLeft-el.offsetLeft)+'px '+(target.top-actionRow.offsetTop-el.offsetTop)+'px');
-      }
-      placeTrackOptions();
-    }
-    actionRow.onpointerdown=e=>{
-      if(!wide||actionDrag||e.button!==0||!e.isPrimary||e.target.closest('.options'))return;
-      const btn=e.target.closest('button');
-      if(!btn||btn.disabled)return;
-      suppressAction=false;
-      const el=btn===actionHandle?actionRow:btn===more?q('.track-tools'):btn;
-      const origins=[];
-      for(const [item,key] of actionSlots){
-        if(item!==el&&(el!==actionRow||!actionLayout[key])||!item.offsetWidth)continue;
-        const r=item.getBoundingClientRect();
-        origins.push({item,key,x:r.left,y:r.top});
-      }
-      actionDrag={id:e.pointerId,x:e.clientX,y:e.clientY,origins,before:{...actionLayout},moved:false};
-      btn.setPointerCapture(e.pointerId);
-    };
-    actionRow.onpointermove=e=>{
-      const d=actionDrag;
-      if(!d||e.pointerId!==d.id)return;
-      const dx=e.clientX-d.x,dy=e.clientY-d.y;
-      if(!d.moved){
-        if(Math.hypot(dx,dy)<6)return;
-        d.moved=suppressAction=true;
-        closeOptions();closeVideoMenu();actionRow.classList.add('moving');
-      }
-      for(const {item,key,x,y} of d.origins){
-        const [w,h]=actionRange(item);
-        actionLayout[key]=[clamp((x+dx-8)/w,0,1),clamp((y+dy-8)/h,0,1)];
-      }
-      positionActions();
-    };
-    function endActionDrag(save){
-      const d=actionDrag;
-      if(!d)return;
-      actionDrag=null;
-      actionRow.classList.remove('moving');
-      if(!d.moved)return;
-      if(save)localWrite(actionKey,JSON.stringify(actionLayout));
-      else actionLayout=d.before;
-      positionActions();
-    }
-    actionRow.onpointerup=actionRow.onpointercancel=actionRow.onlostpointercapture=e=>{
-      if(e.pointerId===actionDrag?.id)endActionDrag(e.type==='pointerup');
-    };
-    actionRow.addEventListener('click',e=>{
-      if(suppressAction&&e.detail){e.preventDefault();e.stopImmediatePropagation();suppressAction=false;}
-    },true);
-    function resetActions(){
-      actionLayout={};localWrite(actionKey,null);positionActions();
-    }
-    actionHandle.ondblclick=resetActions;
-    actionHandle.onclick=e=>{if(!e.detail)resetActions();};
     // Restore every live control to its original slot before moving it to a new layout.
     function arrangeStage(){
       const desktop=wide&&!compact.matches&&!!document.createComment;
@@ -6456,11 +6371,7 @@
       wakeControls();
       closeVideoMenu();
       finishSlide();closeOptions();
-      endActionDrag(false);
-      for(const [el,marker] of stageMoves){
-        if(el.parentElement===actionRow)el.style.removeProperty('--action-offset');
-        marker.replaceWith(el);
-      }
+      for(const [el,marker] of stageMoves)marker.replaceWith(el);
       stageMoves.length=0;
       function move(el,container,before=null){
         const marker=document.createComment('player');
@@ -6483,14 +6394,13 @@
         if(sleeve)move(q('.timeline'),panel,q('.byline'));
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
-        for(const el of [save,q('.sound')])move(el,q('.deck-right'));
+        for(const el of [save,q('.sound'),actionRow])move(el,q('.deck-right'));
       }
       if(wide&&document.createComment){
         for(const el of actionItems)move(el,actionRow);
       }
       if(activePane!=='lyrics')setPane('lyrics');
       syncVideo();syncPanel();
-      if(wide)positionActions();
       layout();
       if(desktop&&editing&&screenMotion()){
         cancelStage();
@@ -9472,7 +9382,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
-      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();positionActions();animateStage('resize');}
+      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();placeTrackOptions();animateStage('resize');}
       q('.full path').setAttribute('d',isFull?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
       layout();
     }
@@ -10295,9 +10205,6 @@ h3{font-size:15px;margin:19px 0 10px}
           return;
         }
       }
-      if(k==='Escape'&&actionDrag){
-        e.preventDefault();e.stopImmediatePropagation();endActionDrag(false);return;
-      }
       if(k==='Escape'&&grip){
         e.preventDefault();e.stopImmediatePropagation();cancelGrip();return;
       }
@@ -10331,7 +10238,7 @@ h3{font-size:15px;margin:19px 0 10px}
       e.preventDefault();e.stopImmediatePropagation();
       if(!e.repeat){if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
-    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)positionActions();layout();};
+    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
     const update=()=>{
       if(stopped)return;
       mount();refresh();settings();syncVideo();paint();
