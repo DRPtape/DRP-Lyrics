@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,22 +23,18 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-b6JJDZ+rdXtBwuXi4oQAC6zIG+XOQqqV8vv6n16f4MqOW+of3L26xWKlV0inZkqL",
+  "drpIntegrity": "sha384-LIwrpwZFb19JhdfujYU9svCBKXn5f9LrHwirGCV36GKjKlW31L9Eu7YFY4vbkBW6",
   "drpNotes": [
-    "Клипы Spotify открываются быстрее и без лишних полей. При возврате видна обложка альбома.",
-    "Обновлены все 12 анимаций строк: Zoom больше не гасит текст, а Flip плавно меняет строки.",
-    "Исправлены подсчёт времени прослушивания и подсветка слов при паузе и перемотке."
+    "DRP Together"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Клипы Spotify открываются быстрее и без лишних полей. При возврате видна обложка альбома.",
-      "Обновлены все 12 анимаций строк: Zoom больше не гасит текст, а Flip плавно меняет строки.",
-      "Исправлены подсчёт времени прослушивания и подсветка слов при паузе и перемотке."
+      "Слушайте вместе в DRP. Создай комнату в верхней панели Spotify и поделись кодом.",
+      "Синхронизация треков, реакции и очередь. Ведущий может разрешить управление всем."
     ],
     "en": [
-      "Spotify videos open faster and fit their frame. Switching back restores the album cover.",
-      "All 12 line animations have been refined: Zoom keeps lyrics visible and Flip changes lines smoothly.",
-      "Fixed listening time tracking and word highlights when pausing or seeking."
+      "Listen together in DRP. Start a room from Spotify’s top bar and share the invite code.",
+      "Sync tracks, react and see what’s next. The host can allow everyone to control playback."
     ]
   }
 }
