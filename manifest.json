@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,10 +23,9 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-0GROg6hdSA6HasVHrv5vy5msyxnTukaOq1HZ6ePWpL38KTTeyZp+RvnJfMEuYqfj",
+  "drpIntegrity": "sha384-i9FqurHrzlDgwnDHYyq9wenz6/VMRoZo1m8BAv67dxnppaAYSwAXFJvNpmVgkDra",
   "drpNotes": [
-    "В «Кинотеатре» обложка стала компактнее. Меню «…» теперь внизу справа.",
-    "Управление плавно скрывается. Внизу остаётся тонкая шкала трека.",
-    "В разделе «Плеер» можно настроить движение фона, полоски загрузки текста и горячие клавиши."
+    "На нижней панели значки стали компактнее, а редактор открывается шестерёнкой.",
+    "Прежний вид кнопок можно вернуть в разделе «Плеер → Нижняя панель». Раскладка сохраняется."
   ]
 }

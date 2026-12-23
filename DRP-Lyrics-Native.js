@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.26.0 · Spicetify extension
+// DRP Lyrics Native 0.26.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.26.0';
+  const drpVersion='0.26.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.26.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.26.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -835,6 +835,8 @@
     const sourceHints={pax:'Paxsenix · слоги, бэк-вокал и дуэты',plus:'YouLy+ · разметка TTML',musixmatch:'RichSync, строки или текст',
       spotify:'Встроенные тексты Spotify',netease:'NetEase Cloud Music · YRC и LRC',lrclib:'Текст, строки и слова из Lyricsfile',
       unison:'Разметка сообщества · TTML'};
+    // One outline for the editor button, player tab and custom copies of the button.
+    const settingsGear='M10.45 2h3.1l.58 2.45 1.74.72 2.14-1.31 2.13 2.13-1.31 2.14.72 1.74L22 10.45v3.1l-2.45.58-.72 1.74 1.31 2.14-2.13 2.13-2.14-1.31-1.74.72L13.55 22h-3.1l-.58-2.45-1.74-.72-2.14 1.31-2.13-2.13 1.31-2.14-.72-1.74L2 13.55v-3.1l2.45-.58.72-1.74-1.31-2.14 2.13-2.13 2.14 1.31 1.74-.72ZM15.25 12a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 1 1 6.5 0Z';
     const tabs={
       text:['Лирика','Этот трек','Источник, синхронизация и правки','M3 5h17M3 10h9M3 15h6M18 17V9l3 1M18 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
       gallery:['Галерея','Галерея','Твои профили оформления','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
@@ -842,7 +844,7 @@
       sources:['Источники','Источники','Доступные версии текста','M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'],
       look:['Стиль','Оформление','Тема, шрифт и расположение строк','M12 3a9 9 0 1 0 0 18c5 0-2-6 4-6 7 0 7-12-4-12ZM7 11h.2M10 7.5h.2M15 7.5h.2M18 11h.2'],
       motion:['Движение','Движение','Прокрутка строк и подсветка слов','M2 14q4-8 9 0t10 0M3 8q4-7 9 0t9-1'],
-      player:['Плеер','Плеер','Кнопки, перемотка, обложка и синхронизация','M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
+      player:['Плеер','Плеер','Кнопки, перемотка, обложка и синхронизация',settingsGear],
       languages:['Языки','Языки','Язык интерфейса DRP Lyrics','M2 5h12M8 3v2M5 8q2 5 7 7M12 5Q10 13 3 16M12 21l5-13 5 13M14 17h6'],
       stats:['Аналитика','Твоя статистика','Время с открытым текстом на этом компьютере','M3 20h18M6 17V9M12 17V3M18 17v-6']
     };
@@ -985,7 +987,7 @@
       wordSpace:0,textWidth:100,edgeFade:16,motionPower:100,stagger:100,
       railWidth:100,railGap:100,railPad:9,railRadius:18,railOpacity:13,railLift:0,clockScale:100,idleSeconds:2.5,
       pauseDots:true,spinArt:false,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
-      idleProgress:true,ambientMotion:false,loadingLines:true,playerKeys:true,
+      minimalControls:true,idleProgress:true,ambientMotion:false,loadingLines:true,playerKeys:true,
       iconSize:100,timeMode:'auto',barContrast:22,barDensity:100,seekTime:true,
       speed:100,softness:100,glowPower:100,liftPower:100,wordOpacity:39,
       cardSize:18,cardHeight:214,cardRadius:14,cardFont:false,cardLens:true,
@@ -1220,6 +1222,8 @@
       group('Быстрые стили',quickLooks,'пресеты плеер сочетания примерка сбросить стиль'),
       group('Нижняя панель','<p class="panel-status"></p><button class="panel-open primary">Настроить панель</button>'+
         '<button class="panel-reset subtle" hidden>Вернуть стандартную панель</button>'+
+        toggle('minimalControls','Минималистичные кнопки')+
+        '<p>Компактные значки и белый круг на нижней панели. Раскладка сохраняется.</p>'+
         toggle('sideTools','Боковые элементы внизу')+'<p>В макетах с нижней панелью вернёт источник, сдвиг, лайк и громкость.</p>',
         'свободное перемещение кнопки добавить свои перенести цвет шрифт размер действие'),
       group('Расположение управления',grid('stage')+previewActions,'полный экран оформление компоновка кинотеатр рамка под обложкой монохром'),
@@ -3143,6 +3147,46 @@
     .live-controls>.timeline{padding-inline:10px}
     .live-controls:has(.panel-board){padding:0}
     .live-controls .panel-key{pointer-events:none}
+
+    /* A smaller drawing inside the existing hit target keeps the row and saved coordinates stable. */
+    :host(.wide.cinema.minimalControls) .deck .transport button:not(.play) svg,
+    :host(.wide.cinema.minimalControls) .panel-row>.panel-key.clear-key[data-finish=plain]:not([data-action=play]) svg{
+      width:clamp(min(56%,17px),43%,max(21px,38%));height:auto;aspect-ratio:1;stroke-width:1.75
+    }
+    :host(.wide.cinema.minimalControls) .panel-row>.panel-key.clear-key[data-finish=plain] svg{filter:none}
+    :host(.wide.cinema.minimalControls[data-buttons=disc]) .deck .transport .play,
+    :host(.wide.cinema.minimalControls) .panel-row>.panel-key.neutral-play{
+      background:radial-gradient(circle closest-side,#fff 82%,transparent calc(82% + 1px));box-shadow:none
+    }
+    :host(.wide.cinema.minimalControls[data-buttons=disc]) .deck .transport .play svg,
+    :host(.wide.cinema.minimalControls) .panel-row>.panel-key.neutral-play svg{
+      color:#0d0e10;width:clamp(min(48%,15px),31%,30px);height:auto;aspect-ratio:1;filter:none
+    }
+    :host(.wide.cinema.minimalControls) .panel-row>[data-action=play][data-finish=plain]:not(.clear-key) svg{
+      width:clamp(min(50%,15px),35%,34px);height:auto;aspect-ratio:1
+    }
+    :host(.wide.cinema.minimalControls) .transport :is(.shuffle,.repeat):not([aria-pressed=true],:hover,:focus-visible),
+    :host(.wide.cinema.minimalControls) .panel-row>.clear-key:is([data-action=shuffle],[data-action=repeat]):not([aria-pressed=true],:hover,:focus-visible){
+      opacity:.64
+    }
+    :host(.wide.cinema.minimalControls) :is(.deck,.live-controls) .clock{opacity:.68;font-weight:550}
+    :host(.wide.cinema.minimalControls) .deck-info .source-credit{font-size:clamp(10px,.65vw,12px);padding:7px 10px}
+    :host(.wide.cinema.minimalControls) .nudge{border-color:transparent;background:#ffffff12}
+    :host(.wide.cinema.minimalControls) .nudge button:not(:hover,:focus-visible){color:#ffffffab}
+    :host(.wide.cinema.minimalControls) .deck-right :is(.save,.mute,.swap,.edit,.full,.expand,.more,.video-trigger) svg{
+      width:clamp(15px,1vw,19px);height:clamp(15px,1vw,19px);stroke-width:1.8
+    }
+    :host(.wide.cinema.minimalControls) .deck-right :is(.mute,.swap,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
+    :host(.wide.cinema.minimalControls) .deck-right .expand svg{stroke-width:1.65}
+    @media(min-width:981px){
+      :host(.wide.cinema.minimalControls) .deck-right .sound{width:clamp(84px,6.6vw,120px);gap:9px}
+      :host(.wide.cinema.minimalControls) .deck-right .volume{--track-h:4px;--remaining:#ffffff30;--played:#fff}
+      :host(.wide.cinema.minimalControls) .deck-right .volume::-webkit-slider-thumb{transform:scale(.84)}
+      :host(.wide.cinema.minimalControls.showSound) .deck-right .track-tools{margin-left:clamp(6px,.65vw,14px)}
+      :host(.wide.cinema.minimalControls.showSound) .deck-right .track-tools:before{
+        content:"";position:absolute;left:calc(-1 * clamp(6px,.65vw,14px));top:29%;height:42%;width:1px;background:#ffffff29;pointer-events:none
+      }
+    }
     /* The picker and the transport use identical finishes. */
     :host(.wide[data-buttons=orbit]) .transport button.play,.drawer [data-value=orbit] .button-sample i{
       color:#fff;background:#161825;box-shadow:inset 0 0 0 1px #fff9,inset 0 0 0 3px #151524,inset 0 0 0 5px var(--accentColor)
@@ -3260,7 +3304,7 @@
           <span>Видео</span>
         </button>
         <button class="swap" aria-label="Переместить плеер влево"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"/></svg></button>
-        <button class="edit" title="Редактировать оформление и текст" aria-label="Редактировать оформление и текст" aria-controls="drp-editor" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+        <button class="edit" title="Редактировать оформление и текст" aria-label="Редактировать оформление и текст" aria-controls="drp-editor" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${settingsGear}"/></svg></button>
         <button class="full" title="На весь экран (F)" aria-label="На весь экран (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </header>
       <div id="card-palette" class="palette" role="group" aria-label="Цвет карточки Spotify" hidden>${palettes()}
@@ -3950,6 +3994,8 @@
     const languageKey=id+':language:v1';
     let english=localRead(languageKey)==='en';
     const englishLabels={
+  "Минималистичные кнопки": "Minimal buttons",
+  "Компактные значки и белый круг на нижней панели. Раскладка сохраняется.": "Compact icons and a white play button on the bottom bar. Keeps your layout.",
   "Плавное движение фона": "Gentle background motion",
   "Тонкая шкала при бездействии": "Thin progress bar when idle",
   "Полоски при загрузке текста": "Show lines while loading lyrics",
@@ -6149,7 +6195,7 @@
       const [r,g,b]=c.accentColor.slice(1).match(/../g).map(v=>parseInt(v,16));
       prop('button-ink',r*.299+g*.587+b*.114>141?'#101117':'#ffffff');
       for(const key of ['stage','rail','highlight','artShape'])host.setAttribute('data-'+key.toLowerCase(),look[key]);
-      for(const flag of ['showArtist','showAlbum','showShuffle','showRepeat','showClock','showSound','cardFont','cardLens','idleProgress','ambientMotion','loadingLines'])
+      for(const flag of ['showArtist','showAlbum','showShuffle','showRepeat','showClock','showSound','cardFont','cardLens','minimalControls','idleProgress','ambientMotion','loadingLines'])
         host.classList.toggle(flag,look[flag]);
       host.classList.toggle('accent-set',!!look.accentColor);
       loadFamily(look.face);
@@ -6684,7 +6730,7 @@
           size:number(a.size,26,112,disc?62:42),fontSize:number(a.fontSize,10,40,15),face:face(a.face),
           color:hex(a.color,disc?'#000000':'#ffffff'),fill:hex(a.fill,disc?'#ffffff':'#25252b'),
           finish:typeof a.finish==='string'&&Object.hasOwn(panelFinishes(),a.finish)?a.finish:'plain',
-          solid:typeof a.solid==='boolean'?a.solid:disc,radius:number(a.radius,0,56,56),
+          solid:typeof a.solid==='boolean'?a.solid:disc,keepClear:a.keepClear===true,radius:number(a.radius,0,56,56),
           x:pinned?clamp(a.x,0,1):null,y:pinned?clamp(a.y,0,1):null});
       }
       return {items,clockSize:number(input.clockSize,10,32,13),clockFace:face(input.clockFace),
@@ -6847,6 +6893,9 @@
       btn.style.borderRadius=a.radius+'px';btn.style.color=ink;
       btn.dataset.finish=a.finish;
       btn.classList.toggle('clear-key',!a.solid);
+      // Only plain, neutral play icons use the compact disc. Never rewrite saved colours or sizes.
+      const neutral=!a.solid&&!a.keepClear&&a.color.toLowerCase()==='#ffffff';
+      btn.classList.toggle('neutral-play',a.action==='play'&&!a.text&&a.finish==='plain'&&neutral);
       if(a.x!==null)putPanelKey(btn,a.x,a.y);
       btn._state=null;
     }
@@ -6965,6 +7014,7 @@
         }
         const a=panelDraft.items[picked];
         a[k]=v;
+        if(k==='solid')a.keepClear=!v;
         if(k==='fill'){a.solid=true;q('[data-pf=solid]').checked=true;}
         if(k==='text'||k==='action')writePanelOption(picked);
         stylePanelKey(a,panelNodes.get(a));explainInk(a);syncPanelIcons();keepToolsInView();
@@ -7761,6 +7811,10 @@
         if(q('.slim-end').textContent!==end)q('.slim-end').textContent=end;
       }
     }
+    function syncSeek(t,d){
+      seek.disabled=!d;seek.max=String(d||1);seek.value=String(clamp(t,0,d||0));
+      timing(t,d);
+    }
     function controls(t){
       if(!wide)return;
       const d=durationMs(), playing=read(()=>player()?.isPlaying(),false);
@@ -7775,10 +7829,7 @@
         label(q('.hero-play'),q('.play').title);
       }
       videoTime(t,playing);
-      if(!drag){
-        seek.disabled=!d;seek.max=String(d||1);seek.value=String(clamp(t,0,d||0));
-        timing(t,d);
-      }
+      if(!drag)syncSeek(t,d);
       if(!volumeDrag){
         volume.value=String(read(()=>player()?.getVolume(),.5));fill(volume);
       }
@@ -8079,7 +8130,7 @@
         if(stamp!==liveStamp||liveState?.look!==look||liveState?.rows!==rows||liveState?.panel!==shownPanel){
           liveStamp=stamp;
           const priorSnow=liveState?.snow;
-          liveSurface.className='live-surface '+(panelMode?'wide '+['showClock','showShuffle','showRepeat','custom-panel','cinema','side-tools','accent-set','flat','sleeve-seek'].filter(k=>host.classList.contains(k)).join(' '):
+          liveSurface.className='live-surface '+(panelMode?'wide '+['showClock','showShuffle','showRepeat','custom-panel','cinema','minimalControls','side-tools','accent-set','flat','sleeve-seek'].filter(k=>host.classList.contains(k)).join(' '):
             (liveMode==='mini'?'mini ':'')+(look.cardFont?'cardFont ':'')+(look.cardLens?'cardLens':''));
           for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
           liveSurface.classList.toggle('no-sweep',!look.sweep);
@@ -8348,7 +8399,11 @@
         if(space||(skip&&durationMs()>0)){
           e.preventDefault();e.stopImmediatePropagation();
           if(space){if(!e.repeat)player()?.togglePlay();}
-          else {manual=0;player()?.seek(clamp(progressMs()+skip,0,durationMs()));layout();}
+          else {
+            const d=durationMs(),targetMs=clamp(progressMs()+skip,0,d);
+            // A focused slider can receive the next key before the next animation frame.
+            manual=0;player()?.seek(targetMs);syncSeek(targetMs,d);layout();
+          }
           lastControls=-Infinity;
           return;
         }
