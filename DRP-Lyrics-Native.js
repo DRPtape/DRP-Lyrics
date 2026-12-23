@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.26.1 · Spicetify extension
+// DRP Lyrics Native 0.27.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.26.1';
+  const drpVersion='0.27.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.26.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.27.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -920,6 +920,8 @@
       '<button class="word-replay" aria-label="Повторить эффект слов" title="Повторить эффект слов">'+
       glyph('M3 5v6h6M3.3 11a9 9 0 1 1 2.2 7')+'</button></div><p class="word-status" role="status"></p>';
     choices.wordMotion=wordEffects;
+    const profileShortcut='<button type="button" class="profile-shortcut" title="Сохранить всё оформление плеера">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><b>Создать свой профиль</b></button>';
     const grid=k=>'<div class="choice-grid '+k+'">'+Object.entries(choices[k]).map(([value,o])=>{
       let sample='', name=o[0]||o.name;
       if(k==='artShape')sample=artThumb(value);
@@ -931,7 +933,7 @@
       if(k==='face')sample='<span class="type-sample" style="font-family:'+o[1].replaceAll('"','&quot;')+'">Аа</span>';
       if(k==='motion'||k==='wordMotion')sample=diagram(k,value);
       return '<button data-choice="'+k+'" data-value="'+value+'" aria-pressed="false">'+sample+'<b>'+name+'</b>'+(o.detail?'<small>'+o.detail+'</small>':'')+'</button>';
-    }).join('')+'</div>';
+    }).join('')+(['stage','artShape','rail','buttons','progress','timeMode'].includes(k)?profileShortcut:'')+'</div>';
     function range(k,label){
       const [a,b,s]=ranges[k];
       return '<label class="meter"><span>'+label+'<output data-for="'+k+'"></output></span><input type="range" aria-label="'+label+'" data-range="'+k+'" min="'+a+'" max="'+b+'" step="'+s+'"></label>';
@@ -986,7 +988,7 @@
       italic:false,tracking:0,leading:100,restScale:97,focus:40,pastOpacity:36,futureOpacity:36,
       wordSpace:0,textWidth:100,edgeFade:16,motionPower:100,stagger:100,
       railWidth:100,railGap:100,railPad:9,railRadius:18,railOpacity:13,railLift:0,clockScale:100,idleSeconds:2.5,
-      pauseDots:true,spinArt:false,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
+      pauseDots:true,spinArt:true,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
       minimalControls:true,idleProgress:true,ambientMotion:false,loadingLines:true,playerKeys:true,
       iconSize:100,timeMode:'auto',barContrast:22,barDensity:100,seekTime:true,
       speed:100,softness:100,glowPower:100,liftPower:100,wordOpacity:39,
@@ -1056,7 +1058,7 @@
         '<span class="mini-track" data-value="'+progress+'"><span class="track-sample"></span></span>'+
         '<span class="mini-keys" data-value="'+buttons+'">'+buttonSample(buttons)+'</span></span></span>'+label+'</button>';
     }).join('');
-    const quickLooks='<div class="combo-grid">'+playerOptions+'</div><p class="combo-help"></p>'+
+    const quickLooks='<div class="combo-grid">'+playerOptions+profileShortcut+'</div><p class="combo-help"></p>'+
       '<button class="combo-back subtle" hidden>Отменить примерку</button>';
     const gallery={drp:{name:'DRP Lyrics',accent:'#b9b0ff',top:'#525090',base:'#10162a',settings:{}}};
     // Preserve validated layouts from existing installations and imported profiles.
@@ -1093,15 +1095,20 @@
         '<input class="profile-name" maxlength="36" placeholder="Название профиля" aria-label="Название профиля">'+
         '<button class="profile-save">Сохранить</button><button class="profile-cancel" aria-label="Отменить ввод">×</button></div></div>'+
         '<div class="profile-hint" role="status"></div><button class="profile-undo" hidden>Отменить замену оформления</button>'+
-        '<div class="profile-list"></div></div>','стили пресеты дизайн темы сохранить профиль мои стили')+
+        '<div class="profile-list"></div></div>'+
+        '<p>Настройки и профили останутся на этом устройстве при переустановке из Marketplace.</p>','стили пресеты дизайн темы сохранить профиль мои стили')+
       winterGroup+group('Перенос профиля','<p>Скопируй настройки оформления или вставь код профиля с другого устройства.</p>'+
         '<div class="profile-line"><button class="profile-export">Показать код</button><button class="profile-import">Вставить код</button></div>'+
         '<div class="profile-transfer" hidden><textarea maxlength="32000" spellcheck="false" aria-label="Код профиля" placeholder="Вставь код профиля"></textarea>'+
         '<button class="profile-read subtle">Применить профиль</button><div class="transfer-hint" role="status"></div></div>','вставить импорт экспорт поделиться json')+'</div>';
-    function paintFields(keys){
-      return keys.map(k=>'<div class="paint-field"><label><input type="color" data-color="'+k+'" aria-label="'+paintLabels[k]+'"><span>'+paintLabels[k]+'</span></label>'+
-        '<input class="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="HEX · '+paintLabels[k]+'" data-hex="'+k+'">'+
-        '<button data-clear-color="'+k+'" title="Вернуть цвет темы" aria-label="Вернуть цвет темы · '+paintLabels[k]+'">↺</button></div>').join('');
+    function paintFields(keys,scope=''){
+      const prefix=scope?scope+'-':'';
+      return keys.map(k=>{
+        const name=scope==='seek'?'Цвет шкалы':paintLabels[k];
+        return '<div class="paint-field"><label><input type="color" data-'+prefix+'color="'+k+'" aria-label="'+name+'"><span>'+name+'</span></label>'+
+          '<input class="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="HEX · '+name+'" data-'+prefix+'hex="'+k+'">'+
+          '<button data-'+prefix+'clear-color="'+k+'" title="Вернуть цвет темы" aria-label="Вернуть цвет темы · '+name+'">↺</button></div>';
+      }).join('');
     }
     const colorHTML='<div data-page="colors">'+
       group('Строки и слова',paintFields(['activeColor','wordColor','pendingColor','pastColor','futureColor','lineGlowColor','wordGlowColor'])+range('wordOpacity','Неспетые слова'),'цвет текст караоке подсветка')+
@@ -1131,6 +1138,7 @@
       if(!Object.hasOwn(clean,'lineGlow')&&Object.hasOwn(clean,'glow'))clean.lineGlow=clean.glow;
       if(!Object.hasOwn(clean,'lineGlowPower')&&Object.hasOwn(clean,'glowPower'))clean.lineGlowPower=clean.glowPower;
       if(clean.stage==='service'&&(!clean.skin||clean.skin==='drp'))delete clean.stage;
+      if(!clean.barColor&&clean.customPanel&&clean.customPanel.lineColor!=='#ffffff')clean.barColor=clean.customPanel.lineColor;
       return clean;
     }
     const unisonCredit='<span class="unison-credit" hidden><a class="us-song" target="_blank" rel="noopener noreferrer">Unison</a> · '+
@@ -1231,7 +1239,8 @@
       group('Вид обложки',grid('artShape')+range('artRadius','Скругление углов')+range('discSize','Центр диска')+toggle('spinArt','Вращать во время музыки')+range('turnSeconds','Время оборота')+range('artGlow','Свет вокруг обложки')+range('artScale','Размер в макетах с нижней панелью')+toggle('showAlbum','Показывать альбом')+toggle('showArtist','Показывать исполнителя'),'пластинка обложка форма'),
       group('Панель управления',grid('rail')+toggle('showShuffle','Перемешивание')+toggle('showRepeat','Повтор')+toggle('showClock','Время трека')+toggle('showSound','Громкость'),'плеер кнопки стекло панель'),
       group('Кнопки плеера',grid('buttons')+range('iconSize','Размер значков')+toggle('showStop','Показывать кнопку «Стоп»'),'дизайн пауза следующий трек назад воспроизведение'),
-      group('Перемотка',grid('progress')+range('barSize','Толщина перемотки')+range('barContrast','Яркость остатка')+
+      group('Перемотка','<div class="seek-colors"><button data-ink="style">Цвета стиля</button><button data-ink="solid">Свой цвет</button></div>'+
+        paintFields(['barColor'],'seek')+grid('progress')+range('barSize','Толщина перемотки')+range('barContrast','Яркость остатка')+
         range('barDensity','Частота делений')+toggle('seekTime','Время под курсором'),'полоса прогресс трек шкала'),
       group('Справа от шкалы',grid('timeMode'),'время таймер остаток длина проценты'),
       group('Обложка',toggle('breathe','Уменьшать обложку на паузе')+toggle('backdrop','Фон из цветов обложки')+toggle('ambientMotion','Плавное движение фона')+'<button class="relocate subtle"></button>','плеер анимация расположение слева справа'),
@@ -2487,8 +2496,6 @@
     :host(.wide.custom-panel) .timeline .clock{
       font:650 var(--panel-time-size)/1.22 var(--panel-time-face);font-variant-numeric:tabular-nums;color:var(--panel-time-color)
     }
-    :host(.wide.custom-panel[data-progress]) .timeline .seek{--played:var(--panel-line)}
-    :host(.wide.custom-panel) .timeline .seek::-webkit-slider-thumb{background:var(--panel-line)}
     .panel-board{position:absolute;inset:0;pointer-events:none;z-index:3;transition:opacity .2s}
     .panel-row{position:absolute;left:0;top:0;max-width:100%;display:flex;align-items:center;
       justify-content:safe center;gap:min(3%,clamp(4px,1vw,24px));overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
@@ -2765,7 +2772,8 @@
     @media(max-width:365px){.look-scene .art-thumb{width:28%}.look-scene .button-sample>svg{width:6px}.drawer .artShape,.drawer .rail{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
     /* Transform the picture only. Keep the hit area, pause icon and drag anchor stationary. */
-    :host(.wide[data-artshape=cd]) .cover,.art-thumb[data-art=cd]{
+    :host(.wide[data-artshape=cd]) .cover:before{content:"";position:absolute;inset:0;pointer-events:none}
+    :host(.wide[data-artshape=cd]) .cover:before,.art-thumb[data-art=cd]{
       background:conic-gradient(from 25deg,#f9f8ff,#a5b2c4,#dbbcf1,#fdf5db,#b5e3fc,#eff0fc,#909bad,#ddcbff,#c2effa,#ffebda,#f9f8ff);
       border-radius:50%
     }
@@ -2784,10 +2792,20 @@
     :host(.wide.art-light) .cover{box-shadow:0 9px 22px -8px #0007,0 0 clamp(16px,3vw,72px) color-mix(in srgb,var(--accentColor) var(--art-glow),transparent)}
     @keyframes drp-record{to{rotate:1turn}}
     @media(prefers-reduced-motion:no-preference){
-      :host(.wide.spin-art:not(.calm):is([data-artshape=circle],[data-artshape=cd],[data-artshape=vinyl])) .cover .art{animation:drp-record var(--turn) linear infinite}
-      :host(.wide.spin-art:not(.calm)) .cover:is(.paused,:active) .art{animation-play-state:paused}
+      :host(.wide.spin-art:not(.calm):is([data-artshape=circle],[data-artshape=cd],[data-artshape=vinyl])) .cover .art,
+      :host(.wide.spin-art:not(.calm):is([data-artshape=cd],[data-artshape=vinyl])) .cover:before,
+      :host(.wide.spin-art.editing:not(.calm)) .drawer [aria-pressed=true] .art-thumb:is([data-art=vinyl],[data-art=cd],[data-art=circle]){
+        animation:drp-record var(--turn) linear infinite
+      }
+      :host(.wide.spin-art:not(.calm)) .cover:is(.paused,:active) .art,
+      :host(.wide.spin-art:not(.calm)) .cover:is(.paused,:active):before,
+      :host(.wide.spin-art.editing:not(.calm,.signal-on)) .drawer [aria-pressed=true] .art-thumb:is([data-art=vinyl],[data-art=cd],[data-art=circle]){
+        animation-play-state:paused
+      }
       .drawer button:enabled:hover .art-thumb{transform:translateY(-2px) scale(1.05)}
-      .drawer button:enabled:hover .art-thumb:is([data-art=vinyl],[data-art=cd]){transform:rotate(22deg)}
+      :host(:not(.calm)) .drawer button:enabled:hover:not([aria-pressed=true]) .art-thumb:is([data-art=vinyl],[data-art=cd],[data-art=circle]){
+        animation:drp-record 7s linear infinite
+      }
     }
     :host(.wide:not(.service)) .transport button svg{scale:var(--icon-size);transform-origin:center}
     :host(.wide[data-buttons=dark]) .transport button.play,.drawer [data-value=dark] .button-sample i{
@@ -3136,6 +3154,13 @@
       pointer-events:auto;overscroll-behavior:contain;justify-content:safe center
     }
     :host(.wide.cinema) :is(.panel-board,.live-controls) .panel-row{justify-content:safe center;gap:min(calc(clamp(4px,1vw,24px) * var(--rail-gap)),6%)}
+    /* Keep the seek bar full width. Only the backing follows the visible keys. */
+    :host(.wide.cinema:not(.custom-panel,[data-rail=bare])) .deck .transport,
+    :host(.wide.cinema:not([data-rail=bare])) :is(.panel-board,.live-controls) .panel-row:not(:empty){
+      width:max-content;max-width:100%;margin-inline:auto;
+      padding-block:max(8px,var(--rail-pad));padding-inline:calc(10px + var(--rail-pad));
+      gap:calc(clamp(6px,1vw,24px) * var(--rail-gap))
+    }
     :host(.wide:not(.cinema)) .view.moving:has(.transport) ~ .panel-board .panel-row{visibility:hidden}
     :host(.wide.controls-idle) .panel-row,:host(.wide.video-zoom) .panel-row{pointer-events:none}
 
@@ -3233,6 +3258,33 @@
     .progress [data-value=diamond] .track-sample:after{content:"";position:absolute;left:58%;top:50%}
     .progress :is([data-value=stripe],[data-value=tiles],[data-value=ruler],[data-value=triple],[data-value=horizon]) .track-sample{
       height:11px;margin-block:10px 13px
+    }
+    /* A color override changes the ink, not the shape or the unplayed part of the track. */
+    :host(.wide.solid-track[data-progress]) .timeline input.seek[type=range],
+    :host(.wide.solid-track) .second-seek input.slim-seek[type=range],
+    :host(.wide.solid-track) .drawer .progress .track-sample{--played:var(--seek-ink)}
+    :host(.wide.solid-track[data-progress]) .timeline input.seek::-webkit-slider-runnable-track,
+    :host(.wide.solid-track) .drawer .progress .track-sample{
+      background:linear-gradient(90deg,var(--played) var(--pos,58%),var(--remaining,#fff4) var(--pos,58%))
+    }
+    :host(.wide.solid-track) .drawer .progress .track-sample:after,
+    :host(.wide.solid-track[data-progress]) .timeline input.seek::-webkit-slider-thumb{background:var(--seek-ink)}
+    :host(.wide.solid-track[data-progress=beam]) .timeline input.seek::-webkit-slider-runnable-track,
+    :host(.wide.solid-track) .drawer .progress [data-value=beam] .track-sample{box-shadow:0 0 11px color-mix(in srgb,var(--seek-ink) 62%,transparent)}
+    :host(.wide.solid-track) .idle-progress i{background:color-mix(in srgb,var(--seek-ink) 42%,transparent)}
+    .drawer .seek-colors{display:flex;gap:4px;padding:4px;border-radius:12px;background:#0004}
+    .drawer .seek-colors button{flex:1;min-width:0;padding:7px 5px;border-radius:9px;color:#fffb;font-size:12px;font-weight:650}
+    .drawer .seek-colors button[aria-pressed=true]{color:white;background:#ffffff25}
+    .drawer .seek-colors+.paint-field{margin:6px 0 11px}
+    .drawer :is(.choice-grid,.combo-grid) button.profile-shortcut{
+      grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;
+      min-width:0;min-height:46px;padding:9px 5px;background:transparent;
+      box-shadow:none;border:1px dashed #ffffff47;border-radius:12px;color:#ffffffcb;text-align:center
+    }
+    .drawer .profile-shortcut svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round}
+    .drawer .profile-shortcut b{font-size:11.5px;line-height:1.25;text-wrap:balance}
+    .drawer :is(.choice-grid,.combo-grid) button.profile-shortcut:is(:hover,:focus-visible){
+      color:var(--green);border-color:currentColor;background:#ffffff06
     }
     .drawer .catalog-links{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
     .drawer .catalog-links a b{color:var(--link-ink,#ffadb7)}
@@ -3447,7 +3499,30 @@
     const all=selector=>Array.from(root.querySelectorAll(selector));
     const drawer=q('.drawer'),edit=q('.edit'),find=q('.find input'),draft=q('.draft'),notice=q('.notice');
     const lookKey=id+':look:v1',lyricKey=track=>id+':text:'+track,offsetKey=()=>id+':offset:'+uri;
-    const localRead=key=>read(()=>window.localStorage.getItem(key),'');
+    // Keep preferences in the local Spotify profile, outside Marketplace's install
+    // records and the extension's working keys. Never mirror lyrics, history or tokens.
+    const savedPrefix='saved-preferences:drp:v1:';
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|winter|sources|language|card-name|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|offset:spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const savedKey=key=>savedPrefix+key.slice(id.length+1);
+    function keepPreference(key,value){
+      if(!preferenceKey(key))return;
+      const saved=savedKey(key);
+      if(value===null)window.localStorage.removeItem(saved);
+      else if(window.localStorage.getItem(saved)!==value)window.localStorage.setItem(saved,value);
+    }
+    // Migrate existing preferences once per startup, including inactive layouts.
+    // The working copy always wins over a stale backup left by an older build.
+    read(()=>{
+      const store=window.localStorage;
+      for(const key of Object.keys(store)){
+        if(preferenceKey(key))read(()=>keepPreference(key,store.getItem(key)));
+        else if(key.startsWith(savedPrefix)){
+          const current=id+':'+key.slice(savedPrefix.length);
+          if(preferenceKey(current)&&store.getItem(current)===null)read(()=>store.setItem(current,store.getItem(key)));
+        }
+      }
+    });
+    const localRead=key=>read(()=>window.localStorage.getItem(key)??(preferenceKey(key)?window.localStorage.getItem(savedKey(key)):null),'');
     const embeddedFonts=new Map(),drafts=new Map();
     let editing=false,tab='gallery',draftTrack='',currentLines=[],artURL='',pageAnim=null;
     let look={...defaults}, overrides={};
@@ -3455,8 +3530,14 @@
     const quiet=()=>reduced.matches||look.calm;
     function localWrite(key,value){
       try{
-        if(value===null)window.localStorage.removeItem(key);
-        else window.localStorage.setItem(key,value);
+        if(value===null){
+          keepPreference(key,null);
+          window.localStorage.removeItem(key);
+        }else{
+          window.localStorage.setItem(key,value);
+          // A full store must not turn a successful save into a failed edit.
+          read(()=>keepPreference(key,value));
+        }
         q('.storage-warning').hidden=true;
         return true;
       }catch{
@@ -3702,6 +3783,7 @@
         if(!safeItem()||draftTrack!==uri)return;
         localWrite(offsetKey(),value===null?null:String(value));
       }else{
+        if(k==='barColor'&&overrides.customPanel)overrides.customPanel={...overrides.customPanel,lineColor:value||'#ffffff'};
         if(k==='theme')for(const key of ['topColor','baseColor','activeColor','wordColor','lineGlowColor','wordGlowColor'])delete overrides[key];
         if(k==='glow')overrides.lineGlow=look.lineGlow;
         if(k==='glowPower')overrides.lineGlowPower=look.lineGlowPower;
@@ -3709,6 +3791,7 @@
         localWrite(lookKey,JSON.stringify(overrides));
       }
       if(editing&&(k.startsWith('card')||k==='indicatorColor'))offerPreview('card');
+      if(editing&&k==='barColor')offerPreview('panel');
       if(wordOptions.has(k)){
         const finish=k==='wordMotion'?slideSelection(k):null;
         look[k]=overrides[k]??defaults[k];
@@ -3994,6 +4077,11 @@
     const languageKey=id+':language:v1';
     let english=localRead(languageKey)==='en';
     const englishLabels={
+  "Сохранить всё оформление плеера": "Save the full player design",
+  "Цвета стиля": "Style colors",
+  "Цвет шкалы": "Bar color",
+  "Вернуть цвет темы · Цвет шкалы": "Restore theme color · Bar color",
+  "Настройки и профили останутся на этом устройстве при переустановке из Marketplace.": "Settings and profiles stay on this device when you reinstall from Marketplace.",
   "Минималистичные кнопки": "Minimal buttons",
   "Компактные значки и белый круг на нижней панели. Раскладка сохраняется.": "Compact icons and a white play button on the bottom bar. Keeps your layout.",
   "Плавное движение фона": "Gentle background motion",
@@ -6112,6 +6200,10 @@
       const key=field.dataset.color;
       return {key,field,hex:q('[data-hex="'+key+'"]'),reset:q('[data-clear-color="'+key+'"]')};
     });
+    studioFields.push({key:'barColor',field:q('[data-seek-color]'),hex:q('[data-seek-hex]'),reset:q('[data-seek-clear-color]')});
+    for(const btn of all('[data-ink]'))btn.onclick=()=>{
+      adjust('barColor',btn.dataset.ink==='solid'?colorsOf(look).barColor:null);
+    };
     const designButtons=all('[data-design]');
     let selectedControl='play';
     const orderButtons=all('[data-control]');
@@ -6204,6 +6296,7 @@
     function syncStudio(){
       syncStyleTools();
       const colors=colorsOf(look);
+      for(const btn of all('[data-ink]'))btn.setAttribute('aria-pressed',String((btn.dataset.ink==='solid')===!!look.barColor));
       q('[data-choice="stage"][data-value="service"]').hidden=look.skin==='drp';
       for(const {key,field,hex,reset} of studioFields){
         if(field.value!==colors[key])field.value=colors[key];
@@ -6251,6 +6344,7 @@
     q('.reset-colors').onclick=()=>{
       const copy={...overrides};
       for(const key of Object.keys(paintLabels))delete copy[key];
+      if(copy.customPanel)copy.customPanel={...copy.customPanel,lineColor:'#ffffff'};
       useDesign(copy);
     };
     const createProfile=q('.new-profile'),profileForm=q('.profile-form'),saveProfile=q('.profile-save');
@@ -6268,6 +6362,12 @@
       createProfile.setAttribute('aria-expanded','false');profileHint.textContent='';
     }
     createProfile.onclick=()=>nameProfile();
+    for(const btn of all('.profile-shortcut'))btn.onclick=()=>{
+      find.value='';selectPage('gallery',false);
+      if(!profileForm.hidden&&!editedProfile)profileInput.focus();
+      else nameProfile();
+      profileForm.scrollIntoView({block:'nearest'});
+    };
     q('.profile-cancel').onclick=()=>{cancelProfile();createProfile.focus();};
     const profileTransfer=q('.profile-transfer'),codeField=q('.profile-transfer textarea'),transferHint=q('.transfer-hint');
     function profileCode(exporting){
@@ -6845,13 +6945,15 @@
     function positionPanelRow(){
       if(!shownPanel)return;
       if(!panelRow.childElementCount){
-        panelRow.style.width='';
+        panelRow.style.width=panelRow.style.maxWidth='';
         if(transport.style.minHeight)transport.style.minHeight='';
         return;
       }
       // Match the native slot, including when it sits beside the lyrics. Leave the
       // saved key sizes alone so they can grow back when the column gets wider.
-      const width=transport.offsetWidth+'px';
+      const fitted=host.classList.contains('cinema')&&look.rail!=='bare';
+      const limit=transport.offsetWidth+'px',width=fitted?'max-content':limit;
+      if(panelRow.style.maxWidth!==limit)panelRow.style.maxWidth=limit;
       if(panelRow.style.width!==width)panelRow.style.width=width;
       const h=panelRow.offsetHeight;
       if(transport.style.minHeight!==h+'px')transport.style.minHeight=h+'px';
@@ -6920,13 +7022,20 @@
       }
       stylePanelTime(panel);syncPanelIcons();
     }
+    let draftLineChanged=false;
+    function syncTrackInk(){
+      const solid=draftLineChanged&&panelDraft?panelDraft.lineColor:look.barColor;
+      host.classList.toggle('solid-track',!!solid);
+      host.style.setProperty('--seek-ink',solid||'var(--barColor)');
+    }
     function stylePanelTime(panel){
       host.style.setProperty('--panel-time-size',panel.clockSize+'px');
       loadFamily(panel.clockFace);host.style.setProperty('--panel-time-face',faces[panel.clockFace][1]);
       host.style.setProperty('--panel-time-color',panel.clockColor);
-      host.style.setProperty('--panel-line',panel.lineColor);
+      syncTrackInk();
     }
     function syncPanel(){
+      syncTrackInk();
       if(!document.createComment)return;
       host.classList.toggle('side-tools',look.sideTools);
       const panel=panelDraft||(wide&&!compact.matches?look.customPanel:null);
@@ -7010,6 +7119,7 @@
         const k=field.dataset.pf,v=field.type==='checkbox'?field.checked:field.type==='range'?+field.value:field.value;
         if(field.type==='range')q('[data-po='+k+']').textContent=v+' px';
         if(k.startsWith('clock')||k==='lineColor'){
+          if(k==='lineColor')draftLineChanged=true;
           panelDraft[k]=v;stylePanelTime(panelDraft);positionPanelRow();return;
         }
         const a=panelDraft.items[picked];
@@ -7087,6 +7197,7 @@
       if(!wide||compact.matches||panelDraft)return;
       if(!tools.childElementCount)initPanelTools();
       panelDraft=validPanel(look.customPanel)||starterPanel();
+      panelDraft.lineColor=colorsOf(look).barColor;
       closeOptions();finishSlide();showEditor(false);wakeControls();
       host.classList.add('panel-editing');
       tools.hidden=false;tools.style.left=tools.style.top='16px';
@@ -7097,12 +7208,15 @@
     function finishPanel(saveChanges,reopen=true){
       if(saveChanges){
         const customPanel=validPanel(panelDraft);
-        if(!customPanel||!localWrite(lookKey,JSON.stringify({...overrides,customPanel}))){
+        const saved={...overrides,customPanel};
+        if(draftLineChanged)saved.barColor=panelDraft.lineColor;
+        else if(customPanel&&!look.barColor)customPanel.lineColor='#ffffff';
+        if(!customPanel||!localWrite(lookKey,JSON.stringify(saved))){
           q('.panel-error').hidden=false;return;
         }
-        overrides.customPanel=customPanel;
+        overrides=saved;
       }
-      panelDraft=panelDrag=toolDrag=null;
+      draftLineChanged=false;panelDraft=panelDrag=toolDrag=null;
       tools.hidden=true;host.classList.remove('panel-editing','panel-moving');
       if(saveChanges)applyLook();else syncPanel();
       wakeControls();
@@ -7147,7 +7261,10 @@
     const lookFields=['artShape','buttons','progress','rail','spinArt','artGlow','barSize'];
     function comboValues(k){
       const [, ...values]=playerLooks[k];
-      return Object.fromEntries(lookFields.map((f,i)=>[f,values[i]]));
+      const style=Object.fromEntries(lookFields.map((f,i)=>[f,values[i]]));
+      // A square cover has no rotation. Selecting it must not disable later records.
+      if(!style.spinArt)delete style.spinArt;
+      return style;
     }
     function updateStyle(values){
       for(const [k,v] of Object.entries(values)){
@@ -7273,7 +7390,10 @@
     seek.onpointermove=seek.onpointerenter=seekPreview;
     seek.onpointerleave=seek.onpointerup=seek.onlostpointercapture=()=>{seekTip.hidden=true;};
     const listenKey=id+':listening:v1',statsPage=q('[data-page=stats]');
-    let listen=listeningLog(read(()=>JSON.parse(localRead(listenKey))));
+    const analyticsKey=id+':analytics-enabled:v1';
+    const storedLog=read(()=>JSON.parse(localRead(listenKey)));
+    let listen=listeningLog(storedLog||{enabled:localRead(analyticsKey)!=='off'});
+    if(storedLog&&localRead(analyticsKey)!==(listen.data.enabled?'on':'off'))localWrite(analyticsKey,listen.data.enabled?'on':'off');
     let statsDirty=false,statsWrite=0,statsPaint=0,nextSample=0,inSight=!window.IntersectionObserver;
     const sight=window.IntersectionObserver?new window.IntersectionObserver(entries=>{
       inSight=entries[entries.length-1]?.isIntersecting===true;
@@ -7369,6 +7489,7 @@
       if(editing&&!statsPage.hidden&&now-statsPaint>=1000){statsPaint=now;renderListening();}
     }
     q('.stat-enable').onchange=e=>{
+      localWrite(analyticsKey,e.target.checked?'on':'off');
       listen.data.enabled=e.target.checked;statsDirty=true;endSample();renderListening();
     };
     function confirmErase(show){
@@ -8095,7 +8216,8 @@
         wrap.style.height=host.clientHeight+'px';
       }else{
         if(transport.closest('.deck')&&!shownPanel)wrap.classList.add('deck');
-        Object.assign(keys.style,{position:'relative',transform:'none',width:'100%',maxHeight:'none',margin:'0'});
+        const fit=host.classList.contains('cinema')&&look.rail!=='bare';
+        Object.assign(keys.style,{position:'relative',transform:'none',width:fit?'max-content':'100%',maxWidth:'100%',maxHeight:'none',margin:'0 auto'});
         wrap.append(timeline,keys);
       }
       const canvas=document.createElement('section'),weather=winterLayer.cloneNode(true);
@@ -8107,7 +8229,7 @@
     }
     function fitPreview(){
       const panelMode=liveMode==='panel',pinned=panelMode&&shownPanel&&panelBoard.childElementCount>1;
-      const w=panelMode?(pinned?host.clientWidth:Math.max(1,(shownPanel?panelRow:transport).offsetWidth)):
+      const w=panelMode?(pinned?host.clientWidth:Math.max(1,transport.offsetWidth,q('.timeline').offsetWidth)):
         liveMode==='mini'?410:clamp(spacer?.clientWidth||408,265,580);
       liveSurface.style.width=w+'px';
       liveSurface.style.height=liveMode==='mini'?'300px':'auto';
@@ -8132,6 +8254,7 @@
           const priorSnow=liveState?.snow;
           liveSurface.className='live-surface '+(panelMode?'wide '+['showClock','showShuffle','showRepeat','custom-panel','cinema','minimalControls','side-tools','accent-set','flat','sleeve-seek'].filter(k=>host.classList.contains(k)).join(' '):
             (liveMode==='mini'?'mini ':'')+(look.cardFont?'cardFont ':'')+(look.cardLens?'cardLens':''));
+          liveSurface.classList.toggle('solid-track',panelMode&&host.classList.contains('solid-track'));
           for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
           liveSurface.classList.toggle('no-sweep',!look.sweep);
           liveSurface.classList.toggle('loadingLines',look.loadingLines);
