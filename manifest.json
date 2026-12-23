@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,20 +23,20 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-lQtswYM+uHJGCGfEY5QgM1N1u6OsBMvscUZzmRauSVMhw54wO0axujvI709PmelT",
+  "drpIntegrity": "sha384-UR4at1l38D6+NiHheRUkjnBioZfawcWVzqDn3TNybElTd3LkPVb92gMFMyVbUJg7",
   "drpNotes": [
-    "DRP · Mini window controls"
+    "DRP · Standalone lyrics"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Измени размер мини-окна за угол справа внизу. Положение и размер сохраняются.",
-      "Сверху можно настроить прозрачность фона. Для прозрачности всего окна Windows нужен DRP Connect 0.33+.",
-      "Shift + клик по кнопке мини-окна откроет его внутри Spotify."
+      "Расширение работает без фоновой программы. Убраны проверка подключения и ввод кода для источников.",
+      "NetEase подключается напрямую, SoundCloud работает по ссылке. Отдельных источников VK и Musixmatch больше нет.",
+      "Размер и положение мини-окна сохраняются. Прозрачный фон доступен внутри Spotify по Shift + клику."
     ],
     "en": [
-      "Resize the mini window from its bottom-right corner. It remembers its position and size.",
-      "Adjust background transparency at the top. Full window transparency on Windows requires DRP Connect 0.33+.",
-      "Shift + click the mini window button to float the lyrics inside Spotify."
+      "No background app is needed. Connection checks and pairing codes have been removed.",
+      "NetEase connects directly. SoundCloud uses a track link. VK and Musixmatch are no longer separate sources.",
+      "The mini window remembers its size and position. Shift + click opens it with adjustable opacity inside Spotify."
     ]
   }
 }

@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.33.0 · Spicetify extension
+// DRP Lyrics Native 0.34.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.33.0';
+  const drpVersion='0.34.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -131,31 +131,7 @@
     return rows;
   }
 
-  // Musixmatch RichSync uses seconds relative to the beginning of each line.
-  function parseRichSync(lines){
-    if(!Array.isArray(lines)||lines.length>3000)return [];
-    const rows=[];
-    for(const r of lines){
-      if(!Number.isFinite(r?.ts)||r.ts<0||!Array.isArray(r.l)||r.l.length>5000)continue;
-      const time=Math.round(r.ts*1000),end=Math.round(r.te*1000);
-      const words=[];
-      let content='';
-      for(const part of r.l){
-        if(typeof part?.c!=='string'||!Number.isFinite(part.o))continue;
-        content+=part.c;
-        if(part.c.trim())words.push({text:part.c,time:time+Math.round(part.o*1000)});
-      }
-      words.forEach((w,i)=>{
-        const until=words[i+1]?.time??end;
-        if(until>w.time)w.end=until;
-      });
-      const text=typeof r.x==='string'&&r.x.trim()?r.x.trim():content.trim();
-      if(text)rows.push({time,end,text,words});
-    }
-    return rows;
-  }
-
-  const sourceOrder=['pax','plus','musixmatch','spotify','netease','lrclib','unison','soundcloud','vk'];
+  const sourceOrder=['pax','plus','spotify','netease','lrclib','unison','soundcloud'];
   // Public track permalinks only. Never persist or forward sharing parameters or private links.
   function soundcloudLink(raw){
     if(typeof raw!=='string'||raw.length>2048)return '';
@@ -174,9 +150,9 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.33.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.34.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
-    let appleNext=0,netBlocked=false;
+    let appleNext=0;
     const trim=s=>typeof s==='string'?s.trim():'';
     const norm=s=>trim(s).toLowerCase().replace(/ё/g,'е').normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     // Only release labels and guest credits are optional. Keep live, remix,
@@ -307,37 +283,6 @@
       if(s.length>4000000)throw Error('Too large');
       return JSON.parse(s);
     }
-    // The optional connector is local. Only a temporary session code crosses this boundary.
-    async function local(path,code,signal,track){
-      const desktop=code==='desktop';
-      if(!(desktop&&path==='mini-window')&&(!['status','musixmatch','netease','netease-song','soundcloud','vk','vk-lyrics'].includes(path)||(!desktop&&!/^[a-f0-9]{20}$/.test(code))))throw Error('auth');
-      const body=path==='mini-window'?track:track?{title:track.title,artist:track.artist,duration:track.duration}:{};
-      if(path==='netease-song'||path==='vk-lyrics')body.songId=track.songId;
-      const res=await io.fetch('http://127.0.0.1:17963/'+path,{
-        method:'POST',signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-        headers:{'Content-Type':'application/json',...(desktop?{'X-DRP-Desktop':'1'}:{'X-DRP-Session':code})},body:JSON.stringify(body)
-      });
-      if(res.status===403)throw Error('auth');
-      if(!res.ok)throw Error('error');
-      const raw=await res.text();
-      if(raw.length>1500000)throw Error('error');
-      const obj=JSON.parse(raw);
-      if(obj?.error){
-        if(obj.error==='limited'){
-          const provider=path==='vk-lyrics'?'vk':path==='netease-song'?'netease':path;
-          cooldown.set(provider,Date.now()+(provider==='netease'?1200:60000));
-        }
-        throw Error(obj.error);
-      }
-      return obj;
-    }
-    function safeLink(raw,domains){
-      try{
-        const u=new URL(raw);
-        if(u.protocol==='https:'&&domains.includes(u.hostname)&&!u.port&&!u.username&&!u.password)return u.href;
-      }catch{}
-      return '';
-    }
     async function appleSong(t,ctx){
       const tag=JSON.stringify([t.uri,t.title,t.artist,t.album,t.duration,!!ctx.prefer]);
       let saved=appleCache.get(tag);
@@ -406,41 +351,18 @@
     const adapters={
       async soundcloud(t,ctx){
         const link=soundcloudLink(t.scLink);
-        let songs;
-        if(link){
-          const data=await web('https://soundcloud.com/oembed?format=json&url='+encode(link),ctx);
-          if(!data)return [];
-          const artist=trim(data.author_name),title=trim(data.title),suffix=' by '+artist;
-          songs=[{artist,title:title.endsWith(suffix)?title.slice(0,-suffix.length):title,description:data.description,url:link}];
-        }else songs=(await local('soundcloud',ctx.code,ctx.signal,t)).items;
-        let best=[],strength=-1;
-        for(const row of (Array.isArray(songs)?songs:[]).slice(0,15)){
-          let score=match(t,row);
-          const credit=trim(row?.title).match(/^(.+?)\s+[-–—]\s+(.+)$/);
-          if(credit&&score<0)score=match(t,{...row,artist:credit[1],title:credit[2]});
-          if(score<0)continue;
-          const lines=descriptionLyrics(row.description,t);
-          const quality=grade(lines)*20+score;
-          if(lines.length&&quality>strength){
-            best=lines;strength=quality;ctx.info.url=soundcloudLink(row.url);
-          }
+        if(!link)return [];
+        const data=await web('https://soundcloud.com/oembed?format=json&url='+encode(link),ctx);
+        if(!data)return [];
+        const artist=trim(data.author_name),title=trim(data.title),suffix=' by '+artist;
+        const row={artist,title:title.endsWith(suffix)?title.slice(0,-suffix.length):title};
+        if(match(t,row)<0){
+          const credit=row.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+          if(!credit||match(t,{artist:credit[1],title:credit[2]})<0)return [];
         }
-        return best;
-      },
-      async vk(t,ctx){
-        const {items}=await local('vk',ctx.code,ctx.signal,t);
-        if(!Array.isArray(items))return [];
-        const matches=items.slice(0,15).filter(r=>Number.isSafeInteger(r?.lyrics_id)&&r.lyrics_id>0)
-          .map(row=>({id:row.lyrics_id,score:match(t,row)})).filter(row=>row.score>=0).sort((a,b)=>b.score-a.score);
-        // Duplicate releases can have an empty lyric entry. Try only strictly matched, distinct IDs.
-        const ids=[...new Set(matches.map(row=>row.id))].slice(0,3);
-        for(const songId of ids){
-          if(ctx.signal.aborted)throw Error('Cancelled');
-          const answer=await local('vk-lyrics',ctx.code,ctx.signal,{...t,songId});
-          const lines=submittedLyrics(answer.text,t);
-          if(lines.length)return lines;
-        }
-        return [];
+        const lines=descriptionLyrics(data.description,t);
+        if(lines.length)ctx.info.url=link;
+        return lines;
       },
       async pax(t,ctx){
         await appleSong(t,ctx);
@@ -489,20 +411,7 @@
         return best;
       },
       async netease(t,ctx){
-        // Some browser builds enforce CORS. In that case use the paired loopback
-        // connector only. No account data or metadata is sent through a relay.
-        async function request(path,songId){
-          if(ctx.connectorNet)return local(songId?'netease-song':'netease',ctx.code,ctx.signal,{...t,songId});
-          if(netBlocked&&!ctx.force)throw Error('connector');
-          try{
-            const result=await web('https://music.163.com/api/'+path,ctx);
-            netBlocked=false;
-            return result;
-          }catch(e){
-            if(!ctx.signal.aborted&&e.name==='TypeError'){netBlocked=true;throw Error('connector');}
-            throw e;
-          }
-        }
+        const request=path=>web('https://music.163.com/api/'+path,ctx);
         const search=await request('cloudsearch/pc?s='+encode(t.artist+' '+t.title)+'&type=1&limit=12&offset=0');
         if(search&&search.code!==200)throw Error('error');
         const songs=search?.result?.songs;
@@ -514,7 +423,7 @@
           if(score>best){best=score;id=row.id;}
         }
         if(!id)return [];
-        const data=await request('song/lyric/v1?id='+id+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1',id);
+        const data=await request('song/lyric/v1?id='+id+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1');
         if(data&&data.code!==200)throw Error('error');
         if(data?.nolyric)return [];
         const yrc=normalize(parseYRC(data?.yrc?.lyric),t);
@@ -537,16 +446,6 @@
         const decoded=row.format==='ttml'?parseTTML(row.lyrics):row.format==='lrc'?parsedLrc(row.lyrics):
           row.format==='plain'?plain(row.lyrics):[];
         return normalize(decoded,t);
-      },
-      async musixmatch(t,ctx){
-        const row=await local('musixmatch',ctx.code,ctx.signal,t);
-        if(match(t,row)<0||(!trim(row?.text)&&!Array.isArray(row?.rich)))return [];
-        const url=safeLink(row.url,['www.musixmatch.com','musixmatch.com']);
-        const pixel=safeLink(row.pixel,['tracking.musixmatch.com']);
-        if(!url||!pixel||!trim(row.copyright)||row.restricted||row.copyright.length>3000)throw Error('restricted');
-        Object.assign(ctx.info,{url,pixel,rights:row.copyright});
-        if(row.rich){ctx.info.via='RichSync';return normalize(parseRichSync(row.rich),t);}
-        return normalize(row.synced?parsedLrc(row.text):plain(row.text),t);
       },
       async spotify(t,ctx){
         const id=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
@@ -596,8 +495,7 @@
     function start(track,config,emit,force=false){
       const pending=new Set(),answers={},states={},details={};
       let cancelled=false;
-      const available=key=>config[key]&&(!['musixmatch','vk','soundcloud'].includes(key)||config.code||
-        key==='soundcloud'&&soundcloudLink(track.scLink));
+      const available=key=>config[key]&&(key!=='soundcloud'||soundcloudLink(track.scLink));
       const cacheKey=key=>trackKey(track,key,config);
       let preview=null,earlyTimer=0,earlySpotify=null,finished=false;
       const passed=(rows,info)=>grade(rows)>=target&&(!config.preferOriginal||!(info?.masked||info?.edited));
@@ -623,12 +521,12 @@
         let timer;
         const deadline=new Promise((_,reject)=>{
           controller.signal.addEventListener('abort',()=>reject(Error('Cancelled')),{once:true});
-          timer=setTimeout(()=>controller.abort(),io.timeout||({pax:9000,plus:7500,musixmatch:17500,netease:9500,vk:10000}[key]||6400));
+          timer=setTimeout(()=>controller.abort(),io.timeout||({pax:9000,plus:7500,netease:9500}[key]||6400));
         });
         const info={};
         try{
-          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,code:config.code,prefer:config.preferOriginal,
-            connectorNet:config.connectorNet,force:force||manual,info}),deadline]);
+          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,prefer:config.preferOriginal,
+            info}),deadline]);
           if(cancelled||finished&&!manual&&key==='spotify')return;
           info.masked=masked(result);
           if(provisional){
@@ -638,13 +536,12 @@
             states[key]=result.length?'ready':'empty';
           }
           cache.delete(mark);
-          if(!['musixmatch','soundcloud','vk'].includes(key))cache.set(mark,{rows:result,info,until:Date.now()+(result.length?1800000:120000)});
+          if(key!=='soundcloud')cache.set(mark,{rows:result,info,until:Date.now()+(result.length?1800000:120000)});
           while(cache.size>72)cache.delete(cache.keys().next().value);
         }catch(err){
           if(cancelled||finished&&!manual&&key==='spotify')return;
           if(key==='pax'&&info.url)details[key]=info;
-          states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':
-            ['auth','restricted','connector','permission'].includes(err.message)?err.message:'error';
+          states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':'error';
         }finally{
           clearTimeout(timer);pending.delete(controller);
         }
@@ -716,8 +613,7 @@
       };
       return cancel;
     }
-    return {start,warm,grade,rank,connect:(code,signal)=>local('status',code,signal),
-      miniOpacity:(bounds,signal)=>local('mini-window','desktop',signal,bounds),
+    return {start,warm,grade,rank,
       clear:()=>{cache.clear();appleCache.clear();}};
   }
   // Guard against seek jumps, standby, source swaps and duplicated paint callbacks.
@@ -942,11 +838,11 @@
     const ranges={wordPower:[10,160,1,' %'],wordSpeed:[50,200,1,' %'],wordEdge:[0,180,1,' %'],lineGlowPower:[0,200,1,' %'],size:[26,128,1,' px'],space:[0,1.5,.05,' em'],offset:[-5000,5000,50,' мс']};
     const choices={face:faces,theme:themes,weight:weights,align:aligns,motion:motionsByName,stage:layouts,buttons:buttonDesigns,progress:trackDesigns,cardTheme:cardThemes};
     const glyph=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
-    const providers={pax:'Apple Music',plus:'Apple Music (LyricsPlus)',musixmatch:'Musixmatch',spotify:'Spotify',
-      netease:'NetEase',lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud',vk:'VK Музыка'};
-    const sourceHints={pax:'Paxsenix · слоги, бэк-вокал и дуэты',plus:'YouLy+ · разметка TTML',musixmatch:'RichSync, строки или текст',
+    const providers={pax:'Apple Music',plus:'Apple Music (LyricsPlus)',spotify:'Spotify',
+      netease:'NetEase',lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud'};
+    const sourceHints={pax:'Paxsenix · слоги, бэк-вокал и дуэты',plus:'YouLy+ · разметка TTML',
       spotify:'Встроенные тексты Spotify',netease:'NetEase Cloud Music · YRC и LRC',lrclib:'Текст, строки и слова из Lyricsfile',
-      unison:'Разметка сообщества · TTML',soundcloud:'Текст из описания автора',vk:'Текст из каталога VK Музыки'};
+      unison:'Разметка сообщества · TTML',soundcloud:'Текст из описания автора'};
     // One outline for the editor button, player tab and custom copies of the button.
     const settingsGear='M10.45 2h3.1l.58 2.45 1.74.72 2.14-1.31 2.13 2.13-1.31 2.14.72 1.74L22 10.45v3.1l-2.45.58-.72 1.74 1.31 2.14-2.13 2.13-2.14-1.31-1.74.72L13.55 22h-3.1l-.58-2.45-1.74-.72-2.14 1.31-2.13-2.13 1.31-2.14-.72-1.74L2 13.55v-3.1l2.45-.58.72-1.74-1.31-2.14 2.13-2.13 2.14 1.31 1.74-.72ZM15.25 12a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 1 1 6.5 0Z';
     const tabs={
@@ -1052,7 +948,7 @@
     }
     const toggle=(k,label)=>'<label class="setting-switch">'+label+'<input type="checkbox" role="switch" data-flag="'+k+'"></label>';
     const sourceRows=sourceOrder.map((k,i)=>{
-      const name=providers[k],word=!['spotify','soundcloud','vk'].includes(k);
+      const name=providers[k],word=!['spotify','soundcloud'].includes(k);
       const arrow=(dir,title,path)=>'<button data-move="'+dir+'" title="'+title+'" aria-label="'+name+' · '+title+'">'+glyph(path)+'</button>';
       return '<div class="setting-switch source-option" data-source="'+k+'"><span class="rank">'+(i+1)+'</span>'+
         '<button data-pick="'+k+'" disabled><b>'+name+(word?' <em title="Возможна синхронизация по словам">WORD</em>':'')+'</b>'+
@@ -1373,20 +1269,13 @@
         '<p>Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.</p>','слова строки приоритет режим синхронизация цензура'),
       group('Источники · сверху вниз','<div class="source-list">'+sourceRows+'</div>'+
         '<p class="source-help">WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.</p>'+
-        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud vk music вк музыка'),
+        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud'),
       group('SoundCloud','<p>Вставь публичную ссылку на эту песню. Ищем раздел с текстом в описании автора. Ключ не нужен.</p>'+
         '<input class="sc-address" type="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://soundcloud.com/artist/track" aria-label="Ссылка на трек SoundCloud">'+
         '<div class="draft-actions"><button class="sc-apply primary">Загрузить текст</button><button class="sc-remove subtle">Убрать ссылку</button></div>'+
         '<p class="sc-result" role="status"></p>','саундклауд ссылка текст lyrics link'),
       group('Открыть в браузере','<div class="catalog-links">'+
         '<a class="apple-link" target="_blank" rel="noopener noreferrer"><b>Apple Music ↗</b><small>Найти песню</small></a>'+catalogCards+'</div>','каталог ссылки аннотации'),
-      group('Подключение на этом ПК','<label class="setting-switch">Автоподключение<input type="checkbox" class="auto-pair" role="switch"></label>'+
-        '<p class="auto-status" role="status"></p><p class="auto-hint">DRP Connect подключается из трея. Для NetEase ключ не нужен.</p>'+
-        '<button class="pair-manual subtle">Ввести код вручную</button>'+
-        '<input class="pair-code" type="password" maxlength="20" placeholder="Код сеанса" autocomplete="off" aria-label="Код сеанса DRP">'+
-        '<button class="pair-button subtle">Подключить</button><p class="pair-notice" role="status"></p>'+
-        '<p>Для NetEase ключ не нужен. Для Musixmatch введи API-ключ в DRP Connect. Сервис учитывает просмотры текста.</p>'+
-        '<p>Для поиска в SoundCloud нужен токен OAuth. Для VK Музыки нужен токен с доступом к аудио. Введи их в DRP Connect в разделе «Ключи и токены».</p>','musixmatch ключ код подключение автоподключение netease drp connect soundcloud vk music вк музыка'),
       group('Данные','<p>Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.</p>','кэш сеть'),
       '</div><div data-page="text">',
       group('Сейчас играет','<div class="track-summary"><div class="track-art">'+glyph('M9 17V6l10-2v11M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M19 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0')+'<img class="track-cover" alt="" hidden></div>'+
@@ -1394,7 +1283,7 @@
       group('Источник текста','<div class="quick-grid" role="group" aria-label="Выбор источника">'+quickSources+'</div>'+
         '<button class="compare-all">'+glyph('M20.5 10A8.5 8.5 0 0 0 5 7L3 10M3 4v6h6M3.5 14A8.5 8.5 0 0 0 19 17l2-3m0 6v-6h-6')+'<span>Проверить все источники</span></button>'+
         '<div class="quick-info"><p class="quick-status" role="status"><span></span><a class="via-credit" href="https://lrc.red/" hidden target="_blank" rel="noopener noreferrer">lrc.red ↗</a></p><button class="manage-sources">Настроить '+glyph('M9 5l7 7-7 7')+'</button></div>'+
-        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus musixmatch spotify netease lrclib unison soundcloud vk music вк музыка'),
+        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus spotify netease lrclib unison soundcloud'),
       group('Редактирование и импорт','<div class="draft-box"><textarea class="draft" aria-label="Текст текущей песни" spellcheck="false" maxlength="512000" placeholder="Вставь текст песни или перетащи файл сюда&#10;&#10;По строкам&#10;[00:12.30] Первая строка&#10;[00:15.10] Вторая строка&#10;&#10;По словам&#10;[00:12.30] &lt;00:12.30&gt;Первое &lt;00:12.70&gt;слово"></textarea>'+
         '<div class="draft-meta"><span class="draft-kind"></span><span class="draft-count"></span></div></div>'+
         '<div class="line-tools"><button class="stamp-minus" title="На 100 мс раньше">−100 мс</button><button class="stamp-now">Время трека</button><button class="stamp-plus" title="На 100 мс позже">+100 мс</button></div>'+
@@ -1666,7 +1555,7 @@
     }
     .source-option input:disabled{opacity:.4;cursor:default}
     .provider-name{display:block;font-size:16px;margin-bottom:4px}
-    .drawer .sc-address,.drawer .pair-code{width:100%;margin-top:12px;background:#0003;border:1px solid #fff2;border-radius:8px;cursor:text;color:#fff;padding:10px}
+    .drawer .sc-address{width:100%;margin-top:12px;background:#0003;border:1px solid #fff2;border-radius:8px;cursor:text;color:#fff;padding:10px}
     .drawer .sc-address{display:block;min-width:0;box-sizing:border-box;font:inherit;font-size:13px}
     .drawer .sc-result:not(:empty){margin-top:8px}
     .catalog-links{display:grid}
@@ -1675,16 +1564,7 @@
     .catalog-links a:not([href]){opacity:.42}
     .catalog-links small{display:block;color:#fffb;font-size:11.5px;margin-top:3px}
     .apple-link b{color:#ffacbd}
-    .drawer .pair-notice:not(:empty){color:#e6e6e6}
     .drawer .source-option-line{margin-top:12px;border-top:1px solid #ffffff14}
-    .drawer .auto-status{font-weight:700;color:#c7c9d0}
-    .drawer .auto-status[data-ready="true"]{color:#74e9a1}
-    .drawer .auto-hint,.drawer .pair-manual{margin-top:9px}
-    .drawer .pair-manual{width:100%}
-    .drawer .pair-button+p,.drawer .pair-button+p+p{margin-top:9px}
-    .mx-credit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11px;line-height:1.35;color:white;margin-top:6px;max-height:14vh;overflow:auto;overflow-wrap:anywhere}
-    .mx-credit span{flex:1 1 158px}
-    .mx-credit img{display:block;width:119px;filter:invert(1)}
     @media(max-width:420px){:host(.wide) header{gap:5px}:host(.wide) header strong{font-size:13px}}
     :host(.wide) .edit{display:flex;width:36px;height:36px}
     .edit svg{width:20px;height:20px}
@@ -3640,10 +3520,6 @@
         </button>
       </div>
       <div class="idle-progress" aria-hidden="true" hidden><i></i></div>
-      <div class="mx-credit" hidden>
-        <a target="_blank" rel="noopener noreferrer"><img alt="Lyrics powered by Musixmatch" referrerpolicy="no-referrer"></a>
-        <span></span>
-      </div>
       <div class="video-layer" hidden>
         <div class="video-picture"></div>
         <div class="video-status" role="status"></div>
@@ -4170,7 +4046,6 @@
       return String(Math.floor(t/60000)).padStart(2,'0')+':'+String(Math.floor(t/1000)%60).padStart(2,'0')+'.'+String(t%1000).padStart(3,'0');
     }
     function asText(lines=currentLines){
-      if(lines?.length&&lines===choicesForTrack.musixmatch)return '';
       return lines.map(row=>{
         if(!Number.isFinite(row.time))return row.text;
         return '['+stamp(row.time)+'] '+row.text;
@@ -4187,8 +4062,7 @@
       if(changed||!drafts.has(uri)){
         draft.value=ok?(drafts.get(uri)??asText()):'';
         draft.scrollTop=0;
-        notice.textContent=drafts.has(uri)?'Черновик ещё не сохранён.':
-          currentLines===choicesForTrack.musixmatch?'Musixmatch доступен для просмотра. Здесь можно добавить свою версию.':'';
+        notice.textContent=drafts.has(uri)?'Черновик ещё не сохранён.':'';
       }
       draftStatus();
       if(changed)syncPrefs();
@@ -4213,7 +4087,7 @@
       const changed='['+stamp(value)+'] '+content.replace(/<(\d+:\d{1,2}(?:[.:]\d{1,3})?)>/g,(_,t)=>'<'+stamp(ms(t)+delta)+'>');
       if(raw.length+changed.length-line.length>512000){notice.textContent='Текст слишком большой.';return;}
       const original=draftTiming.get(uri)||currentLines;
-      if(tag&&original!==choicesForTrack.musixmatch){
+      if(tag){
         const shift=row=>({...row,time:Math.max(0,row.time+delta),
           ...(Number.isFinite(row.end)?{end:Math.max(0,row.end+delta)}:{}),
           ...(row.words?{words:row.words.map(shift)}:{}),...(row.backing?{backing:row.backing.map(shift)}:{})});
@@ -4274,25 +4148,24 @@
       }catch{notice.textContent='Не удалось прочитать файл.';}
     }
     function rememberTiming(){
-      const allowed=currentLines!==choicesForTrack.musixmatch;
-      const rows=allowed?currentLines.slice():[];
+      const rows=currentLines.slice();
       if(currentLines===choicesForTrack.unison&&details.unison?.credit&&rows[0])
         rows[0]={...rows[0],unisonCredit:details.unison.credit};
       draftTiming.set(uri,rows);
     }
     function draftStatus(){
-      const locked=currentLines===choicesForTrack.musixmatch,raw=draft.value||'';
+      const raw=draft.value||'';
       const lines=raw.split(/\r?\n/).filter(s=>s.trim());
       const timed=lines.some(s=>/^\s*\[\d+:/.test(s));
       q('.draft-kind').textContent=lines.length?(timed?'LRC':'TXT'):'LRC · TXT · TTML · YRC';
       q('.draft-count').textContent=lines.length?'Строки · '+lines.length:'';
-      q('.copy-current').disabled=draft.disabled||locked||!currentLines.length;
-      q('.export-draft').disabled=draft.disabled||!lines.length||(locked&&!drafts.has(uri));
+      q('.copy-current').disabled=draft.disabled||!currentLines.length;
+      q('.export-draft').disabled=draft.disabled||!lines.length;
       q('.export-draft').textContent=timed||!lines.length?'Скачать .lrc':'Скачать .txt';
       for(const btn of all('.line-tools button'))btn.disabled=draft.disabled||!lines.length;
     }
     q('.copy-current').onclick=()=>{
-      if(!safeItem()||draftTrack!==uri||currentLines===choicesForTrack.musixmatch||!currentLines.length)return;
+      if(!safeItem()||draftTrack!==uri||!currentLines.length)return;
       if(drafts.has(uri)&&draft.value!==asText()&&!window.confirm(localized('Заменить черновик текущим текстом песни?')))return;
       rememberTiming();draft.value=asText();draft.oninput();draft.focus({preventScroll:true});
     };
@@ -4305,7 +4178,6 @@
     // Preserve measured word times when a line is unchanged. Do not invent timing for TXT.
     function draftForExport(){
       const timing=draftTiming.get(uri)||currentLines;
-      if(timing===choicesForTrack.musixmatch)return '';
       const byLine=new Map(timing.filter(row=>row.words?.length&&Number.isFinite(row.time))
         .map(row=>[stamp(row.time)+'\n'+row.text,row]));
       return draft.value.split(/\r?\n/).map(line=>{
@@ -4772,8 +4644,6 @@
   "Поднять": "Move up",
   "Опустить": "Move down",
   "YouLy+ · разметка TTML": "YouLy+ · TTML timing",
-  "RichSync, строки или текст": "RichSync, line sync or plain text",
-  "Нужен ключ · подключение ниже": "Key required · connect below",
   "Встроенные тексты Spotify": "Spotify lyrics",
   "NetEase Cloud Music · YRC и LRC": "NetEase Cloud Music · YRC and LRC",
   "Текст, строки и слова из Lyricsfile": "Plain, line and word lyrics from Lyricsfile",
@@ -4782,15 +4652,6 @@
   "Вернуть исходный порядок": "Restore default order",
   "Открыть в браузере": "Open in browser",
   "Найти песню": "Find song",
-  "Подключение на этом ПК": "Connect on this computer",
-  "Автоподключение": "Auto connect",
-  "Проверяем подключение…": "Checking connection…",
-  "Нет значка в трее? Открой DRP Connect через «Пуск» или DRP-Connect.cmd.": "No tray icon? Open DRP Connect from Start or run DRP-Connect.cmd.",
-  "Ввести код вручную": "Enter code manually",
-  "Код сеанса DRP": "DRP session code",
-  "Код сеанса": "Session code",
-  "Подключить": "Connect",
-  "Для NetEase ключ не нужен. Для Musixmatch введи API-ключ в DRP Connect. Сервис учитывает просмотры текста.": "NetEase needs no key. Enter your Musixmatch API key in DRP Connect. The service counts lyric views.",
   "Данные": "Data",
   "Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "Search uses the title, artist, album and duration. Paxsenix receives the Apple Music ID. Unison may receive the Spotify ID. Your edits and local files stay on this device.",
   "Сейчас играет": "Now playing",
@@ -4799,7 +4660,6 @@
   "Выбор источника": "Source selection",
   "Автоматический выбор текста": "Automatic lyrics selection",
   "Лучший вариант": "Best match",
-  "Нужен ключ": "Key required",
   "Проверить все источники": "Test all sources",
   "Настроить": "Manage",
   "Редактирование и импорт": "Edit and import",
@@ -4844,7 +4704,6 @@
   "Поиск": "Search",
   "Результаты по всем разделам": "Results from all sections",
   "Черновик ещё не сохранён.": "Your draft is unsaved.",
-  "Musixmatch доступен для просмотра. Здесь можно добавить свою версию.": "Musixmatch lyrics are read-only. Add your own version here.",
   "Выбери строку песни с одной меткой времени или без неё.": "Select a line with at most one timestamp.",
   "Текст слишком большой.": "Lyrics are too long.",
   "Время строки": "Line time",
@@ -4910,18 +4769,13 @@
   "Проверить отдельно": "Test separately",
   "В очереди": "Queued",
   "Идёт поиск…": "Searching…",
-  "Нужен DRP Connect · без ключа": "DRP Connect needed · no key required",
-  "Проверь ключ или тариф": "Check key or plan",
-  "Текст недоступен по лицензии": "Lyrics unavailable under license",
   "Открыть песню": "Open song",
   "Выключен": "Off",
   "Поиск…": "Searching…",
   "Выбран": "Selected",
   "Лимит": "Limit",
   "Ошибка": "Error",
-  "Ключ": "Key",
   "Недоступен": "Unavailable",
-  "Нужен ключ Musixmatch в DRP Connect": "Musixmatch key required in DRP Connect",
   "Включи в разделе «Источники»": "Enable under Sources",
   "Проверено": "Checked",
   "из": "of",
@@ -4933,7 +4787,6 @@
   "Ищем другие версии": "Looking for alternatives",
   "Ищем текст песни…": "Looking for lyrics…",
   "Не удалось получить текст.": "Could not retrieve lyrics.",
-  "Открой DRP Connect через «Пуск» и проверь автоподключение в разделе «Источники».": "Open DRP Connect from Start and check auto connect under Sources.",
   "Текст не найден.": "Lyrics not found.",
   "Можно повторить поиск или добавить файл во вкладке «Лирика».": "Try again or import a file under Lyrics.",
   "Добавь текст во вкладке «Лирика».": "Add the lyrics under Lyrics.",
@@ -4943,16 +4796,6 @@
   "Ждём название и исполнителя…": "Waiting for title and artist…",
   "Подойдёт первая версия с метками строк или слов.": "Uses the first result with line or word timing.",
   "Показываем первый доступный текст, даже без таймкодов.": "Uses the first available lyrics, even without timing.",
-  "Ждём запуска DRP Connect…": "Waiting for DRP Connect…",
-  "Автоподключение выключено": "Auto connect is off",
-  "Подключено через DRP Connect в трее. Код не нужен.": "Connected via DRP Connect in the tray. No code needed.",
-  "Скопируй код из окна DRP Connect или включи автоматический режим.": "Copy the code from DRP Connect or enable automatic mode.",
-  "Отключить": "Disconnect",
-  "Сеанс завершён.": "Session ended.",
-  "Вставь код из DRP Connect целиком. В нём 20 символов.": "Paste all 20 characters of the code from DRP Connect.",
-  "Ручное подключение действует до перезапуска.": "Manual connection lasts until restart.",
-  "Проверь код сеанса.": "Check the session code.",
-  "Нет соединения. Проверь, открыто ли окно DRP Connect. Если локальное подключение недоступно, для NetEase можно импортировать YRC через вкладку «Лирика».": "No connection. Check that DRP Connect is open. If local access is unavailable, import NetEase YRC files under Lyrics.",
   "Своя версия": "Custom version",
   "Сравниваем источники…": "Comparing sources…",
   "Сегодня": "Today",
@@ -5015,7 +4858,7 @@
   "Сохрани или отмени изменения панели перед обновлением.": "Save or discard your panel changes before updating.",
   "Сохрани или сбрось черновики текста перед обновлением.": "Save or discard your lyrics drafts before updating.",
   "Сначала сохрани настройки. Есть несохранённые изменения.": "Save settings first. You have unsaved changes.",
-  "Заверши редактирование или подключение перед обновлением.": "Finish editing or connecting before updating.",
+  "Заверши редактирование перед обновлением.": "Finish editing before updating.",
   "Закрой мини-окно перед обновлением.": "Close the mini player before updating.",
   "Выйди из полноэкранного режима перед обновлением.": "Exit full screen before updating.",
   "Обновление отложено до возвращения в плеер.": "Update postponed until you return to the player.",
@@ -5091,7 +4934,6 @@
   "Автоматически": "Automatic",
   "Ищем другую версию…": "Looking for alternatives…",
   "Ищем другие версии…": "Looking for alternatives…",
-  "подключение ниже": "connect below",
   "Для контраста показан белый цвет. Твой выбор сохранён.": "Using white for contrast. Your color is saved.",
   "Для контраста показан чёрный цвет. Твой выбор сохранён.": "Using black for contrast. Your color is saved.",
   "Свой текст в приоритете": "Custom lyrics take priority",
@@ -5116,21 +4958,14 @@
   "VK Музыка ↗": "VK Music ↗",
   "VK Музыка": "VK Music",
   "Текст из описания автора": "Lyrics in the artist’s description",
-  "Текст из каталога VK Музыки": "Lyrics from the VK Music catalog",
-  "Нужна ссылка или токен": "Track link or token required",
-  "Нужен токен с доступом к аудио": "Audio access token required",
-  "Нет доступа к аудио VK": "No access to VK audio",
-  "Проверь токен в DRP Connect": "Check the token in DRP Connect",
+  "Нужна ссылка на трек SoundCloud": "SoundCloud track link required",
   "Ссылка": "Link",
-  "Токен": "Token",
-  "Нет доступа": "No access",
   "Ссылка на трек SoundCloud": "SoundCloud track link",
   "Вставь публичную ссылку на эту песню. Ищем раздел с текстом в описании автора. Ключ не нужен.": "Paste a public link to this track. We look for a lyrics section in the artist’s description. No key needed.",
   "Убрать ссылку": "Remove link",
   "Вставь публичную ссылку на трек SoundCloud.": "Paste a public SoundCloud track link.",
   "Проверь название, исполнителя и наличие текста в описании.": "Check the title, artist and whether the description includes lyrics.",
   "Ссылка сохранена для этого трека.": "Link saved for this track.",
-  "Для поиска в SoundCloud нужен токен OAuth. Для VK Музыки нужен токен с доступом к аудио. Введи их в DRP Connect в разделе «Ключи и токены».": "SoundCloud search requires an OAuth token. VK Music requires a token with audio access. Enter them under Keys and tokens in DRP Connect.",
   "К обложке": "Cover",
   "Вернуться к обложке": "Return to cover",
   "Загрузка клипа…": "Loading video…",
@@ -5140,7 +4975,7 @@
 };
     const uiOriginals=new WeakMap();
     const uiAttributes=['title','aria-label','placeholder'];
-    const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.mx-credit,.panel-pick option,[data-verbatim]';
+    const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
     const localized=s=>english?enUI(s):s;
     function enUI(raw){
       if(!raw||!/[а-яё]/i.test(raw))return raw;
@@ -5422,7 +5257,7 @@
       if(panelDraft)return 'Сохрани или отмени изменения панели перед обновлением.';
       if(drafts.size)return 'Сохрани или сбрось черновики текста перед обновлением.';
       if(!q('.storage-warning').hidden)return 'Сначала сохрани настройки. Есть несохранённые изменения.';
-      if(!entry.hidden||pairing||pairCode.value?.trim())return 'Заверши редактирование или подключение перед обновлением.';
+      if(!entry.hidden)return 'Заверши редактирование перед обновлением.';
       if(mini||openingMini)return 'Закрой мини-окно перед обновлением.';
       if(ownsFull()||entering||leaving)return 'Выйди из полноэкранного режима перед обновлением.';
       if(drag||volumeDrag||grip||movingMini||closingStage||document.hidden)return 'Обновление отложено до возвращения в плеер.';
@@ -5777,53 +5612,20 @@
       }
       measureMini();
     }
-    let miniGlassJob=null;
-    function renderMiniGlass(){
-      const native=miniGlassJob?.active;
-      const alpha=native?1:(100-miniPrefs.transparency)/100;
-      host.style.setProperty('--mini-alpha',String(alpha));
-      const hint=native||(!miniPrefs.transparency&&pip&&connector?.miniWindow)
-        ?(english?'Window transparency':'Прозрачность окна')
-        :pip?(english?'Background only. For desktop transparency, run DRP Connect 0.33+ and enable automatic pairing.':'Прозрачность фона. Для прозрачности окна запусти DRP Connect 0.33+ с автоподключением.')
-          :(english?'Background transparency':'Прозрачность фона');
-      label(glass,hint);
-      q('.mini-glass').title=hint;
-    }
-    async function syncMiniGlass(job){
-      if(job!==miniGlassJob||job.busy||!pip||!connector?.miniWindow)return;
-      const b=miniBounds(),value=miniPrefs.transparency;
-      if(!b||(!value&&!job.sent))return;
-      job.busy=true;job.sent=true;
-      const abort=job.abort=new AbortController();
-      const timer=setTimeout(()=>abort.abort(),1400);
-      try{
-        const result=await engine.miniOpacity({...b,scale:Math.round((pip.devicePixelRatio||1)*100),opacity:100-value},abort.signal);
-        if(result?.applied)job.active=value>0;
-      }catch{}finally{
-        clearTimeout(timer);
-        job.busy=false;
-        if(job===miniGlassJob){
-          renderMiniGlass();
-          if(value!==miniPrefs.transparency||(job.active!==(value>0)&&job.retries-->0))
-            job.timer=setTimeout(()=>syncMiniGlass(job),value!==miniPrefs.transparency?50:250);
-        }
-      }
-    }
     function applyMiniGlass(){
       const value=Number(glass.value);
       miniPrefs.transparency=value;
       q('.mini-percent').textContent=value+'%';
       glass.setAttribute('aria-valuetext',value+'%');
       glass.style.setProperty('--glass-value',value/80*100+'%');
-      renderMiniGlass();
-      const job=miniGlassJob;
-      if(job){
-        clearTimeout(job.timer);job.retries=2;
-        if(connector?.miniWindow&&(value||job.sent))job.timer=setTimeout(()=>syncMiniGlass(job),65);
-      }
+      host.style.setProperty('--mini-alpha',String((100-value)/100));
     }
     function initMiniTools(){
-      if(pip)miniGlassJob={};
+      const hint=pip?(english?'Background tint · Shift + click the mini window button in the sidebar for a see-through card':
+        'Плотность фона · Shift + клик по кнопке мини-окна в боковой панели для прозрачной карточки'):
+        (english?'Background transparency':'Прозрачность фона');
+      label(glass,hint);
+      q('.mini-glass').title=hint;
       label(miniReset,english?'Reset size and transparency':'Сбросить размер и прозрачность');
       label(corner,english?'Resize with the mouse or arrow keys':'Изменить размер мышью или стрелками');
       q('.mini-handle').title=english?'Drag to move':'Перетащи, чтобы переместить';
@@ -5920,7 +5722,6 @@
     function closeMini(){
       if(!mini)return;
       clearInterval(miniTimer);miniTimer=0;sizingMini=null;
-      clearTimeout(miniGlassJob?.timer);miniGlassJob?.abort?.abort();miniGlassJob=null;
       rememberMini();
       showPalette(false);
       const win=pip;
@@ -6004,34 +5805,22 @@
     const sources={spotify:storedSources.spotify!==false,lrclib:storedSources.lrclib!==false,
       order:orderedKeys(storedSources.order),mode:['word','line','any'].includes(storedSources.mode)?storedSources.mode:'word',
       pax:storedSources.pax!==false,plus:storedSources.plus!==false,netease:storedSources.netease!==false,unison:storedSources.unison!==false,
-      allowMx:storedSources.allowMx!==false,allowSc:storedSources.allowSc!==false,allowVk:storedSources.allowVk!==false,
-      preferOriginal:storedSources.preferOriginal!==false,autoConnect:storedSources.autoConnect!==false,
-      musixmatch:false,soundcloud:false,vk:false};
+      allowSc:storedSources.allowSc!==false,soundcloud:false,
+      preferOriginal:storedSources.preferOriginal!==false};
     const levels=['Нет текста','Обычный текст','По строкам','По словам'];
-    const statesRU={empty:'Нет совпадения',error:'Сервис недоступен',limited:'Лимит запросов',standby:'Проверить отдельно',queued:'В очереди',loading:'Идёт поиск…',
-      connector:'Нужен DRP Connect · без ключа',
-      permission:'Нет доступа к аудио VK',auth:'Проверь ключ или тариф',restricted:'Текст недоступен по лицензии'};
+    const statesRU={empty:'Нет совпадения',error:'Сервис недоступен',limited:'Лимит запросов',standby:'Проверить отдельно',queued:'В очереди',loading:'Идёт поиск…'};
     let searchTimer=0,abortSearch=null,session=0,preferred='',providerStates={},choicesForTrack={},displayed=null,busy=false;
     const keys=Object.keys(providers);
     const retry=q('.retry-source'),autoSource=q('.auto-source'),compareAll=q('.compare-all');
-    let connector=null,pairing=null,details={},catalogQuery='',mxShown=null,mxPending=null;
+    let details={},catalogQuery='';
     let resumeSearch=false,lookupTrack=null,localRows=null,comparison=false,checkedKeys=[],manualJob='',previousPreference='';
     const scAddress=q('.sc-address'),scApply=q('.sc-apply'),scRemove=q('.sc-remove'),scResult=q('.sc-result');
     const scKey=()=>id+':sc-link:'+uri;
-    function activeConnections(){
-      sources.musixmatch=!!connector?.musixmatch&&sources.allowMx;
-      sources.soundcloud=!!(lookupTrack?.scLink||connector?.soundcloud)&&sources.allowSc;
-      sources.vk=!!connector?.vk&&sources.allowVk;
+    function syncSoundCloud(){
+      sources.soundcloud=!!lookupTrack?.scLink&&sources.allowSc;
     }
-    function missingConnection(k){
-      if(k==='musixmatch'&&!connector?.musixmatch)return 'Нужен ключ · подключение ниже';
-      if(k==='soundcloud'&&!connector?.soundcloud&&!lookupTrack?.scLink)return 'Нужна ссылка или токен';
-      if(k==='vk'&&!connector?.vk)return 'Нужен токен с доступом к аудио';
-      return '';
-    }
-    function pairingFlags(status,code){
-      return {code,netease:status.netease===true,musixmatch:status.musixmatch===true,
-        soundcloud:status.soundcloud===true,vk:status.vk===true,miniWindow:code==='desktop'&&status.miniWindow===true};
+    function sourceRequirement(k){
+      return k==='soundcloud'&&!lookupTrack?.scLink?'Нужна ссылка на трек SoundCloud':'';
     }
     scApply.onclick=()=>{
       if(!lookupTrack||!safeItem()||comparison)return;
@@ -6059,30 +5848,7 @@
       else apple.removeAttribute('href');
       q('.apple-link small').textContent=details.pax?.url?'Открыть песню':'Найти песню';
     }
-    function reportView(){
-      if(!mxPending||!host.isConnected||document.hidden||!box.getClientRects().length)return;
-      const pixel=mxPending;
-      mxPending=null;
-      window.fetch(pixel,{mode:'no-cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'}).catch(()=>{});
-    }
     function credit(selected){
-      const mx=selected==='musixmatch'?details.musixmatch:null;
-      q('.mx-credit').hidden=!mx;
-      if(mx&&mx!==mxShown){
-        q('.mx-credit span').textContent=mx.rights;
-        q('.mx-credit a').href=mx.url;
-        const badge=q('.mx-credit img');
-        badge.hidden=false;
-        badge.src='https://cdn.prod.website-files.com/5c5b0a009abbac199b244792/65cb77af1e16448cda1e9b6f_Group%202%20(3).png';
-        badge.onerror=()=>{badge.removeAttribute('src');badge.hidden=false;};
-        mxPending=mx.pixel;
-        reportView();
-      }else if(!mx){
-        mxPending=null;
-        q('.mx-credit span').textContent='';
-        q('.mx-credit a').removeAttribute('href');
-      }
-      mxShown=mx;
       const author=selected==='unison'?details.unison?.credit:currentLines[0]?.unisonCredit;
       for(const node of all('.unison-credit')){
         node.hidden=!author;
@@ -6100,7 +5866,7 @@
       searchTimer=0;
       abortSearch?.();abortSearch=null;
       preferred='';choicesForTrack={};providerStates={};displayed=null;busy=false;
-      lookupTrack=localRows=null;activeConnections();scAddress.value='';scResult.textContent='';resumeSearch=comparison=false;checkedKeys=[];manualJob=previousPreference='';
+      lookupTrack=localRows=null;syncSoundCloud();scAddress.value='';scResult.textContent='';resumeSearch=comparison=false;checkedKeys=[];manualJob=previousPreference='';
       details={};catalogQuery='';catalogLinks();credit('');
       badge.hidden=true;
     }
@@ -6127,7 +5893,7 @@
       for(const el of all('[data-enable]')){
         const k=el.dataset.enable;
         el.checked=sources[k];
-        const missing=missingConnection(k);
+        const missing=sourceRequirement(k);
         el.disabled=!!missing;
         const pick=q('[data-pick="'+k+'"]'),state=providerStates[k],grade=engine.grade(choicesForTrack[k]||[]);
         pick.disabled=!canPick(k);
@@ -6135,9 +5901,8 @@
         const via=details[k]?.via;
         const status=q('[data-state="'+k+'"]');
         status.dataset.grade=String(grade);
-        status.dataset.error=String(['auth','error','connector','restricted','limited','permission'].includes(state));
+        status.dataset.error=String(['error','limited'].includes(state));
         status.textContent=missing?missing:!sources[k]?'Выключен':
-          state==='auth'&&(k==='vk'||k==='soundcloud')?'Проверь токен в DRP Connect':
           grade?levels[grade]+(via?' · '+via:'')+(details[k]?.masked?' · Есть пропуски':details[k]?.edited?' · Edited':''):statesRU[state]||(local?'Локальная версия':'Ожидание');
       }
     }
@@ -6153,14 +5918,14 @@
       for(const btn of all('[data-quick]')){
         const k=btn.dataset.quick,auto=k==='auto',active=k===selected,state=providerStates[k];
         const g=engine.grade(choicesForTrack[k]||[]);
-        const locked=missingConnection(k);
+        const locked=sourceRequirement(k);
         btn.setAttribute('aria-pressed',String(auto?!preferred:preferred===k));
         btn.classList.toggle('in-use',active);
         btn.disabled=auto?(!valid||comparison):!canPick(k);
-        const status=auto?'Лучший вариант':locked?(k==='soundcloud'?'Ссылка':k==='vk'?'Токен':'Нужен ключ'):!sources[k]?'Выключен':
+        const status=auto?'Лучший вариант':locked?'Ссылка':!sources[k]?'Выключен':
           state==='loading'?'Поиск…':state==='queued'?'В очереди':active?'Выбран':
-          g?levels[g]:({empty:'Нет текста',limited:'Лимит',error:'Ошибка',connector:'DRP Connect',auth:'Ключ',permission:'Нет доступа',restricted:'Недоступен'})[state]||
-          (k==='spotify'?'По строкам':k==='soundcloud'||k==='vk'?'Обычный текст':'По словам');
+          g?levels[g]:({empty:'Нет текста',limited:'Лимит',error:'Ошибка'})[state]||
+          (k==='spotify'?'По строкам':k==='soundcloud'?'Обычный текст':'По словам');
         btn.querySelector('small').textContent=status;
         btn.title=auto?'Автоматический выбор текста':providers[k]+' · '+(locked?locked:
           !sources[k]?'Включи в разделе «Источники»':g?levels[g]+(details[k]?.via?' · '+details[k].via:''):statesRU[state]||sourceHints[k]);
@@ -6200,10 +5965,7 @@
         return;
       }
       if(busy){sourceStatus('Ищем текст песни…',checking?providers[checking]:'');return;}
-      if(providerStates.netease==='connector'){
-        sourceStatus('Не удалось получить текст.','Открой DRP Connect через «Пуск» и проверь автоподключение в разделе «Источники».');return;
-      }
-      const failed=keys.some(k=>['error','limited','auth','permission'].includes(providerStates[k]));
+      const failed=keys.some(k=>['error','limited'].includes(providerStates[k]));
       sourceStatus(failed?'Не удалось получить текст.':'Текст не найден.','Можно повторить поиск или добавить файл во вкладке «Лирика».');
     }
     function resolveLyrics(item,force=false){
@@ -6218,7 +5980,7 @@
       if(/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){
         lookupTrack=track;
         scAddress.value=track.scLink=soundcloudLink(localRead(scKey()));
-        activeConnections();
+        syncSoundCloud();
         if(track.title&&track.artist)catalogQuery=encodeURIComponent(track.artist+' '+track.title);
       }
       const local=imported||(saved?readEdit(saved):[]);
@@ -6235,7 +5997,7 @@
       if((!track.title||!track.artist)&&!sources.spotify){
         sourceStatus('Ждём название и исполнителя…');return;
       }
-      const opts={...sources,fastStart:true,code:connector?.code,connectorNet:!!connector?.netease};
+      const opts={...sources,fastStart:true};
       if(!track.title||!track.artist)for(const k of keys)if(k!=='spotify')opts[k]=false;
       const ticket=session;
       const valid=()=>!stopped&&ticket===session&&uri===track.uri&&safeItem();
@@ -6253,7 +6015,7 @@
       else searchTimer=setTimeout(begin,force?0:55);
     }
     function persistSources(){
-      const {musixmatch,soundcloud,vk,...persistent}=sources;
+      const {soundcloud,...persistent}=sources;
       localWrite(sourceKey,JSON.stringify(persistent));
     }
     function changeSources(){
@@ -6310,90 +6072,8 @@
     const preferOriginal=q('.prefer-original');
     preferOriginal.checked=sources.preferOriginal;
     preferOriginal.onchange=()=>{sources.preferOriginal=preferOriginal.checked;changeSources();};
-    const pairButton=q('.pair-button'),pairCode=q('.pair-code'),pairNote=q('.pair-notice');
-    const autoPair=q('.auto-pair'),autoStatus=q('.auto-status'),manualButton=q('.pair-manual');
-    const isDesktop=['xpui.app.spotify.com','open.spotify.com'].includes(window.location?.hostname);
-    let nextProbe=0,misses=0,probe=null;
-    function connectionUI(){
-      const automatic=connector?.code==='desktop',ready=!!connector;
-      autoPair.checked=sources.autoConnect;
-      autoStatus.setAttribute('data-ready',String(ready));
-      autoStatus.textContent=ready?'●  '+[connector.netease&&'NetEase',connector.musixmatch&&'Musixmatch',connector.soundcloud&&'SoundCloud',connector.vk&&'VK Music'].filter(Boolean).join(', ')+
-        (automatic?' · Автоматически':' · Вручную'):sources.autoConnect?(misses?'Ждём запуска DRP Connect…':'Проверяем подключение…'):'Автоподключение выключено';
-      q('.auto-hint').textContent=automatic?'Подключено через DRP Connect в трее. Код не нужен.':
-        sources.autoConnect?'Нет значка в трее? Открой DRP Connect через «Пуск» или DRP-Connect.cmd.':'Скопируй код из окна DRP Connect или включи автоматический режим.';
-      manualButton.hidden=!sources.autoConnect||ready;
-      pairCode.hidden=ready||sources.autoConnect;
-      pairButton.hidden=sources.autoConnect;
-      pairButton.textContent=ready?'Отключить':'Подключить';
-    }
-    function useConnector(value){
-      connector=value;
-      if(pip)applyMiniGlass();
-      activeConnections();
-      engine.clear();lastSource=null;
-      connectionUI();refresh();
-    }
-    function changeAuto(enable){
-      if(pairing){pairing.abort();pairing=null;pairButton.disabled=false;}
-      probe?.abort();probe=null;
-      nextProbe=misses=0;pairNote.textContent='';pairCode.value='';
-      sources.autoConnect=enable;persistSources();useConnector(null);
-      if(enable)checkConnector();
-    }
-    manualButton.onclick=()=>{changeAuto(false);pairCode.focus({preventScroll:true});};
-    autoPair.onchange=()=>changeAuto(autoPair.checked);
-    connectionUI();
-    async function checkConnector(){
-      if(!isDesktop||!sources.autoConnect||probe||pairing||stopped||Date.now()<nextProbe)return;
-      const job=probe=new AbortController();
-      const timer=setTimeout(()=>job.abort(),3000);
-      try{
-        const status=await engine.connect('desktop',job.signal);
-        if(stopped||probe!==job||!sources.autoConnect)return;
-        if(status.desktop!==true||status.netease!==true)throw Error('connector');
-        const value=pairingFlags(status,'desktop');
-        nextProbe=Date.now()+14000;misses=0;
-        if(!connector||Object.keys(value).some(k=>value[k]!==connector[k])){
-          useConnector(value);
-        }else connectionUI();
-      }catch{
-        if(stopped||probe!==job)return;
-        misses++;
-        nextProbe=Date.now()+(misses<4?1800:misses<9?5000:14000);
-        if(misses>=2&&connector?.code==='desktop')useConnector(null);
-        else connectionUI();
-      }finally{clearTimeout(timer);if(probe===job)probe=null;}
-    }
-    pairButton.onclick=async()=>{
-      if(pairing)return;
-      if(connector){
-        changeAuto(false);pairNote.textContent='Сеанс завершён.';
-        return;
-      }
-      const code=pairCode.value.trim().toLowerCase();
-      pairCode.value='';
-      if(!/^[a-f0-9]{20}$/.test(code)){pairNote.textContent='Вставь код из DRP Connect целиком. В нём 20 символов.';return;}
-      pairButton.disabled=true;
-      const request=pairing=new AbortController();
-      const timer=setTimeout(()=>request.abort(),3000);
-      try{
-        const status=await engine.connect(code,request.signal);
-        if(stopped||request!==pairing)return;
-        const value=pairingFlags(status,code);
-        if(!value.musixmatch&&!value.netease&&!value.soundcloud&&!value.vk)throw Error('auth');
-        sources.autoConnect=false;persistSources();
-        pairNote.textContent='Ручное подключение действует до перезапуска.';
-        useConnector(value);
-      }catch(err){
-        if(stopped||request!==pairing)return;
-        pairNote.textContent=err.message==='auth'?'Проверь код сеанса.':'Нет соединения. Проверь, открыто ли окно DRP Connect. Если локальное подключение недоступно, для NetEase можно импортировать YRC через вкладку «Лирика».';
-      }finally{clearTimeout(timer);if(pairing===request){pairing=null;pairButton.disabled=false;}}
-    };
     for(const el of all('[data-enable]'))el.onchange=()=>{
-      if(el.dataset.enable==='musixmatch')sources.allowMx=el.checked;
       if(el.dataset.enable==='soundcloud')sources.allowSc=el.checked;
-      if(el.dataset.enable==='vk')sources.allowVk=el.checked;
       sources[el.dataset.enable]=el.checked;changeSources();
     };
     // A direct choice interrupts a slow automatic lookup. Keep other completed
@@ -6410,7 +6090,7 @@
       resumeSearch=!!key&&(resumeSearch||busy&&!manualJob);
       manualJob=key;comparison=!key;checkedKeys=key?[]:queue;
       if(key)preferred=key;
-      const opts={...sources,compare:true,code:connector?.code,connectorNet:!!connector?.netease};
+      const opts={...sources,compare:true};
       for(const k of keys)opts[k]=queue.includes(k);
       abortSearch=engine.start(link?{...lookupTrack,scLink:link}:lookupTrack,opts,(states,answers,metadata)=>{
         if(ticket!==session||stopped||!safeItem()||uri!==lookupTrack?.uri)return;
@@ -6436,7 +6116,7 @@
         }
         if(link){
           lookupTrack.scLink=link;localWrite(scKey(),link);
-          sources.allowSc=true;activeConnections();persistSources();
+          sources.allowSc=true;syncSoundCloud();persistSources();
         }
         choicesForTrack={...oldAnswers,...answers};details={...oldInfo,...metadata};
         if(key&&!answers[key]?.length){
@@ -7062,7 +6742,7 @@
     function profileCode(exporting){
       profileTransfer.hidden=false;codeField.readOnly=exporting;
       q('.profile-read').hidden=exporting;
-      // Never include pairing, history, imported text, network settings or account data.
+      // Never include history, imported text, network settings or account data.
       codeField.value=exporting?JSON.stringify({drpProfile:1,settings:validDesign(overrides)}):'';
       transferHint.textContent=exporting?'Скопируй выделенный код. В нём только оформление.':'';
       codeField.focus();codeField.select();
@@ -10654,7 +10334,7 @@ h3{font-size:15px;margin:19px 0 10px}
     const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)positionActions();layout();};
     const update=()=>{
       if(stopped)return;
-      mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
+      mount();refresh();settings();syncVideo();paint();
     };
     function browse(){
       if(active<0&&!inBreak&&!(look.autoPlain&&rows.length))return;
@@ -10677,7 +10357,7 @@ h3{font-size:15px;margin:19px 0 10px}
     const dispose=window[id]=()=>{
       if(stopped)return;
       stopped=true;together.dispose();languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
-      pairing?.abort();probe?.abort();probe=null;connector=null;cancelLookup();engine.clear();
+      cancelLookup();engine.clear();
       for(const parts of embeddedFonts.values())for(const face of parts.values())document.fonts.delete(face);
       embeddedFonts.clear();
       document.removeEventListener('fullscreenchange',fullChange);
