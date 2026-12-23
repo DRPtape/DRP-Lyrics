@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.31.0 · Spicetify extension
+// DRP Lyrics Native 0.32.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.31.0';
+  const drpVersion='0.32.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.31.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.32.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -1832,6 +1832,9 @@
     }
     :host(.mini){width:100vw;height:100vh}
     :host(.mini) section{height:100%;display:flex;flex-direction:column;border-radius:0}
+    :host(.mini:not(.floating)) section{padding-top:25px}
+    :host(.mini:not(.floating)) header{cursor:grab;-webkit-app-region:drag}
+    :host(.mini:not(.floating)) header :is(button,input,a){-webkit-app-region:no-drag}
     :host(.mini) .view{flex:1}
     :host(.mini) .rows{height:100%;max-height:none}
     :host(.floating){position:fixed;z-index:2147483600;left:var(--mini-x);top:var(--mini-y);width:410px;height:300px;min-width:min(265px,100vw - 16px);min-height:min(150px,100vh - 16px);max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);resize:both;overflow:hidden;border-radius:15px;box-shadow:0 18px 56px #0008,0 3px 10px #0003}
@@ -1914,12 +1917,6 @@
     .deck-right .sound button{width:clamp(17px,1.4vw,28px)}
     .deck-right .volume{--track-h:3px}
     .deck-right .loud{display:none}
-    .deck .swap{margin-left:.4vw}
-    :host(.wide) .deck-right>.expand{background:transparent;box-shadow:none;color:inherit}
-    :host(.wide) .deck .expand{order:1;margin-left:0}
-    @media(max-height:650px){:host(.wide) header .expand{width:36px;height:36px}}
-    :host(.wide) .expand svg{width:54%;height:54%;stroke-width:1.9}
-    :host(.wide) .deck-right>.expand:enabled:hover{background:#fff2}
     :host(.wide) .expand:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     @media(max-width:1160px){
       .nudge{display:none}
@@ -1931,7 +1928,7 @@
       .deck-right .sound{width:20px}
       .deck .transport{gap:2px}
       :host(.wide.cinema[data-stage]) section{padding-inline:3.5vw}
-      .deck-right>button,:host(.wide) .deck :is(.swap,.edit,.full){width:29px;height:29px}
+      .deck-right>button{width:29px;height:29px}
     }
     @media(max-width:420px){:host(.wide) .expand{width:35px;height:35px}}
 
@@ -1982,38 +1979,51 @@
     .track-tools .more{width:100%;height:100%;border-radius:50%;background:#ffffff12;transition:background .18s}
     .track-tools .more svg{width:56%;height:56%;fill:currentColor;stroke:none}
     .track-tools .more:is(:hover,[aria-expanded=true]){background:#ffffff29}
-    .deck-right .track-tools{position:relative;right:auto;bottom:auto}
-    .deck-right .track-tools .more:not(:hover,[aria-expanded=true]){background:transparent}
-    .track-tools .options{width:min(244px,90vw);max-height:calc(100vh - 110px);overflow:auto;overscroll-behavior:contain}
-    :host(.wide.service) .deck{padding-right:calc(3vw + clamp(32px,2.45vw,46px))}
-    @media(max-width:980px){
-      .deck-right .track-tools{--tool-size:28px}
+    .stage-actions{display:none}
+    :host(.wide:not(.video-zoom):not(.editing):not(.panel-editing)) .stage-actions{
+      --action-size:min(11vw,clamp(32px,2.45vw,46px));
+      display:flex;align-items:center;gap:clamp(3px,.4vw,9px);position:absolute;z-index:6;
+      width:max-content;top:14px;right:154px;pointer-events:none;user-select:none;touch-action:none;
+      -webkit-app-region:no-drag
     }
-    @media(max-width:720px),(max-height:490px){
-      :host(.wide) .meta .transport{max-width:calc(100vw - 100px)}
+    :host(.wide) .stage-actions>:is(button,.track-tools){
+      position:relative;inset:auto;order:0;flex:none;margin:0;padding:0;
+      width:var(--action-size);height:var(--action-size);border-radius:50%;
+      pointer-events:auto;touch-action:none;box-shadow:none;background:transparent;color:inherit;translate:var(--action-offset,none)
     }
-    @media(max-height:380px){
-      :host(.wide) .meta .timeline{margin-right:42px}
+    :host(.wide) .stage-actions>.track-tools{order:-1}
+    @media(max-width:520px){
+      :host(.wide:not(:fullscreen)) header{padding-top:82px}
+      :host(.wide:fullscreen) header{padding-top:50px}
     }
-
+    :host(.wide) .stage-actions>.action-handle{order:-2;width:calc(var(--action-size)*.66);opacity:.58;cursor:grab}
+    :host(.wide) .stage-actions>button svg{width:53%;height:53%}
+    :host(.wide) .stage-actions>.action-handle svg{width:16px;fill:currentColor;stroke:none}
+    :host(.wide) .stage-actions>button span,:host(.wide) .stage-actions .video-trigger:after{display:none}
+    .stage-actions .track-tools .more:not(:hover,[aria-expanded=true]){background:transparent}
+    :host(.wide) .stage-actions>button:is(:hover,:focus-visible,[aria-expanded=true]:not(.expand)){
+      background:#ffffff20;opacity:1
+    }
+    :host(.wide) .stage-actions.moving button{cursor:grabbing}
+    :host(.wide.controls-idle) .stage-actions *{pointer-events:none!important}
+    :host(.wide) .stage-actions .track-tools .options{width:min(244px,90vw);overflow:auto;overscroll-behavior:contain}
     /* Keep the artwork, title and lyrics anchored while controls recede. */
     :host(.wide.cinema) .deck,
     :host(.wide.cinema) :is(.deck-center,.deck-info,.deck-right),
     :host(.wide:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
-    :host(.wide) :is(.video-bar,.panel-board,section>.track-tools){
+    :host(.wide) :is(.video-bar,.panel-board,.stage-actions){
       transition:opacity .24s ease-out,translate .32s cubic-bezier(.18,.75,.22,1)
     }
     :host(.wide.cinema.controls-idle) .deck,
     :host(.wide.controls-idle:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
-    :host(.wide.controls-idle) :is(.video-bar,.panel-board,section>.track-tools){
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board,.stage-actions){
       opacity:0;pointer-events:none!important;transition-duration:.46s,.5s;transition-timing-function:ease-in-out
     }
     :host(.wide.cinema.controls-idle) :is(.deck-center,.deck-info,.deck-right),
     :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek),
-    :host(.wide.controls-idle) :is(.video-bar,.panel-board,section>.track-tools){
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board){
       translate:0 clamp(10px,1.55vh,20px);transition-duration:.46s,.5s;transition-timing-function:ease-in-out
     }
-    :host(.wide.cinema.controls-idle:not(.side-tools)) .deck-right,
     :host(.wide.controls-idle:not(.cinema)) header{translate:0 -9px}
     .idle-progress{
       pointer-events:none;position:absolute;inset:auto 0 0;height:2px;z-index:3;opacity:0;
@@ -2608,19 +2618,7 @@
     :host(.wide.cinema:not(.side-tools)) .deck-right :is(.save,.sound){display:none}
     :host(.wide.cinema:not(.side-tools)) .deck-center{grid-column:2}
     :host(.wide.cinema:not(.side-tools)) .deck{grid-template-columns:1fr min(82vw,calc(clamp(360px,32vw,760px) * var(--rail-width))) 1fr}
-    :host(.wide.cinema:not(.side-tools)) .deck-right{
-      position:absolute;right:clamp(16px,3vw,64px);top:clamp(12px,2vh,30px);min-height:0;
-      gap:6px;z-index:3;color:white
-    }
-    :host(.wide.cinema:not(.side-tools):not(:fullscreen)) .deck-right{right:max(152px,7vw)}
-    :host(.wide.cinema) .deck-right>:is(.swap,.edit,.full,.expand){
-      width:clamp(32px,2.45vw,46px);height:clamp(32px,2.45vw,46px);
-      border-radius:50%;box-shadow:none;color:inherit
-    }
-    :host(.wide.cinema) .deck-right>:is(.swap,.edit,.full,.expand) svg{width:54%;height:54%}
-    @media(max-width:980px){
-      :host(.wide.cinema.side-tools) .deck-right>:is(.swap,.edit,.full,.expand){width:29px;height:29px}
-    }
+    :host(.wide.cinema:not(.side-tools)) .deck-right{display:none}
     :host(.wide.cinema:not(.side-tools)) .deck .transport button:not(.play){color:var(--controlColor)}
     :host(.wide.cinema:not(.side-tools)[data-buttons=disc]) .deck .transport .play,
     :host(.wide.cinema:not(.side-tools)[data-buttons=square]) .deck .transport .play{color:#000}
@@ -3358,19 +3356,15 @@
     :host(.wide.cinema.minimalControls) .deck-info .source-credit{font-size:clamp(10px,.65vw,12px);padding:7px 10px}
     :host(.wide.cinema.minimalControls) .nudge{border-color:transparent;background:#ffffff12}
     :host(.wide.cinema.minimalControls) .nudge button:not(:hover,:focus-visible){color:#ffffffab}
-    :host(.wide.cinema.minimalControls) .deck-right :is(.save,.mute,.swap,.edit,.full,.expand,.more,.video-trigger) svg{
+    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.save,.mute,.swap,.edit,.full,.expand,.more,.video-trigger) svg{
       width:clamp(15px,1vw,19px);height:clamp(15px,1vw,19px);stroke-width:1.8
     }
-    :host(.wide.cinema.minimalControls) .deck-right :is(.mute,.swap,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
-    :host(.wide.cinema.minimalControls) .deck-right .expand svg{stroke-width:1.65}
+    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.mute,.swap,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
+    :host(.wide.cinema.minimalControls) .stage-actions .expand svg{stroke-width:1.65}
     @media(min-width:981px){
       :host(.wide.cinema.minimalControls) .deck-right .sound{width:clamp(84px,6.6vw,120px);gap:9px}
       :host(.wide.cinema.minimalControls) .deck-right .volume{--track-h:4px;--remaining:#ffffff30;--played:#fff}
       :host(.wide.cinema.minimalControls) .deck-right .volume::-webkit-slider-thumb{transform:scale(.84)}
-      :host(.wide.cinema.minimalControls.showSound) .deck-right .track-tools{margin-left:clamp(6px,.65vw,14px)}
-      :host(.wide.cinema.minimalControls.showSound) .deck-right .track-tools:before{
-        content:"";position:absolute;left:calc(-1 * clamp(6px,.65vw,14px));top:29%;height:42%;width:1px;background:#ffffff29;pointer-events:none
-      }
     }
     /* The picker and the transport use identical finishes. */
     :host(.wide[data-buttons=orbit]) .transport button.play,.drawer [data-value=orbit] .button-sample i{
@@ -3602,6 +3596,15 @@
           <input type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>
         </div>
       </div>
+      <div class="stage-actions">
+        <button type="button" class="action-handle">
+          <svg viewBox="0 0 16 24" aria-hidden="true" fill="currentColor" stroke="none">
+            <circle cx="5" cy="5" r="1.7"/><circle cx="11" cy="5" r="1.7"/>
+            <circle cx="5" cy="12" r="1.7"/><circle cx="11" cy="12" r="1.7"/>
+            <circle cx="5" cy="19" r="1.7"/><circle cx="11" cy="19" r="1.7"/>
+          </svg>
+        </button>
+      </div>
       <div class="idle-progress" aria-hidden="true" hidden><i></i></div>
       <div class="mx-credit" hidden>
         <a target="_blank" rel="noopener noreferrer"><img alt="Lyrics powered by Musixmatch" referrerpolicy="no-referrer"></a>
@@ -3664,7 +3667,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|winter|sources|language|card-name|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|card-name|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -5173,6 +5176,7 @@
       english=code==='en';
       if(save)localWrite(languageKey,code);
       host.setAttribute('lang',code);
+      label(actionHandle,english?'Drag to move all buttons · Double-click to reset':'Перетащи весь ряд · Двойной щелчок, чтобы вернуть наверх');
       for(const btn of all('[data-language]')){
         btn.setAttribute('aria-pressed',String(btn.dataset.language===code));
         btn.onclick=()=>setLanguage(btn.dataset.language,true);
@@ -5742,6 +5746,15 @@
       if(win&&!win.closed){
         pip=win;
         win.document.body.style.cssText='margin:0;background:#171620;overflow:hidden';
+        // Let the desktop shell move the native window, including between monitors.
+        // Keep the drag region outside the shadow tree and clear of all controls.
+        const handle=win.document.createElement('div');
+        handle.className='drp-window-grip';
+        handle.title=english?'Drag to move the window':'Перетащи, чтобы переместить окно';
+        handle.style.cssText='position:fixed;inset:0 0 auto;z-index:2147483647;display:grid;place-items:center;height:24px;cursor:grab;user-select:none;-webkit-app-region:drag;app-region:drag';
+        const line=win.document.createElement('span');
+        line.style.cssText='width:40px;height:4px;border-radius:4px;background:#ffffff75;pointer-events:none';
+        handle.append(line);win.document.body.append(handle);
         win.document.title=cardName||'Lyrics';
         win.addEventListener('pagehide',closeMini);
         win.addEventListener('keydown',keydown,true);
@@ -6267,7 +6280,7 @@
     function updateIdleControls(now){
       if(!wide||closingStage)return;
       if(!look.hideControls||editing||panelDraft||!entry.hidden||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
-          (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board,.track-tools,.actions'))){
+          (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board,.stage-actions,.track-tools,.actions'))){
         idleAt=now+controlsIdleMs();
         setControlsHidden(false);
         return;
@@ -6286,6 +6299,7 @@
     }
     function blurStage(event){
       keyboardNav=false;
+      endActionDrag(false);
       cancelGrip();
       heldPointer=null;
       volumeDrag=drag=false;
@@ -6414,6 +6428,118 @@
       q('.later').disabled=!safeItem()||readingOffset>=5000;
       arrangeStage();
     }
+    // Use the original controls so shortcuts, playback state and focus stay in sync.
+    // Store fractions of the usable viewport. A resize must never overwrite a layout.
+    const actionRow=q('.stage-actions'),actionHandle=q('.action-handle');
+    const actionItems=[q('.video-start'),q('.video-trigger'),swap,edit,full,expand,q('.track-tools')];
+    const actionKey=id+':stage-actions:v1';
+    const actionSlots=new Map([[actionRow,'row'],...actionItems.map(el=>[el,el.className])]);
+    let actionLayout={},actionDrag=null,suppressAction=false;
+    const savedActions=read(()=>JSON.parse(localRead(actionKey)),null);
+    for(const key of actionSlots.values()){
+      const pos=savedActions?.[key];
+      if(Array.isArray(pos)&&pos.length===2&&pos.every(n=>Number.isFinite(n)&&n>=0&&n<=1))actionLayout[key]=pos;
+    }
+    function placeTrackOptions(){
+      if(!wide||options.hidden)return;
+      const r=more.getBoundingClientRect(),below=innerHeight-r.bottom>r.top;
+      options.style.maxHeight=Math.max(40,(below?innerHeight-r.bottom:r.top)-16)+'px';
+      const x=clamp(r.right-options.offsetWidth,8,innerWidth-options.offsetWidth-8);
+      Object.assign(options.style,{bottom:'auto',right:'auto',left:(x-r.left)+'px',
+        top:(below?r.height+8:-options.offsetHeight-8)+'px'});
+    }
+    function actionRange(el){
+      return [Math.max(1,innerWidth-el.offsetWidth-16),Math.max(1,innerHeight-el.offsetHeight-16)];
+    }
+    function positionActions(){
+      if(!wide||!actionRow.offsetWidth)return;
+      const [width,height]=actionRange(actionRow);
+      const narrow=innerWidth<=520;
+      const x=actionLayout.row?8+width*actionLayout.row[0]:Math.max(8,innerWidth-actionRow.offsetWidth-(isFull||narrow?18:154));
+      const y=actionLayout.row?8+height*actionLayout.row[1]:(!isFull&&narrow?44:14);
+      const rowTop=!isFull&&x+actionRow.offsetWidth>innerWidth-146?Math.max(44,y):y;
+      actionRow.style.left=Math.round(x)+'px';actionRow.style.top=Math.round(rowTop)+'px';
+      // offsetLeft/Top stay stable during CSS hover, drag and idle transitions.
+      const occupied=[];
+      if(!isFull)occupied.push({left:innerWidth-146,top:0,right:innerWidth,bottom:38});
+      const boxAt=(el,left,top)=>({left,top,right:left+el.offsetWidth,bottom:top+el.offsetHeight});
+      for(const el of [actionHandle,...actionItems]){
+        if(!el.offsetWidth||actionLayout[actionSlots.get(el)])continue;
+        occupied.push(boxAt(el,actionRow.offsetLeft+el.offsetLeft,actionRow.offsetTop+el.offsetTop));
+      }
+      for(const el of actionItems){
+        const pos=actionLayout[actionSlots.get(el)];
+        if(!pos){el.style.removeProperty('--action-offset');continue;}
+        if(!el.offsetWidth)continue;
+        const [w,h]=actionRange(el);
+        const left=Math.round(8+w*pos[0]),top=Math.round(8+h*pos[1]);
+        let target=boxAt(el,left,top);
+        // Keep dropped controls accessible when the window shrinks.
+        if(!actionDrag){
+          const free=b=>occupied.every(a=>b.right+2<=a.left||a.right+2<=b.left||b.bottom+2<=a.top||a.bottom+2<=b.top);
+          for(let i=1;i<=actionSlots.size&&!free(target);i++){
+            const step=i*(el.offsetHeight+4);
+            const choice=[[0,step],[0,-step],[-step,0],[step,0]].map(([dx,dy])=>
+              boxAt(el,clamp(left+dx,8,w+8),clamp(top+dy,8,h+8))).find(free);
+            if(choice)target=choice;
+          }
+        }
+        occupied.push(target);
+        el.style.setProperty('--action-offset',(target.left-actionRow.offsetLeft-el.offsetLeft)+'px '+(target.top-actionRow.offsetTop-el.offsetTop)+'px');
+      }
+      placeTrackOptions();
+    }
+    actionRow.onpointerdown=e=>{
+      if(!wide||actionDrag||e.button!==0||!e.isPrimary||e.target.closest('.options'))return;
+      const btn=e.target.closest('button');
+      if(!btn||btn.disabled)return;
+      suppressAction=false;
+      const el=btn===actionHandle?actionRow:btn===more?q('.track-tools'):btn;
+      const origins=[];
+      for(const [item,key] of actionSlots){
+        if(item!==el&&(el!==actionRow||!actionLayout[key])||!item.offsetWidth)continue;
+        const r=item.getBoundingClientRect();
+        origins.push({item,key,x:r.left,y:r.top});
+      }
+      actionDrag={id:e.pointerId,x:e.clientX,y:e.clientY,origins,before:{...actionLayout},moved:false};
+      btn.setPointerCapture(e.pointerId);
+    };
+    actionRow.onpointermove=e=>{
+      const d=actionDrag;
+      if(!d||e.pointerId!==d.id)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;
+      if(!d.moved){
+        if(Math.hypot(dx,dy)<6)return;
+        d.moved=suppressAction=true;
+        closeOptions();closeVideoMenu();actionRow.classList.add('moving');
+      }
+      for(const {item,key,x,y} of d.origins){
+        const [w,h]=actionRange(item);
+        actionLayout[key]=[clamp((x+dx-8)/w,0,1),clamp((y+dy-8)/h,0,1)];
+      }
+      positionActions();
+    };
+    function endActionDrag(save){
+      const d=actionDrag;
+      if(!d)return;
+      actionDrag=null;
+      actionRow.classList.remove('moving');
+      if(!d.moved)return;
+      if(save)localWrite(actionKey,JSON.stringify(actionLayout));
+      else actionLayout=d.before;
+      positionActions();
+    }
+    actionRow.onpointerup=actionRow.onpointercancel=actionRow.onlostpointercapture=e=>{
+      if(e.pointerId===actionDrag?.id)endActionDrag(e.type==='pointerup');
+    };
+    actionRow.addEventListener('click',e=>{
+      if(suppressAction&&e.detail){e.preventDefault();e.stopImmediatePropagation();suppressAction=false;}
+    },true);
+    function resetActions(){
+      actionLayout={};localWrite(actionKey,null);positionActions();
+    }
+    actionHandle.ondblclick=resetActions;
+    actionHandle.onclick=e=>{if(!e.detail)resetActions();};
     // Restore every live control to its original slot before moving it to a new layout.
     function arrangeStage(){
       const desktop=wide&&!compact.matches&&!!document.createComment;
@@ -6421,14 +6547,17 @@
       const framed=desktop&&look.stage==='framed';
       const cinema=desktop&&!skin&&look.stage!=='side'&&!framed;
       const sleeve=cinema&&['poster','mono'].includes(look.stage);
-      const dockMenu=cinema&&look.sideTools;
-      const next=skin||(cinema||framed?look.stage:'inline')+(dockMenu?':tools':'');
+      const next=wide?'wide:'+(skin||(cinema||framed?look.stage:'inline')):'card';
       host.classList.toggle('text-only',cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
       closeVideoMenu();
       finishSlide();closeOptions();
-      for(const [el,marker] of stageMoves)marker.replaceWith(el);
+      endActionDrag(false);
+      for(const [el,marker] of stageMoves){
+        if(el.parentElement===actionRow)el.style.removeProperty('--action-offset');
+        marker.replaceWith(el);
+      }
       stageMoves.length=0;
       function move(el,container,before=null){
         const marker=document.createComment('player');
@@ -6451,11 +6580,14 @@
         if(sleeve)move(q('.timeline'),panel,q('.byline'));
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
-        for(const el of [save,q('.sound'),videoStart,videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
-        if(dockMenu)move(q('.track-tools'),q('.deck-right'),videoTrigger);
+        for(const el of [save,q('.sound')])move(el,q('.deck-right'));
+      }
+      if(wide&&document.createComment){
+        for(const el of actionItems)move(el,actionRow);
       }
       if(activePane!=='lyrics')setPane('lyrics');
       syncVideo();syncPanel();
+      if(wide)positionActions();
       layout();
       if(desktop&&editing&&screenMotion()){
         cancelStage();
@@ -8730,7 +8862,7 @@ SOFTWARE.
     }
     // A separate surface survives the Spotify sidebar being unmounted or replaced.
     const together=(()=>{
-      let panel,view,top,menu,inviteMenu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
+      let panel,view,listenButton,menu,inviteMenu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
       let listeningAs='',inboxError='',contacts=[],loading=false,showFriends=false;
       const statuses=new Map();
       const icon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="8" cy="8" r="3.3"/><path d="M1.8 20c0-8.3 13-8.3 13 0M18 13V4l4 1.4"/><ellipse cx="15.7" cy="13.8" rx="2.4" ry="1.9" fill="currentColor"/></svg>';
@@ -8846,7 +8978,10 @@ SOFTWARE.
         get('.lobby').hidden=!!room;get('.session').hidden=!state;
         get('.connecting').hidden=!room||!!state;
         get('.status').classList.toggle('on',!!state);
-        if(top?.button)top.button.style.color=state?'#1ed760':'';
+        if(listenButton?.element){
+          listenButton.element.style.color=state?'#1ed760':'';
+          listenButton.element.style.background=state?'#1ed76020':'';
+        }
         if(!state||!visible())return;
         const {song,playing,users,queue,allow}=state;
         get('.invite b').textContent=room.invite;
@@ -8880,7 +9015,7 @@ SOFTWARE.
       }
       function language(){
         const title='DRP · '+t('title');
-        if(top)read(()=>{top.label=title;});
+        if(listenButton)read(()=>{listenButton.label=title;listenButton.element.setAttribute('aria-label',title);});
         if(menu)read(()=>{menu.name=t('add');});
         if(inviteMenu)read(()=>{inviteMenu.name=t('inviteUser');});
         if(!view)return;
@@ -9213,14 +9348,15 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function install(){
         q('.open-room').onclick=()=>{closeOptions();toggle();};
-        // Topbar retains registered entries on route changes, even after element.remove().
-        // Reuse a single registration on clients without a deregister method.
-        if(S.Topbar?.Button)read(()=>{
-          top=S.Topbar.drpTogetherButton;
-          if(!top){
-            top=new S.Topbar.Button('DRP · '+t('title'),icon,toggle);
-            S.Topbar.drpTogetherButton=top;
-          }else{top.onClick=toggle;top.element.hidden=false;}
+        if(playButton?.element?.nodeType)read(()=>{
+          listenButton=new S.Playbar.Button('DRP · '+t('title'),icon,toggle);
+          const button=listenButton.element;
+          Object.assign(button.style,{display:'inline-grid',placeItems:'center',flex:'none',boxSizing:'border-box',
+            width:'32px',height:'32px',padding:'0',borderRadius:'10px',transition:'background .2s,color .2s'});
+          if(listenButton.iconElement?.style)Object.assign(listenButton.iconElement.style,{
+            display:'grid',placeItems:'center',width:'100%',height:'100%',lineHeight:'0'
+          });
+          mountButton();
         });
         if(S.ContextMenu?.Item)read(()=>{
           const selected=uris=>Array.isArray(uris)&&uris.length===1&&roomUsername(uris[0]);
@@ -9243,13 +9379,14 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function dispose(){
         hide();room?.close();invitations.reset();read(()=>inviteMenu?.deregister());read(()=>menu?.deregister());
-        if(!top)return;
-        read(()=>{
-          if(top.deregister){top.deregister();delete S.Topbar.drpTogetherButton;}
-          else{top.element.hidden=true;top.onClick=()=>{};}
-        });
+        read(()=>listenButton?.deregister());
       }
-      return {install,keys,dispose,language,move,busy:()=>!!room||visible()||!!invitations.request};
+      // Spotify can rebuild the bar or register other extensions between our controls.
+      function mountButton(){
+        const anchor=playButton?.element,button=listenButton?.element;
+        if(button&&anchor?.parentElement&&anchor.previousElementSibling!==button)anchor.before(button);
+      }
+      return {mountButton,install,keys,dispose,language,move,busy:()=>!!room||visible()||!!invitations.request};
     })();
     function sideLabels(){
       label(swap,left?'Переместить плеер вправо':'Переместить плеер влево');
@@ -9424,7 +9561,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
-      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();animateStage('resize');}
+      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();positionActions();animateStage('resize');}
       q('.full path').setAttribute('d',isFull?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
       layout();
     }
@@ -9501,7 +9638,7 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     more.onclick=()=>{
       if(!options.hidden){closeOptions(true);return;}
-      releaseSurface();prepareClipSearch();options.hidden=false;
+      releaseSurface();prepareClipSearch();options.hidden=false;placeTrackOptions();
       more.setAttribute('aria-expanded','true');
     };
     albumAction.onclick=()=>{closeOptions();route(albumURI());};
@@ -10247,6 +10384,9 @@ h3{font-size:15px;margin:19px 0 10px}
           return;
         }
       }
+      if(k==='Escape'&&actionDrag){
+        e.preventDefault();e.stopImmediatePropagation();endActionDrag(false);return;
+      }
       if(k==='Escape'&&grip){
         e.preventDefault();e.stopImmediatePropagation();cancelGrip();return;
       }
@@ -10268,9 +10408,9 @@ h3{font-size:15px;margin:19px 0 10px}
         return;
       }
       if(k==='Tab'){
-        const start=deck.hidden?expand:look.stage==='focus'?box:cover;
+        const start=all('button:enabled,input:enabled,[tabindex="0"],a[href]').find(el=>el.tabIndex>=0&&el.getClientRects().length);
         const end=(shownPanel&&all('.panel-key:enabled').at(-1))||
-          (more.closest('.deck')?expand:options.hidden?more:importAction);
+          (options.hidden?more:importAction);
         if((e.shiftKey&&target===start)||(!e.shiftKey&&target===end)){
           e.preventDefault();e.stopImmediatePropagation();(e.shiftKey?end:start).focus({preventScroll:true});
         }
@@ -10280,7 +10420,7 @@ h3{font-size:15px;margin:19px 0 10px}
       e.preventDefault();e.stopImmediatePropagation();
       if(!e.repeat){if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
-    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini&&!pip)placeMini();if(wide&&shownPanel)positionPanelRow();layout();};
+    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini&&!pip)placeMini();if(wide&&shownPanel)positionPanelRow();if(wide)positionActions();layout();};
     const update=()=>{
       if(stopped)return;
       mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
@@ -10295,6 +10435,7 @@ h3{font-size:15px;margin:19px 0 10px}
     let timer=0,observer=null;
     let subscribed=null;
     function syncPlayer(){
+      together.mountButton();
       const p=player();
       if(p===subscribed)return;
       // Do not mutate Spicetify's listener list inside a songchange dispatch.
@@ -10325,7 +10466,7 @@ h3{font-size:15px;margin:19px 0 10px}
       // Paint only our own button. Keep Spotify's keyboard focus and active dot.
       if(playButton.element?.style){
         Object.assign(playButton.element.style,{
-          display:'inline-grid',placeItems:'center',boxSizing:'border-box',
+          display:'inline-grid',placeItems:'center',boxSizing:'border-box',flex:'none',
           width:'32px',height:'32px',padding:'0',border:'0',borderRadius:'10px',
           color:'#fff',background:'linear-gradient(180deg,#565656 0%,#333 34%,#212121 62%,#111 100%)',
           boxShadow:'inset 0 1px 0 #ffffff45,inset 0 0 0 1px #ffffff12,0 1px 3px #0005'
@@ -10344,6 +10485,7 @@ h3{font-size:15px;margin:19px 0 10px}
       observer=window.ResizeObserver?new window.ResizeObserver(resize):null;
       observer?.observe(box);
       observer?.observe(transport);
+      observer?.observe(actionRow);
       setLanguage(english?'en':'ru');
       together.install();
       syncPlayer();
