@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.32.0",
+  "version": "0.32.1",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,20 +23,20 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-barLZ2wEMg9wIO3y0gmRbGnbncxOe/Dc3Ub+rmDBmtF6xYA+gISVsNAbvwls9xP2",
+  "drpIntegrity": "sha384-uAtF5O1L1+ZKZc0KyAxnj/jaGlpHYu2CzgwFUuR3vgEz2QSbI6UVRyg1DXOd0I93",
   "drpNotes": [
-    "DRP · Movable controls and mini window"
+    "DRP · Desktop window and playback bar"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "«Слушать вместе» теперь слева от DRP Lyrics на нижней панели Spotify.",
-      "Тяни верхние кнопки по одной или весь ряд за шесть точек. Двойной щелчок по точкам вернёт их наверх.",
-      "Перетаскивай отдельное мини-окно по рабочему столу за верхнюю полоску."
+      "Перетащи мини-окно за верхнюю полоску. Исправлено перемещение в Spotify для Windows.",
+      "«Слушать вместе» рядом с DRP Lyrics. Убран старый значок сверху при обновлении без перезапуска.",
+      "Верхние кнопки плеера можно двигать отдельно или за шесть точек вместе."
     ],
     "en": [
-      "Listen together is now just left of DRP Lyrics on the Spotify playback bar.",
-      "Drag a top button or move the row by its six dots. Double-click the dots to reset the layout.",
-      "Drag the top strip to move the separate mini window across your desktop."
+      "Drag the mini window by its top strip. Fixed desktop movement in Spotify for Windows.",
+      "Listen together is beside DRP Lyrics. Live updates now remove the old top bar shortcut.",
+      "Drag individual player buttons or use the six dots to move the entire row."
     ]
   }
 }

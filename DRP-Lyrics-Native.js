@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.32.0 · Spicetify extension
+// DRP Lyrics Native 0.32.1 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.32.0';
+  const drpVersion='0.32.1';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.32.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.32.1 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -5698,6 +5698,29 @@
       host.style.setProperty('--mini-x',clamp(x??r.left,8,window.innerWidth-r.width-8)+'px');
       host.style.setProperty('--mini-y',clamp(y??r.top,8,window.innerHeight-r.height-8)+'px');
     }
+    // Some desktop builds deliver normal pointer events even on an app-region
+    // handle. Track the cursor in screen coordinates, not relative to Spotify.
+    function bindDesktopGrip(win,handle){
+      let grab=null;
+      handle.style.touchAction='none';
+      handle.onpointerdown=e=>{
+        if(!e.isPrimary||e.button!==0||grab||typeof win.moveTo!=='function')return;
+        grab={id:e.pointerId,x:e.clientX,y:e.clientY};
+        handle.setPointerCapture(e.pointerId);
+        handle.style.cursor='grabbing';
+        e.preventDefault();
+      };
+      handle.onpointermove=e=>{
+        if(!grab||e.pointerId!==grab.id||win.closed)return;
+        // Keep the grab point under the cursor across monitors, including negative X/Y.
+        read(()=>win.moveTo(Math.round(e.screenX-grab.x),Math.round(e.screenY-grab.y)));
+      };
+      handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=e=>{
+        if(e.pointerId!==grab?.id)return;
+        grab=null;
+        handle.style.cursor='grab';
+      };
+    }
     header.onpointerdown=e=>{
       if(!mini||pip||e.button!==0||!e.isPrimary||e.target.closest('button,input,a[href]'))return;
       const r=host.getBoundingClientRect();
@@ -5755,6 +5778,7 @@
         const line=win.document.createElement('span');
         line.style.cssText='width:40px;height:4px;border-radius:4px;background:#ffffff75;pointer-events:none';
         handle.append(line);win.document.body.append(handle);
+        bindDesktopGrip(win,handle);
         win.document.title=cardName||'Lyrics';
         win.addEventListener('pagehide',closeMini);
         win.addEventListener('keydown',keydown,true);
@@ -9348,6 +9372,14 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function install(){
         q('.open-room').onclick=()=>{closeOptions();toggle();};
+        // Older builds left a wrapper in Spicetify's persistent topbar set. Its
+        // display:flex can override the hidden attribute after a hot update.
+        const retired=S.Topbar?.drpTogetherButton;
+        if(retired?.element)read(()=>{
+          retired.element.style.setProperty('display','none','important');
+          retired.element.hidden=true;
+          retired.element.remove();
+        });
         if(playButton?.element?.nodeType)read(()=>{
           listenButton=new S.Playbar.Button('DRP · '+t('title'),icon,toggle);
           const button=listenButton.element;
