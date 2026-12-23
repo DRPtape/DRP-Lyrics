@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.32.1 · Spicetify extension
+// DRP Lyrics Native 0.33.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.32.1';
+  const drpVersion='0.33.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.32.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.33.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -310,8 +310,8 @@
     // The optional connector is local. Only a temporary session code crosses this boundary.
     async function local(path,code,signal,track){
       const desktop=code==='desktop';
-      if(!['status','musixmatch','netease','netease-song','soundcloud','vk','vk-lyrics'].includes(path)||(!desktop&&!/^[a-f0-9]{20}$/.test(code)))throw Error('auth');
-      const body=track?{title:track.title,artist:track.artist,duration:track.duration}:{};
+      if(!(desktop&&path==='mini-window')&&(!['status','musixmatch','netease','netease-song','soundcloud','vk','vk-lyrics'].includes(path)||(!desktop&&!/^[a-f0-9]{20}$/.test(code))))throw Error('auth');
+      const body=path==='mini-window'?track:track?{title:track.title,artist:track.artist,duration:track.duration}:{};
       if(path==='netease-song'||path==='vk-lyrics')body.songId=track.songId;
       const res=await io.fetch('http://127.0.0.1:17963/'+path,{
         method:'POST',signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
@@ -716,7 +716,9 @@
       };
       return cancel;
     }
-    return {start,warm,grade,rank,connect:(code,signal)=>local('status',code,signal),clear:()=>{cache.clear();appleCache.clear();}};
+    return {start,warm,grade,rank,connect:(code,signal)=>local('status',code,signal),
+      miniOpacity:(bounds,signal)=>local('mini-window','desktop',signal,bounds),
+      clear:()=>{cache.clear();appleCache.clear();}};
   }
   // Guard against seek jumps, standby, source swaps and duplicated paint callbacks.
   // Store aggregates only. Never persist Spotify URIs, paths, listening events or lyrics.
@@ -1831,19 +1833,39 @@
       .source-credit{max-width:100%;font-size:10.5px;padding:2px 5px}
     }
     :host(.mini){width:100vw;height:100vh}
-    :host(.mini) section{height:100%;display:flex;flex-direction:column;border-radius:0}
-    :host(.mini:not(.floating)) section{padding-top:25px}
+    :host(.mini) section{container-type:inline-size;height:100%;display:flex;flex-direction:column;border-radius:0}
+    .mini-tools,.mini-resize{display:none}
+    :host(.mini:not(.wide)) section{padding-top:32px;--mini-paint:transparent}
+    :host(.mini) section:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-3;background:var(--card-paint)}
+    :host(.mini) section:after,:host(.mini) section:before,:host(.mini) :is(.bg,.winter){opacity:var(--mini-alpha,1)}
+    :host(.mini) .mini-tools{position:absolute;inset:1px 9px auto;display:flex;align-items:center;height:28px;gap:4px;user-select:none;z-index:3;font:650 11px/1 var(--body);font-variant-numeric:tabular-nums;color:#ffffffcb}
+    .mini-glass{width:32%;max-width:128px;display:flex;align-items:center;gap:5px;height:100%}
+    .mini-glass svg,.mini-reset svg{flex:none;width:14px;height:14px}
+    .mini-tools .mini-transparency{appearance:none;min-width:0;width:100%;height:22px;border:none;padding:0;margin:0;background:transparent;touch-action:none}
+    .mini-tools .mini-transparency::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,#fff var(--glass-value),#ffffff36 var(--glass-value))}
+    .mini-tools .mini-transparency::-webkit-slider-thumb{appearance:none;transform:none;width:10px;height:10px;border-radius:50%;background:#fff;margin-top:-3px;box-shadow:0 1px 4px #0005}
+    .mini-percent{flex:none;min-width:28px;text-align:right}
+    .mini-handle{position:absolute;inset:0 34%;display:grid;place-items:center;touch-action:none;cursor:grab}
+    :host(.floating) .mini-handle:before{content:"";width:40px;height:4px;background:#ffffff75;border-radius:4px}
+    .mini-handle:active{cursor:grabbing}
+    .mini-metrics{margin-left:auto;white-space:nowrap;letter-spacing:-.02em}
+    .mini-reset,:host(.mini) .mini-resize{display:flex;width:24px;height:24px;border-radius:8px;flex:none}
+    .mini-reset:hover,.mini-resize:hover{background:#ffffff22;color:#fff}
+    :host(.mini) .mini-resize{position:absolute;right:3px;bottom:3px;z-index:3;color:#fffb;cursor:nwse-resize;touch-action:none}
+    @container (max-width:315px){.mini-glass svg{display:none}.mini-metrics{font-size:10px}}
+    @container (max-width:245px){.mini-metrics{display:none}.mini-reset{margin-left:auto}.mini-percent{display:none}}
     :host(.mini:not(.floating)) header{cursor:grab;-webkit-app-region:drag}
     :host(.mini:not(.floating)) header :is(button,input,a){-webkit-app-region:no-drag}
     :host(.mini) .view{flex:1}
     :host(.mini) .rows{height:100%;max-height:none}
-    :host(.floating){position:fixed;z-index:2147483600;left:var(--mini-x);top:var(--mini-y);width:410px;height:300px;min-width:min(265px,100vw - 16px);min-height:min(150px,100vh - 16px);max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);resize:both;overflow:hidden;border-radius:15px;box-shadow:0 18px 56px #0008,0 3px 10px #0003}
+    :host(.floating){position:fixed;z-index:2147483600;left:var(--mini-x);top:var(--mini-y);width:410px;height:300px;min-width:min(265px,100vw - 16px);min-height:min(150px,100vh - 16px);max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;border-radius:15px;box-shadow:0 18px 56px #0008,0 3px 10px #0003}
     :host(.floating) section{border-radius:inherit}
     :host(.floating) header{cursor:grab;touch-action:none;user-select:none}
     :host(.floating) header:active{cursor:grabbing}
     /* The sidebar and mini window share a palette independent of the large player. */
     :host(:not(.wide)) section{
-      background:radial-gradient(115% 100% at 0 0,color-mix(in srgb,var(--card-color) 64%,#11121a),transparent 87%),
+      background:var(--mini-paint,var(--card-paint));
+      --card-paint:radial-gradient(115% 100% at 0 0,color-mix(in srgb,var(--card-color) 64%,#11121a),transparent 87%),
         linear-gradient(166deg,color-mix(in srgb,var(--card-color) 25%,var(--card-base)),var(--card-base) 70%,#111116)
     }
     :host([data-card=album]:not(.wide)) .bg{display:block;position:absolute;inset:-25%;width:150%;height:150%;object-fit:cover;filter:blur(40px) saturate(1.55) brightness(.55);z-index:-2;pointer-events:none}
@@ -3039,7 +3061,8 @@
       box-shadow:inset 0 1px 0 #ffffff6b,inset 0 0 0 1px #ffffff1c}
     :host(:not(.wide)) .rows:not(.no-lyrics){mask-image:linear-gradient(transparent,#000 10%,#000 73%,transparent)}
     :host([data-card=lilac]:not(.wide)) section{
-      background:radial-gradient(110% 85% at 0 0,#716696a3,transparent 86%),
+      background:var(--mini-paint,var(--card-paint));
+      --card-paint:radial-gradient(110% 85% at 0 0,#716696a3,transparent 86%),
         radial-gradient(94% 60% at 90% 100%,#342b4c91,transparent 90%),
         linear-gradient(172deg,#312f3d,#191722 63%,#15131f)
     }
@@ -3492,6 +3515,17 @@
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <section aria-label="DRP Lyrics">
+      <div class="mini-tools">
+        <label class="mini-glass">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path fill="currentColor" stroke="none" d="M10 2a8 8 0 0 0 0 16Z"/></svg>
+          <input type="range" min="0" max="80" step="1" value="0" class="mini-transparency">
+          <span class="mini-percent"></span>
+        </label>
+        <div class="mini-handle"></div>
+        <span class="mini-metrics"></span>
+        <button type="button" class="mini-reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
+      </div>
+      <button type="button" class="mini-resize"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4m-5 12 5-5"/></svg></button>
       <img class="bg" alt="" hidden>
       <div class="tint"></div>
       <div class="winter" hidden aria-hidden="true"><canvas class="flakes"></canvas>${snowScene}</div>
@@ -3667,7 +3701,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|card-name|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -4316,6 +4350,7 @@
   "Цвет карточки": "Card color",
   "Название карточки": "Card title",
   "Убрать из любимых треков": "Remove from Liked Songs",
+  "Открыть мини-окно · Shift + клик для окна внутри Spotify": "Open mini window · Shift + click to float inside Spotify",
   "Открыть мини-окно": "Open mini player",
   "Цвет карточки Spotify": "Spotify card color",
   "Лаванда": "Lavender",
@@ -5693,10 +5728,155 @@
       else {host.remove();oldPanel=null;mount();}
       spacer=null;
     }
+    const miniKey=id+':mini-window:v1',glass=q('.mini-transparency'),corner=q('.mini-resize'),miniReset=q('.mini-reset');
+    const miniPrefs=read(()=>{
+      const data=JSON.parse(localRead(miniKey)),prefs={};
+      if(Number.isFinite(data?.transparency))prefs.transparency=clamp(Math.round(data.transparency),0,80);
+      for(const key of ['floating','desktop']){
+        const b=data?.[key];
+        if(b&&[b.x,b.y,b.width,b.height].every(Number.isFinite)&&b.width>0&&b.height>0&&Math.abs(b.x)<32000&&Math.abs(b.y)<32000)
+          prefs[key]={x:b.x,y:b.y,width:b.width,height:b.height};
+      }
+      return prefs;
+    },{});
+    let miniTimer=0,sizingMini=null,miniSaved=JSON.stringify(miniPrefs);
+    function miniBounds(){
+      if(!mini)return null;
+      if(pip){
+        if(pip.closed||!pip.innerWidth||!pip.innerHeight)return null;
+        return {x:pip.screenX,y:pip.screenY,width:pip.outerWidth||pip.innerWidth,height:pip.outerHeight||pip.innerHeight};
+      }
+      return {x:host.offsetLeft,y:host.offsetTop,width:host.offsetWidth,height:host.offsetHeight};
+    }
+    function measureMini(){
+      const b=miniBounds();
+      if(!b||!b.width||!b.height)return;
+      const text=b.width+' × '+b.height,metric=q('.mini-metrics');
+      if(metric.textContent!==text)metric.textContent=text;
+      return b;
+    }
+    function rememberMini(){
+      if(!mini)return;
+      const b=measureMini();
+      if(b&&b.width>=100&&b.height>=80)miniPrefs[pip?'desktop':'floating']=b;
+      const value=JSON.stringify(miniPrefs);
+      if(miniSaved!==value&&localWrite(miniKey,value))miniSaved=value;
+    }
+    function miniSize(width,height,desktop){
+      const area=window.screen;
+      const maxW=desktop?(area.availWidth||4096):window.innerWidth-16;
+      const maxH=desktop?(area.availHeight||2160):window.innerHeight-16;
+      return {width:clamp(Math.round(width),265,maxW),height:clamp(Math.round(height),155,maxH)};
+    }
+    function sizeMini(w,h){
+      const {width,height}=miniSize(w,h,!!pip);
+      if(pip)read(()=>pip.resizeTo(width,height));
+      else{
+        host.style.width=width+'px';host.style.height=height+'px';
+        placeMini();
+      }
+      measureMini();
+    }
+    let miniGlassJob=null;
+    function renderMiniGlass(){
+      const native=miniGlassJob?.active;
+      const alpha=native?1:(100-miniPrefs.transparency)/100;
+      host.style.setProperty('--mini-alpha',String(alpha));
+      const hint=native||(!miniPrefs.transparency&&pip&&connector?.miniWindow)
+        ?(english?'Window transparency':'Прозрачность окна')
+        :pip?(english?'Background only. For desktop transparency, run DRP Connect 0.33+ and enable automatic pairing.':'Прозрачность фона. Для прозрачности окна запусти DRP Connect 0.33+ с автоподключением.')
+          :(english?'Background transparency':'Прозрачность фона');
+      label(glass,hint);
+      q('.mini-glass').title=hint;
+    }
+    async function syncMiniGlass(job){
+      if(job!==miniGlassJob||job.busy||!pip||!connector?.miniWindow)return;
+      const b=miniBounds(),value=miniPrefs.transparency;
+      if(!b||(!value&&!job.sent))return;
+      job.busy=true;job.sent=true;
+      const abort=job.abort=new AbortController();
+      const timer=setTimeout(()=>abort.abort(),1400);
+      try{
+        const result=await engine.miniOpacity({...b,scale:Math.round((pip.devicePixelRatio||1)*100),opacity:100-value},abort.signal);
+        if(result?.applied)job.active=value>0;
+      }catch{}finally{
+        clearTimeout(timer);
+        job.busy=false;
+        if(job===miniGlassJob){
+          renderMiniGlass();
+          if(value!==miniPrefs.transparency||(job.active!==(value>0)&&job.retries-->0))
+            job.timer=setTimeout(()=>syncMiniGlass(job),value!==miniPrefs.transparency?50:250);
+        }
+      }
+    }
+    function applyMiniGlass(){
+      const value=Number(glass.value);
+      miniPrefs.transparency=value;
+      q('.mini-percent').textContent=value+'%';
+      glass.setAttribute('aria-valuetext',value+'%');
+      glass.style.setProperty('--glass-value',value/80*100+'%');
+      renderMiniGlass();
+      const job=miniGlassJob;
+      if(job){
+        clearTimeout(job.timer);job.retries=2;
+        if(connector?.miniWindow&&(value||job.sent))job.timer=setTimeout(()=>syncMiniGlass(job),65);
+      }
+    }
+    function initMiniTools(){
+      if(pip)miniGlassJob={};
+      label(miniReset,english?'Reset size and transparency':'Сбросить размер и прозрачность');
+      label(corner,english?'Resize with the mouse or arrow keys':'Изменить размер мышью или стрелками');
+      q('.mini-handle').title=english?'Drag to move':'Перетащи, чтобы переместить';
+      glass.value=String(miniPrefs.transparency||0);
+      applyMiniGlass();measureMini();
+      // Native frame drags do not send pointer events to the document.
+      if(pip)miniTimer=setInterval(()=>{if(!sizingMini)rememberMini();},500);
+    }
+    glass.oninput=applyMiniGlass;
+    glass.onchange=rememberMini;
+    glass.onkeydown=e=>{if(e.key!=='Escape')e.stopPropagation();};
+    miniReset.onclick=()=>{
+      glass.value='0';applyMiniGlass();sizeMini(410,300);rememberMini();
+    };
+    corner.onpointerdown=e=>{
+      const b=miniBounds();
+      if(!b||!e.isPrimary||e.button!==0||sizingMini)return;
+      miniAnimation?.cancel();
+      sizingMini={id:e.pointerId,x:e.screenX,y:e.screenY,w:b.width,h:b.height};
+      corner.setPointerCapture(e.pointerId);e.preventDefault();
+    };
+    corner.onpointermove=e=>{
+      const s=sizingMini;
+      if(s?.id===e.pointerId)sizeMini(s.w+e.screenX-s.x,s.h+e.screenY-s.y);
+    };
+    corner.onlostpointercapture=corner.onpointercancel=corner.onpointerup=e=>{
+      if(sizingMini?.id===e.pointerId){sizingMini=null;rememberMini();}
+    };
+    corner.onkeydown=e=>{
+      const b=miniBounds();
+      if(!b||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.stopPropagation();e.preventDefault();
+      const step=e.shiftKey?1:10;
+      sizeMini(b.width+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),b.height+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')));
+      rememberMini();
+    };
+    function restoreDesktop(win,size){
+      const last=miniPrefs.desktop;
+      if(!last)return;
+      const screen=win.screen;
+      let {x,y}=last;
+      // Do not clamp negative coordinates on extended desktops.
+      if(screen.isExtended===false){
+        const left=screen.availLeft||0,top=screen.availTop||0;
+        x=clamp(x,left,left+screen.availWidth-size.width);
+        y=clamp(y,top,top+screen.availHeight-size.height);
+      }
+      read(()=>win.moveTo(x,y));
+      read(()=>win.resizeTo(size.width,size.height));
+    }
     function placeMini(x,y){
-      const r=host.getBoundingClientRect();
-      host.style.setProperty('--mini-x',clamp(x??r.left,8,window.innerWidth-r.width-8)+'px');
-      host.style.setProperty('--mini-y',clamp(y??r.top,8,window.innerHeight-r.height-8)+'px');
+      host.style.setProperty('--mini-x',Math.round(clamp(x??host.offsetLeft,8,window.innerWidth-host.offsetWidth-8))+'px');
+      host.style.setProperty('--mini-y',Math.round(clamp(y??host.offsetTop,8,window.innerHeight-host.offsetHeight-8))+'px');
     }
     // Some desktop builds deliver normal pointer events even on an app-region
     // handle. Track the cursor in screen coordinates, not relative to Spotify.
@@ -5719,20 +5899,29 @@
         if(e.pointerId!==grab?.id)return;
         grab=null;
         handle.style.cursor='grab';
+        rememberMini();
       };
     }
-    header.onpointerdown=e=>{
+    header.onpointerdown=q('.mini-handle').onpointerdown=e=>{
       if(!mini||pip||e.button!==0||!e.isPrimary||e.target.closest('button,input,a[href]'))return;
+      miniAnimation?.cancel();
       const r=host.getBoundingClientRect();
       movingMini={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top};
-      header.setPointerCapture(e.pointerId);e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault();
     };
-    header.onpointermove=e=>{
+    header.onpointermove=q('.mini-handle').onpointermove=e=>{
       if(movingMini?.id===e.pointerId)placeMini(e.clientX-movingMini.x,e.clientY-movingMini.y);
     };
-    header.onlostpointercapture=header.onpointercancel=header.onpointerup=()=>{movingMini=null;};
+    for(const el of [header,q('.mini-handle')]){
+      el.onlostpointercapture=el.onpointercancel=el.onpointerup=e=>{
+        if(movingMini?.id===e.pointerId){movingMini=null;rememberMini();}
+      };
+    }
     function closeMini(){
       if(!mini)return;
+      clearInterval(miniTimer);miniTimer=0;sizingMini=null;
+      clearTimeout(miniGlassJob?.timer);miniGlassJob?.abort?.abort();miniGlassJob=null;
+      rememberMini();
       showPalette(false);
       const win=pip;
       mini=false;pip=null;movingMini=null;
@@ -5745,36 +5934,40 @@
         if(!stopped)frame=requestAnimationFrame(animate);
       }
       host.classList.toggle('mini',false);host.classList.toggle('floating',false);
-      for(const key of ['width','height','--mini-x','--mini-y'])host.style.removeProperty(key);
-      label(popout,'Открыть мини-окно');popout.setAttribute('aria-pressed','false');
+      for(const key of ['width','height','--mini-x','--mini-y','--mini-alpha'])host.style.removeProperty(key);
+      label(popout,miniHint);popout.setAttribute('aria-pressed','false');
       if(!stopped){
         restoreCard();layout();paint();
         popout.focus({preventScroll:true});
       }
       if(win&&!win.closed)win.close();
     }
-    popout.onclick=async()=>{
+    const miniHint='Открыть мини-окно · Shift + клик для окна внутри Spotify';
+    label(popout,miniHint);
+    popout.onclick=async e=>{
       if(mini){closeMini();return;}
       if(openingMini||wide||stopped)return;
       showPalette(false);
       openingMini=true;
       const ticket=revision;
+      const saved=miniPrefs.desktop,size=miniSize(saved?.width??410,saved?.height??300,true);
       let win=null;
       // Some Spotify builds expose Document PiP but reject the request in the desktop shell.
       try{
-        win=await window.documentPictureInPicture?.requestWindow({width:410,height:300});
+        if(!e?.shiftKey)win=await window.documentPictureInPicture?.requestWindow(size);
       }catch{}finally{openingMini=false;}
       if(stopped||wide||revision!==ticket){win?.close();return;}
       mini=true;
       if(win&&!win.closed){
         pip=win;
+        restoreDesktop(win,size);
         win.document.body.style.cssText='margin:0;background:#171620;overflow:hidden';
         // Let the desktop shell move the native window, including between monitors.
         // Keep the drag region outside the shadow tree and clear of all controls.
         const handle=win.document.createElement('div');
         handle.className='drp-window-grip';
         handle.title=english?'Drag to move the window':'Перетащи, чтобы переместить окно';
-        handle.style.cssText='position:fixed;inset:0 0 auto;z-index:2147483647;display:grid;place-items:center;height:24px;cursor:grab;user-select:none;-webkit-app-region:drag;app-region:drag';
+        handle.style.cssText='position:fixed;inset:0 34% auto;z-index:2147483647;display:grid;place-items:center;height:28px;cursor:grab;user-select:none;-webkit-app-region:drag;app-region:drag';
         const line=win.document.createElement('span');
         line.style.cssText='width:40px;height:4px;border-radius:4px;background:#ffffff75;pointer-events:none';
         handle.append(line);win.document.body.append(handle);
@@ -5789,7 +5982,12 @@
       if(pip&&look.cardFont)loadFamily(look.face);
       if(spacer)spacer.hidden=true;
       host.classList.toggle('mini',true);host.classList.toggle('floating',!pip);
-      if(!pip)placeMini(window.innerWidth-host.offsetWidth-28,window.innerHeight-host.offsetHeight-116);
+      if(!pip){
+        const b=miniPrefs.floating;
+        if(b)sizeMini(b.width,b.height);
+        placeMini(b?.x??window.innerWidth-host.offsetWidth-28,b?.y??window.innerHeight-host.offsetHeight-116);
+      }
+      initMiniTools();
       popout.setAttribute('aria-pressed','true');
       label(popout,'Вернуть в боковую панель (Esc)');
       layout();paint();popout.focus({preventScroll:true});
@@ -5833,7 +6031,7 @@
     }
     function pairingFlags(status,code){
       return {code,netease:status.netease===true,musixmatch:status.musixmatch===true,
-        soundcloud:status.soundcloud===true,vk:status.vk===true};
+        soundcloud:status.soundcloud===true,vk:status.vk===true,miniWindow:code==='desktop'&&status.miniWindow===true};
     }
     scApply.onclick=()=>{
       if(!lookupTrack||!safeItem()||comparison)return;
@@ -6131,6 +6329,7 @@
     }
     function useConnector(value){
       connector=value;
+      if(pip)applyMiniGlass();
       activeConnections();
       engine.clear();lastSource=null;
       connectionUI();refresh();
@@ -10452,7 +10651,7 @@ h3{font-size:15px;margin:19px 0 10px}
       e.preventDefault();e.stopImmediatePropagation();
       if(!e.repeat){if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
-    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini&&!pip)placeMini();if(wide&&shownPanel)positionPanelRow();if(wide)positionActions();layout();};
+    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)positionActions();layout();};
     const update=()=>{
       if(stopped)return;
       mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
