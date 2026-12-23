@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.25.5 · Spicetify extension
+// DRP Lyrics Native 0.26.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.25.5';
+  const drpVersion='0.26.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -162,7 +162,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.25.5 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.26.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -985,6 +985,7 @@
       wordSpace:0,textWidth:100,edgeFade:16,motionPower:100,stagger:100,
       railWidth:100,railGap:100,railPad:9,railRadius:18,railOpacity:13,railLift:0,clockScale:100,idleSeconds:2.5,
       pauseDots:true,spinArt:false,turnSeconds:24,discSize:58,artGlow:0,railBlur:14,railBorder:14,hideControls:true,
+      idleProgress:true,ambientMotion:false,loadingLines:true,playerKeys:true,
       iconSize:100,timeMode:'auto',barContrast:22,barDensity:100,seekTime:true,
       speed:100,softness:100,glowPower:100,liftPower:100,wordOpacity:39,
       cardSize:18,cardHeight:214,cardRadius:14,cardFont:false,cardLens:true,
@@ -1229,12 +1230,14 @@
       group('Перемотка',grid('progress')+range('barSize','Толщина перемотки')+range('barContrast','Яркость остатка')+
         range('barDensity','Частота делений')+toggle('seekTime','Время под курсором'),'полоса прогресс трек шкала'),
       group('Справа от шкалы',grid('timeMode'),'время таймер остаток длина проценты'),
-      group('Обложка',toggle('breathe','Уменьшать обложку на паузе')+toggle('backdrop','Фон из цветов обложки')+'<button class="relocate subtle"></button>','плеер анимация расположение слева справа'),
+      group('Обложка',toggle('breathe','Уменьшать обложку на паузе')+toggle('backdrop','Фон из цветов обложки')+toggle('ambientMotion','Плавное движение фона')+'<button class="relocate subtle"></button>','плеер анимация расположение слева справа'),
       group('Геометрия панели',range('railWidth','Ширина панели')+range('railGap','Расстояние между кнопками')+
-        range('railLift','Отступ снизу')+range('clockScale','Размер времени')+toggle('hideControls','Скрывать при бездействии')+range('idleSeconds','Скрывать через')+
+        range('railLift','Отступ снизу')+range('clockScale','Размер времени')+toggle('hideControls','Скрывать при бездействии')+range('idleSeconds','Скрывать через')+toggle('idleProgress','Тонкая шкала при бездействии')+
         '<p>Ширина, расстояния и отступы действуют в макетах с нижней панелью.</p>','панель управление отступ время'),
       group('Фон панели',range('railPad','Внутренний отступ')+range('railRadius','Скругление панели')+range('railOpacity','Плотность фона')+range('railBlur','Размытие фона')+range('railBorder','Яркость рамки')+
         '<p>Цвет фона и времени можно выбрать в разделе «Цвета».</p>','фон кнопки стекло прозрачность радиус'),
+      group('Большой плеер',toggle('loadingLines','Полоски при загрузке текста')+toggle('playerKeys','Горячие клавиши')+
+        '<p>Пробел — пауза и воспроизведение. Стрелки ← и → перематывают трек на 5 секунд.</p>','клавиатура управление поиск загрузка'),
       group('Синхронизация',range('offset','Сдвиг текста для этого трека')+'<div class="offset-fine">'+[-200,-50,50,200].map(n=>'<button data-offset="'+n+'">'+(n>0?'+':'')+n+' мс</button>').join('')+'</div><p>Плюс показывает слова раньше, минус — позже.</p><button class="reset-offset subtle">Вернуть исходный сдвиг</button>','задержка тайминг время'),
       '</div><div data-page="sources">',
       group('Для этого трека','<b class="provider-name" role="status"></b><p class="provider-note"></p>'+
@@ -1392,7 +1395,6 @@
     }
     .actions button{height:clamp(29px,8.5cqw,44px);aspect-ratio:1;background:#ffffff1a}
     .actions button svg{width:56%;height:56%}
-    .actions .more svg{stroke:none;fill:currentColor}
     .actions button:enabled:hover,.actions button[aria-expanded=true]{background:#ffffff33}
     .options{
       position:absolute;bottom:calc(100% + 10px);right:0;z-index:2;
@@ -1565,7 +1567,7 @@
     .cover-control{display:grid;place-items:center;position:absolute;width:18%;aspect-ratio:1;border-radius:50%;background:#10121c80;
       backdrop-filter:blur(16px);box-shadow:inset 0 0 0 1px #ffffff18;opacity:0;transform:scale(.82);transition:opacity .25s,transform .36s;pointer-events:none}
     .cover-control svg{width:46%;height:46%;stroke:none;fill:#fff}
-    .view:not(.grabbing) .cover:is(:hover,:focus-visible) .cover-control{opacity:1;transform:none}
+    :host(:not(.controls-idle)) .view:not(.grabbing) .cover:is(:hover,:focus-visible) .cover-control{opacity:1;transform:none}
     :host(.wide) .view.grabbing .cover{transform:none;transition:none}
     :host(.wide) .caption .title{font-family:"DRP Wide",var(--title);font-size:clamp(16px,5.15cqw,35px)}
     :host(.wide) .rows.plain{mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent);padding-block:3vh}
@@ -1741,14 +1743,19 @@
     .album-name{display:none}
     :host(.wide) section{overflow:clip}
     :host(.wide.cinema) section{padding:0 clamp(22px,5.5vw,150px);background:#0a0a0d}
+    :host(.wide.cinema[data-stage=cinema]) section{padding-inline:clamp(22px,4.5vw,150px)}
     :host(.wide.cinema) section:before{background:linear-gradient(105deg,#08091212,#07081066),linear-gradient(180deg,#0004,transparent 43%,#0006)}
     :host(.wide.cinema) header{display:none}
     :host(.wide.cinema) .view{gap:5.6vw;padding:clamp(32px,5vh,72px) 0 0}
+    :host(.wide.cinema[data-stage=cinema]) .view{gap:4.6vw}
     :host(.wide.cinema) .meta{gap:clamp(9px,1.55vh,26px)}
     :host(.wide.cinema) .row{--rest:.98;line-height:1.12}
     :host(.wide.cinema) .album-name:not(:empty){display:block;font:500 clamp(11px,3.35cqw,17px)/1.35 var(--body);color:#ffffff95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
     :host(.wide.cinema) .title{font-size:clamp(17px,7.2cqw,39px)}
+    :host(.wide.cinema[data-stage=cinema]) .title{font-size:clamp(16px,5.5cqw,32px)}
     :host(.wide.cinema) .artist{font-size:clamp(12px,4.3cqw,22px)}
+    :host(.wide.cinema[data-stage=cinema]) .artist{font-size:clamp(12px,4.3cqw,18px)}
+    :host(.wide.cinema[data-stage=cinema]) .album-name:not(:empty){font-size:clamp(11px,3.35cqw,14px)}
     .deck{display:grid;grid-template-columns:minmax(0,1fr) min(32vw,760px) minmax(0,1fr);align-items:end;gap:1.6vw;flex:none;padding:1.2vh 0 clamp(12px,2.2vh,38px)}
     .deck-info,.deck-right,.nudge{display:flex;align-items:center;min-width:0}
     .deck-info,.deck-right{gap:clamp(4px,.55vw,14px);min-height:clamp(46px,4.1vw,72px)}
@@ -1793,7 +1800,7 @@
       .deck-right .volume{display:none}
       .deck-right .sound{width:20px}
       .deck .transport{gap:2px}
-      :host(.wide.cinema) section{padding-inline:3.5vw}
+      :host(.wide.cinema[data-stage]) section{padding-inline:3.5vw}
       .deck-right>button,:host(.wide) .deck :is(.swap,.edit,.full){width:29px;height:29px}
     }
     @media(max-width:420px){:host(.wide) .expand{width:35px;height:35px}}
@@ -1833,16 +1840,76 @@
     .progress [data-value=beam] .track-sample{background:linear-gradient(90deg,color-mix(in srgb,var(--card-color) 50%,white) 58%,#fff4 58%)}
     @media(prefers-reduced-motion:reduce){.color-trigger:after,.swatches button,.deck-right>button,:host(.wide) .expand{transition:none}}
 
-    /* Fade the controls in place. Some service footers also contain the only artwork. */
+    /* Track actions stay reachable even with the side controls turned off. */
+    :host(:not(.wide)) :is(.track-tools,.idle-progress),
+    :host(.video-zoom) :is(.track-tools,.idle-progress),
+    :host(.cinema) .byline .actions{display:none}
+    .track-tools{
+      --tool-size:clamp(32px,2.45vw,46px);
+      position:absolute;z-index:4;right:clamp(10px,2vw,48px);bottom:clamp(10px,2.2vh,38px);
+      flex:none;width:var(--tool-size);height:var(--tool-size)
+    }
+    .track-tools .more{width:100%;height:100%;border-radius:50%;background:#ffffff12;transition:background .18s}
+    .track-tools .more svg{width:56%;height:56%;fill:currentColor;stroke:none}
+    .track-tools .more:is(:hover,[aria-expanded=true]){background:#ffffff29}
+    .deck-right .track-tools{position:relative;right:auto;bottom:auto}
+    .deck-right .track-tools .more:not(:hover,[aria-expanded=true]){background:transparent}
+    .track-tools .options{width:min(244px,90vw);max-height:calc(100vh - 110px);overflow:auto;overscroll-behavior:contain}
+    :host(.wide.service) .deck{padding-right:calc(3vw + clamp(32px,2.45vw,46px))}
+    @media(max-width:980px){
+      .deck-right .track-tools{--tool-size:28px}
+    }
+    @media(max-width:720px),(max-height:490px){
+      :host(.wide) .meta .transport{max-width:calc(100vw - 100px)}
+    }
+    @media(max-height:380px){
+      :host(.wide) .meta .timeline{margin-right:42px}
+    }
+
+    /* Keep the artwork, title and lyrics anchored while controls recede. */
     :host(.wide.cinema) .deck,
-    :host(.wide:not(.cinema)) header,
-    :host(.wide:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
-    :host(.wide) .video-bar{transition:opacity .18s ease-out}
+    :host(.wide.cinema) :is(.deck-center,.deck-info,.deck-right),
+    :host(.wide:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
+    :host(.wide) :is(.video-bar,.panel-board,section>.track-tools){
+      transition:opacity .24s ease-out,translate .32s cubic-bezier(.18,.75,.22,1)
+    }
     :host(.wide.cinema.controls-idle) .deck,
-    :host(.wide.controls-idle:not(.cinema)) header,
-    :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek,.deck .actions),
-    :host(.wide.controls-idle) .video-bar{
-      opacity:0;pointer-events:none!important;transition:opacity .34s ease-in-out
+    :host(.wide.controls-idle:not(.cinema)) :is(header,.transport,.timeline,.sound,.second-seek,.actions),
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board,section>.track-tools){
+      opacity:0;pointer-events:none!important;transition-duration:.46s,.5s;transition-timing-function:ease-in-out
+    }
+    :host(.wide.cinema.controls-idle) :is(.deck-center,.deck-info,.deck-right),
+    :host(.wide.controls-idle:not(.cinema)) :is(.transport,.timeline,.sound,.second-seek),
+    :host(.wide.controls-idle) :is(.video-bar,.panel-board,section>.track-tools){
+      translate:0 clamp(10px,1.55vh,20px);transition-duration:.46s,.5s;transition-timing-function:ease-in-out
+    }
+    :host(.wide.cinema.controls-idle:not(.side-tools)) .deck-right,
+    :host(.wide.controls-idle:not(.cinema)) header{translate:0 -9px}
+    .idle-progress{
+      pointer-events:none;position:absolute;inset:auto 0 0;height:2px;z-index:3;opacity:0;
+      background:#ffffff12;transition:opacity .16s ease-out
+    }
+    .idle-progress i{display:block;width:100%;height:100%;background:#ffffff63;transform-origin:left;transform:scaleX(var(--played-share,0))}
+    :host(.wide.controls-idle.idleProgress) .idle-progress{opacity:1;transition:opacity .3s .14s ease-in}
+
+    :host(.wide.ambientMotion:not(.flat)) .bg:not(.outgoing,[hidden]){
+      animation:drp-drift 32s ease-in-out infinite alternate
+    }
+    :host(.wide.ambientMotion:not(.signal-on)) .bg:not(.outgoing,[hidden]){animation-play-state:paused}
+    @keyframes drp-drift{
+      from{translate:-2% -2%;scale:1.04;rotate:-2deg}
+      to{translate:3% 2%;scale:1.14;rotate:3deg}
+    }
+    :host(.loadingLines) .empty.searching:before{
+      content:"";display:block;width:min(78%,23em);height:.54em;border-radius:1em;background:currentColor;
+      box-shadow:0 1.05em currentColor,0 2.1em currentColor;
+      margin:0 auto 2.95em;opacity:.16;animation:drp-loading 1.3s ease-in-out infinite alternate
+    }
+    :host(.wide.loadingLines) .empty.searching:before{margin-left:0}
+    :host(.calm) .empty.searching:before{animation:none}
+    @keyframes drp-loading{to{opacity:.34}}
+    @media(prefers-reduced-motion:reduce){
+      :host(.loadingLines) .empty.searching:before{animation:none}
     }
     :host(.wide.service) .deck{
       transition:background-color .28s,border-color .28s,box-shadow .28s
@@ -2014,7 +2081,6 @@
     :host(.service) .deck .actions{gap:4px}
     :host(.service) .deck .actions button{height:31px;background:transparent}
     :host(.service) .deck .actions button:hover{background:#ffffff1f}
-    :host(.service) .deck .options{left:0;right:auto}
     :host(.service) .deck .timeline{position:absolute;inset:-11px 0 auto}
     :host(.service) .deck .seek{height:22px}
     :host(.service) .deck .clock{margin:-6px 12px 0;font-size:clamp(11px,.8vw,15px);pointer-events:none}
@@ -2106,7 +2172,6 @@
     :host([data-skin=spotify]) .cover{width:clamp(44px,calc(var(--art-width)*.22),9vh)}
     :host([data-skin=spotify]) .byline{flex:1;margin-top:0}
     :host([data-skin=spotify]) .caption{flex:0 1 auto}
-    :host([data-skin=spotify]) .options{bottom:auto;top:calc(100% + 6px);left:0;right:auto}
     :host([data-skin=spotify]) .meta{z-index:2}
     :host([data-skin=spotify]) .title{font-size:clamp(16px,1.6vw,30px)}
     :host([data-skin=spotify]) .artist{font-size:clamp(13px,1.2vw,22px)}
@@ -2143,7 +2208,6 @@
     :host([data-skin=youtube]) .seek::-webkit-slider-thumb{background:var(--accentColor)}
     :host([data-skin=youtube]) .seek{--track-h:calc(var(--bar-height)*.6)}
     :host([data-skin=youtube]) .cover{box-shadow:none}
-    :host([data-skin=youtube]) .actions .more svg{transform:rotate(90deg)}
 
     /* Deezer: song data over the centre scrubber, transport on the left. */
     :host([data-skin=deezer]){--side:min(calc(var(--art-width)*1.25),45vh,30vw);--gutter:9vw}
@@ -3227,17 +3291,6 @@
             <div class="caption"><button class="title link"></button><button class="artist link"></button><div class="album-name"></div></div>
             <div class="actions">
               <button class="save" title="Любимые треки" aria-label="Любимые треки" aria-pressed="false">${heartIcon}</button>
-              <button class="more" title="Ещё" aria-label="Ещё" aria-controls="drp-options" aria-expanded="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.3" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.7" cy="12" r="2"/></svg>
-              </button>
-            </div>
-            <div class="options" id="drp-options" role="group" aria-label="Действия с треком" hidden>
-              <button class="open-album"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg>Открыть альбом</button>
-              <button class="open-artist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>К исполнителю</button>
-              <a class="youtube-clip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Найти клип на YouTube ↗</a>
-              <button class="video-local" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Выбрать видеофайл</button>
-              <button class="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Загрузить текст</button>
-              <input type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>
             </div>
           </div>
           <div class="timeline">
@@ -3278,6 +3331,20 @@
         </div>
         <div class="deck-right"></div>
       </footer>
+      <div class="track-tools">
+        <button class="more" title="Ещё" aria-label="Ещё" aria-controls="drp-options" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.3" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.7" cy="12" r="2"/></svg>
+        </button>
+        <div class="options" id="drp-options" role="group" aria-label="Действия с треком" hidden>
+          <button class="open-album"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg>Открыть альбом</button>
+          <button class="open-artist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>К исполнителю</button>
+          <a class="youtube-clip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Найти клип на YouTube ↗</a>
+          <button class="video-local" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Выбрать видеофайл</button>
+          <button class="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Загрузить текст</button>
+          <input type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>
+        </div>
+      </div>
+      <div class="idle-progress" aria-hidden="true" hidden><i></i></div>
       <div class="mx-credit" hidden>
         <a target="_blank" rel="noopener noreferrer"><img alt="Lyrics powered by Musixmatch" referrerpolicy="no-referrer"></a>
         <span></span>
@@ -3320,7 +3387,7 @@
     </section>`;
     const q=s=>root.querySelector(s), box=q('.rows'), lines=q('.lines'), lens=q('.lens');
     const like=q('.like'), expand=q('.expand'), full=q('.full'), file=q('input[type=file]'), seek=q('.seek'), volume=q('.volume');
-    const save=q('.save'), more=q('.more'), options=q('.options');
+    const save=q('.save'), more=q('.more'), options=q('.options'), idleProgress=q('.idle-progress');
     const albumAction=q('.open-album'), artistAction=q('.open-artist'), importAction=q('.import');
     const imports=new Map(transfer?.imports);
     let uri=null, active=-1, lastSource=null, rows=[], wide=false, manual=0, fileFor='', lastFrame=0;
@@ -3454,6 +3521,10 @@
           if(blend&&wide&&!quiet()&&!img.hidden&&img.animate){
             const old=img.cloneNode(false);
             old.classList.add('outgoing');
+            if(look.ambientMotion&&img.classList.contains('bg')){
+              const pose=getComputedStyle(img);
+              for(const k of ['translate','rotate','scale'])old.style[k]=pose[k];
+            }
             img.after(old);
             const fade=old.animate([{opacity:getComputedStyle(old).opacity},{opacity:0}],{duration:680,easing:'cubic-bezier(.35,.03,.24,1)',fill:'forwards'});
             fade.onfinish=fade.oncancel=()=>old.remove();
@@ -3879,6 +3950,11 @@
     const languageKey=id+':language:v1';
     let english=localRead(languageKey)==='en';
     const englishLabels={
+  "Плавное движение фона": "Gentle background motion",
+  "Тонкая шкала при бездействии": "Thin progress bar when idle",
+  "Полоски при загрузке текста": "Show lines while loading lyrics",
+  "Горячие клавиши": "Keyboard shortcuts",
+  "Пробел — пауза и воспроизведение. Стрелки ← и → перематывают трек на 5 секунд.": "Space plays or pauses. Press ← or → to skip back or forward 5 seconds.",
   "Цвет карточки": "Card color",
   "Название карточки": "Card title",
   "Убрать из любимых треков": "Remove from Liked Songs",
@@ -5359,7 +5435,10 @@
       catalogLinks();credit(selected);
       showSource(selected,local);
       const empty=q('.empty');
-      if(empty&&!currentLines.length)empty.textContent=message;
+      if(empty&&!currentLines.length){
+        empty.classList.toggle('searching',busy);
+        empty.textContent=message;
+      }
       quickStatus(selected,local,message);
       autoSource.disabled=!preferred||comparison;
       retry.disabled=local||busy||!safeItem()||!uri.startsWith('spotify:track:')||!keys.some(k=>sources[k]);
@@ -5720,7 +5799,7 @@
     function updateIdleControls(now){
       if(!wide||closingStage)return;
       if(!look.hideControls||editing||panelDraft||!entry.hidden||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
-          (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board'))){
+          (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board,.track-tools,.actions'))){
         idleAt=now+controlsIdleMs();
         setControlsHidden(false);
         return;
@@ -5874,7 +5953,8 @@
       const framed=desktop&&look.stage==='framed';
       const cinema=desktop&&!skin&&look.stage!=='side'&&!framed;
       const sleeve=cinema&&['poster','mono'].includes(look.stage);
-      const next=skin||(cinema||framed?look.stage:'inline');
+      const dockMenu=cinema&&look.sideTools;
+      const next=skin||(cinema||framed?look.stage:'inline')+(dockMenu?':tools':'');
       host.classList.toggle('text-only',cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
@@ -5904,6 +5984,7 @@
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
         for(const el of [save,q('.sound'),videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
+        if(dockMenu)move(q('.track-tools'),q('.deck-right'),videoTrigger);
       }
       if(activePane!=='lyrics')setPane('lyrics');
       syncVideo();syncPanel();
@@ -6060,7 +6141,7 @@
       prop('art-sat',look.saturation*.0172);
       prop('card-size',look.cardSize+'px');prop('card-height',look.cardHeight+'px');
       prop('card-radius',look.cardRadius+'px');prop('art-radius',look.artRadius+'%');
-      prop('cinema-width','min('+look.artScale*.33+'vw,'+look.artScale*.49+'vh,38vw,calc(78vh - 144px),700px)');
+      prop('cinema-width','min('+look.artScale*.27+'vw,'+look.artScale*.40+'vh,38vw,calc(78vh - 144px),700px)');
       prop('art-width','min('+look.artScale*.22+'vw,'+look.artScale*.47+'vh,600px)');
       prop('bar-height',({wave:18,steps:11,tape:8,line:3,beam:5,dot:4,gradient:6,dots:7,needle:3,double:8,stripe:9,tiles:12,ruler:13,diamond:4,triple:12,horizon:7}[look.progress]*look.barSize/100)+'px');
       prop('letter-case',({upper:'uppercase',lower:'lowercase',normal:'none'})[look.letterCase]);
@@ -6068,7 +6149,7 @@
       const [r,g,b]=c.accentColor.slice(1).match(/../g).map(v=>parseInt(v,16));
       prop('button-ink',r*.299+g*.587+b*.114>141?'#101117':'#ffffff');
       for(const key of ['stage','rail','highlight','artShape'])host.setAttribute('data-'+key.toLowerCase(),look[key]);
-      for(const flag of ['showArtist','showAlbum','showShuffle','showRepeat','showClock','showSound','cardFont','cardLens'])
+      for(const flag of ['showArtist','showAlbum','showShuffle','showRepeat','showClock','showSound','cardFont','cardLens','idleProgress','ambientMotion','loadingLines'])
         host.classList.toggle(flag,look[flag]);
       host.classList.toggle('accent-set',!!look.accentColor);
       loadFamily(look.face);
@@ -7060,6 +7141,8 @@
       on('artRadius',!round&&look.artShape!=='squircle');on('discSize',disc);
       q('[data-flag=spinArt]').disabled=!round;
       on('turnSeconds',round&&look.spinArt&&!quiet());on('idleSeconds',look.hideControls);
+      q('[data-flag=idleProgress]').disabled=!look.hideControls;
+      q('[data-flag=ambientMotion]').disabled=!look.backdrop||quiet();
       on('railPad',!plain);on('railRadius',!plain&&look.rail!=='capsule');
       for(const k of ['railBlur','railOpacity','railBorder'])on(k,!plain);
       on('clockScale',look.showClock&&!custom);
@@ -7663,6 +7746,8 @@
     }
     function timing(t,d){
       fill(seek);
+      idleProgress.hidden=!(d>0&&Number.isFinite(d)&&safeItem());
+      idleProgress.style.setProperty('--played-share',String(clamp(t/(d||1),0,1)));
       const elapsed=clock(t),left=clock(Math.max(0,d-t));
       if(q('.elapsed').textContent!==elapsed)q('.elapsed').textContent=elapsed;
       const end=look.timeMode==='percent'?Math.round(clamp(100*t/(d||1),0,100))+'%':
@@ -7737,7 +7822,7 @@
     };
     function refresh() {
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
-      if (next!==uri) {endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
+      if (next!==uri) {endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
       const covers=coverSources(item,m);
       const key=JSON.stringify([next,m.title,item?.name,m.artist_name,item?.artists?.[0]?.name,covers,m.artist_uri,m.album_uri,m.album_title,m.album_name,item?.album?.name]);
@@ -7990,7 +8075,7 @@
         const stamp=[liveMode,window.innerWidth,window.innerHeight,host.dataset.font,uri,english,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
           panelMode?[arrangement,left,transport.offsetWidth,lastPlayed,q('.repeat').className,q('.repeat').getAttribute('aria-pressed'),
             q('.shuffle').getAttribute('aria-pressed'),like.getAttribute('aria-pressed')]:
-            [active,inBreak,badge.textContent]].join('|');
+            [active,inBreak,badge.textContent,busy,!rows.length&&q('.empty')?.textContent]].join('|');
         if(stamp!==liveStamp||liveState?.look!==look||liveState?.rows!==rows||liveState?.panel!==shownPanel){
           liveStamp=stamp;
           const priorSnow=liveState?.snow;
@@ -7998,6 +8083,7 @@
             (liveMode==='mini'?'mini ':'')+(look.cardFont?'cardFont ':'')+(look.cardLens?'cardLens':''));
           for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
           liveSurface.classList.toggle('no-sweep',!look.sweep);
+          liveSurface.classList.toggle('loadingLines',look.loadingLines);
           const style=liveRoot.querySelector('style')||q('style').cloneNode(true);
           liveRoot.replaceChildren(style);
           if(panelMode)makePreviewPanel();else makePreviewCard();
@@ -8253,6 +8339,20 @@
       const k=e.key;
       const target=e.composedPath?.()[0]||e.target;
       if(k!=='Escape'&&(target?.isContentEditable||/^(TEXTAREA|SELECT)$/.test(target?.tagName||'')||(target?.tagName==='INPUT'&&target.type!=='range')))return;
+      if(look.playerKeys&&!e.shiftKey&&!closingStage&&!videoZoom&&videoMenu.hidden&&options.hidden&&
+          !grip&&!drag&&!volumeDrag&&heldPointer===null&&safeItem()&&
+          !target?.closest?.('input,select,textarea,[role=slider],[role=textbox],a')&&
+          !(keyboardNav&&target?.closest?.('button'))){
+        const skip=k==='ArrowLeft'?-5000:k==='ArrowRight'?5000:0;
+        const space=k===' '||e.code==='Space';
+        if(space||(skip&&durationMs()>0)){
+          e.preventDefault();e.stopImmediatePropagation();
+          if(space){if(!e.repeat)player()?.togglePlay();}
+          else {manual=0;player()?.seek(clamp(progressMs()+skip,0,durationMs()));layout();}
+          lastControls=-Infinity;
+          return;
+        }
+      }
       if(k==='Escape'&&grip){
         e.preventDefault();e.stopImmediatePropagation();cancelGrip();return;
       }
@@ -8276,7 +8376,7 @@
       if(k==='Tab'){
         const start=deck.hidden?expand:look.stage==='focus'?box:cover;
         const end=(shownPanel&&all('.panel-key:enabled').at(-1))||
-          (deck.hidden?(rows.findLast(r=>!r.b.disabled)?.b||box):expand);
+          (more.closest('.deck')?expand:options.hidden?more:importAction);
         if((e.shiftKey&&target===start)||(!e.shiftKey&&target===end)){
           e.preventDefault();e.stopImmediatePropagation();(e.shiftKey?end:start).focus({preventScroll:true});
         }
