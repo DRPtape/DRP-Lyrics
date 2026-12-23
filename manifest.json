@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,18 +23,22 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-nYGq44mS0/nJ9LxgLE0bqOMTVFnatEfTmBypRcC0DUTgbpbPF/JQbc2kXTdf0j/T",
+  "drpIntegrity": "sha384-b6JJDZ+rdXtBwuXi4oQAC6zIG+XOQqqV8vv6n16f4MqOW+of3L26xWKlV0inZkqL",
   "drpNotes": [
-    "SoundCloud · VK Music"
+    "Клипы Spotify открываются быстрее и без лишних полей. При возврате видна обложка альбома.",
+    "Обновлены все 12 анимаций строк: Zoom больше не гасит текст, а Flip плавно меняет строки.",
+    "Исправлены подсчёт времени прослушивания и подсветка слов при паузе и перемотке."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Вставь ссылку на трек SoundCloud, чтобы загрузить текст из описания автора.",
-      "Поиск в SoundCloud и VK Музыке через DRP Connect доступен с токенами этих сервисов."
+      "Клипы Spotify открываются быстрее и без лишних полей. При возврате видна обложка альбома.",
+      "Обновлены все 12 анимаций строк: Zoom больше не гасит текст, а Flip плавно меняет строки.",
+      "Исправлены подсчёт времени прослушивания и подсветка слов при паузе и перемотке."
     ],
     "en": [
-      "Paste a SoundCloud track link to load lyrics from the artist’s description.",
-      "Search SoundCloud and VK Music through DRP Connect with access tokens for these services."
+      "Spotify videos open faster and fit their frame. Switching back restores the album cover.",
+      "All 12 line animations have been refined: Zoom keeps lyrics visible and Flip changes lines smoothly.",
+      "Fixed listening time tracking and word highlights when pausing or seeking."
     ]
   }
 }

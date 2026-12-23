@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.28.0 · Spicetify extension
+// DRP Lyrics Native 0.29.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.28.0';
+  const drpVersion='0.29.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -174,7 +174,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.28.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.29.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0,netBlocked=false;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -323,7 +323,10 @@
       if(raw.length>1500000)throw Error('error');
       const obj=JSON.parse(raw);
       if(obj?.error){
-        if(obj.error==='limited')cooldown.set(path,Date.now()+(path.startsWith('netease')?1200:60000));
+        if(obj.error==='limited'){
+          const provider=path==='vk-lyrics'?'vk':path==='netease-song'?'netease':path;
+          cooldown.set(provider,Date.now()+(provider==='netease'?1200:60000));
+        }
         throw Error(obj.error);
       }
       return obj;
@@ -427,11 +430,17 @@
       async vk(t,ctx){
         const {items}=await local('vk',ctx.code,ctx.signal,t);
         if(!Array.isArray(items))return [];
-        const result=items.slice(0,15).filter(r=>Number.isSafeInteger(r?.lyrics_id)&&r.lyrics_id>0&&match(t,r)>=0)
-          .sort((a,b)=>match(t,b)-match(t,a))[0];
-        if(!result)return [];
-        const answer=await local('vk-lyrics',ctx.code,ctx.signal,{...t,songId:result.lyrics_id});
-        return submittedLyrics(answer.text,t);
+        const matches=items.slice(0,15).filter(r=>Number.isSafeInteger(r?.lyrics_id)&&r.lyrics_id>0)
+          .map(row=>({id:row.lyrics_id,score:match(t,row)})).filter(row=>row.score>=0).sort((a,b)=>b.score-a.score);
+        // Duplicate releases can have an empty lyric entry. Try only strictly matched, distinct IDs.
+        const ids=[...new Set(matches.map(row=>row.id))].slice(0,3);
+        for(const songId of ids){
+          if(ctx.signal.aborted)throw Error('Cancelled');
+          const answer=await local('vk-lyrics',ctx.code,ctx.signal,{...t,songId});
+          const lines=submittedLyrics(answer.text,t);
+          if(lines.length)return lines;
+        }
+        return [];
       },
       async pax(t,ctx){
         await appleSong(t,ctx);
@@ -517,9 +526,12 @@
         const api='https://unison.betterlyrics.org/lyrics?';
         let data=await web(api+'song='+encode(t.title)+'&artist='+encode(t.artist)+(t.duration?'&duration='+t.duration:''),ctx);
         const spotify=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
-        if(!data?.data&&spotify)data=await web(api+'spotify='+spotify,ctx);
+        const matches=row=>match(t,{title:row?.song,artist:row?.artist})>=0;
+        // A fuzzy search can return a different release. Try the exact ID before caching a miss.
+        if(spotify&&(!data?.data||(data.success&&!data.data.hidden&&!matches(data.data))))
+          data=await web(api+'spotify='+spotify,ctx);
         const row=data?.data,user=row?.submitter;
-        if(!data?.success||row?.hidden||match(t,{title:row?.song,artist:row?.artist})<0)return [];
+        if(!data?.success||row?.hidden||!matches(row))return [];
         if(!/^[\w-]{11}$/.test(row.videoId)||!trim(user?.displayName)||!trim(user?.keyId))return [];
         ctx.info.credit={id:row.videoId,name:user.displayName.slice(0,100),curator:user.keyId};
         const decoded=row.format==='ttml'?parseTTML(row.lyrics):row.format==='lrc'?parsedLrc(row.lyrics):
@@ -729,14 +741,24 @@
       const from=previous;
       if(!data.enabled||!track){previous=null;return false;}
       const {id,pos,index,duration}=track;
-      previous={now,id,pos,index,offset:track.offset};
       if(id!==session||(sessionPos>duration-2500&&duration>5000&&pos<1500)){
         session=null;seenLine=-1;
       }
       sessionPos=pos;
+      // Native playback clocks may tick in whole seconds. Anchor the wall-clock
+      // interval to the last change in position instead of each identical poll.
+      if(from&&from.id===id&&pos===from.pos&&track.offset===from.offset&&now>=from.now){
+        from.held=true;return false;
+      }
+      previous={now,id,pos,index,offset:track.offset};
       if(!from||from.id!==id)return false;
       const dt=Math.round(now-from.now),advance=pos-from.pos;
       if(dt<1||dt>2000||advance<=0||advance>dt*2+250)return false;
+      // A frozen clock that resumes with a tiny advance must not earn its entire stall.
+      // Allow one sample of clock jitter: capping every coarse tick to the smaller
+      // of progress and wall time would accumulate a bias at a 240 ms cadence.
+      const elapsed=from.held&&advance+250<dt?Math.round(advance):dt;
+      if(elapsed<1)return false;
       const title=clean(track.title),artist=clean(track.artist);
       if(!title)return false;
       const key=identity(title,artist);
@@ -756,7 +778,7 @@
         data.last=day;
         for(const d in data.days)if(+d<=day-14||+d>day)delete data.days[d];
       }
-      song.ms+=dt;data.ms+=dt;data.days[day]=(data.days[day]||0)+dt;
+      song.ms+=elapsed;data.ms+=elapsed;data.days[day]=(data.days[day]||0)+elapsed;
       return true;
     }
     function report(day){
@@ -832,47 +854,68 @@
       serif:['С засечками','Georgia,serif'],mono:['Моно','Consolas,monospace'],narrow:['Узкий','"Arial Narrow","DRP Oswald",sans-serif']};
     const weights={500:['Средний'],700:['Жирный'],800:['Heavy'],900:['Black']};
     const aligns={left:['Слева','0%'],center:['По центру','50%'],right:['Справа','100%']};
-    const preset=(name,detail,ms,lag,decorate,ease='cubic-bezier(.22,1,.36,1)')=>({name,detail,ms,lag,decorate,ease});
-    const zoom=factor=>(a,b)=>{a.scale=String(factor);b.scale='1';};
-    const drift=(a,b,s,d,unit)=>{a.translate=(36*unit)+'px '+s+'px';};
-    const tilt=(a,b)=>{a.rotate='x -24deg';b.rotate='x 0deg';};
+    // Only translations compensate for scroll. The lighter optical accents below follow
+    // the direction of travel without throwing long lines outside the lyric column.
+    const preset=(name,detail,ms,lag,decorate,ease)=>({name,detail,ms,lag,decorate,get ease(){return typeof ease==='function'?ease(look.motionPower/100):ease;}});
+    const motionNumber=n=>Number(n.toFixed(3));
+    const lineScale=(a,b,factor)=>{a.scale=String(motionNumber(factor));b.scale='1';};
+    function lineHinge(a,deg,pivot){
+      // Let WAAPI resolve the final transform AND origin to the actual styles of this
+      // row (inactive, centered theme, etc.). A hard-coded identity snaps at completion.
+      a.transform='perspective(1200px) rotateX('+motionNumber(deg)+'deg)';
+      a.transformOrigin='50% '+(deg>0?pivot:100-pivot)+'%';
+    }
     const motionsByName={
-      flow:preset('Flow','Волна',1050,36,null,'cubic-bezier(.28,1.1,.42,1)'),
-      slide:preset('Slide','Скольжение',710,0),
-      scale:preset('Scale','Приближение',860,15,zoom(.86)),
-      fade:preset('Fade','Растворение',490,0,(a,b,s,d,unit)=>{a.translate='0px '+(Math.sign(s)*10*unit)+'px';a.opacity=0;}),
-      cinema:preset('Cinematic','Мягкий фокус',1100,0,(a,b)=>{zoom(1.055)(a,b);a.filter='blur(5px)';}),
-      spring:preset('Spring','Пружина',940,24,null,'cubic-bezier(.28,1.43,.42,1)'),
-      wheel:preset('Wheel','Барабан',920,27,(a,b,s,d,u)=>{
-        a.transform='perspective(650px) rotateX('+((s>0?1:-1)*Math.min(68,42*u))+'deg)';
-        b.transform='perspective(650px) rotateX(0deg)';a.opacity=.22;
-      }),
-      zoom:preset('Zoom','Пролёт',780,0,(a,b,s,d,u)=>{
-        zoom(1.34)(a,b);a.translate='0px '+s*.36+'px';a.opacity=0;
-      }),
-      depth:preset('Depth','Параллакс',1030,48,(a,b,s,d,u)=>{
-        const depth=Math.min(4,Math.abs(d));
-        zoom(.91-depth*.065)(a,b);a.translate='0px '+s*(.55+depth*.26)+'px';a.opacity=.32;
-      }),
-      swipe:preset('Swipe','Сдвиг вбок',700,24,drift),
-      flip:preset('Flip','Поворот',810,32,tilt),
-      cascade:preset('Cascade','Каскад',900,88,(a,b,s,d,unit)=>{a.translate=(Math.max(0,d)*12*unit)+'px '+s+'px';zoom(.94)(a,b);})
+      flow:preset('Flow','Волна',780,24,(a,b,m)=>lineScale(a,b,1-.018*m.weight),'cubic-bezier(.27,.83,.3,1)'),
+      slide:preset('Slide','Скольжение',510,0,null,power=>'cubic-bezier(.2,'+motionNumber(.72+.18*(power-1))+',.28,1)'),
+      scale:preset('Scale','Приближение',610,10,(a,b,m)=>lineScale(a,b,1-.075*m.weight),'cubic-bezier(.2,.86,.29,1)'),
+      fade:preset('Fade','Растворение',420,0,(a,b,m)=>{
+        if(m.center)a.opacity=motionNumber(Math.max(.32,.70-.24*m.power));
+      },'cubic-bezier(.28,.64,.34,1)'),
+      cinema:preset('Cinematic','Мягкий фокус',850,12,(a,b,m)=>{
+        lineScale(a,b,1-.027*m.weight);
+        if(m.center)a.filter='blur('+motionNumber(1.7*m.weight)+'px)';
+      },'cubic-bezier(.31,.67,.26,1)'),
+      spring:preset('Spring','Пружина',810,18,(a,b,m)=>{
+        a.scale='1 '+motionNumber(1-.042*m.weight);b.scale='1';
+      },'cubic-bezier(.23,1.18,.36,1)'),
+      wheel:preset('Wheel','Барабан',760,22,(a,b,m)=>{
+        const face=m.dist<0?-1:1,angle=m.center?14:23+Math.min(3,Math.abs(m.dist))*3;
+        lineHinge(a,m.direction*face*Math.min(42,angle*m.power),67);
+      },'cubic-bezier(.22,.82,.34,1)'),
+      zoom:preset('Zoom','Пролёт',640,14,(a,b,m)=>{
+        // A lens pull, not a crop: the new line grows into focus but never beyond its column.
+        lineScale(a,b,1-Math.min(.17,(m.center?(m.direction>0?.115:.08):.048)*m.weight));
+        if(m.center)a.opacity=motionNumber(Math.max(.50,.83-.16*m.power));
+      },'cubic-bezier(.19,.74,.27,1)'),
+      depth:preset('Depth','Параллакс',800,24,(a,b,m)=>{
+        const layer=Math.min(3,Math.abs(m.dist));
+        lineScale(a,b,1-Math.min(.16,(.045+.023*layer)*m.power));
+      },'cubic-bezier(.25,.79,.27,1)'),
+      swipe:preset('Swipe','Сдвиг вбок',590,12,(a,b,m)=>{
+        a.translate=motionNumber(m.direction*16*m.unit*m.weight)+'px '+m.shift+'px';
+      },'cubic-bezier(.2,.84,.29,1)'),
+      flip:preset('Flip','Поворот',690,18,(a,b,m)=>{
+        // A tall paragraph cannot swing about its far edge like a one-line caption:
+        // keep the hinge nearer its centre and reduce the sweep as the surface grows.
+        const extra=Math.max(0,m.height/(m.unit>=.8?114:44)-1);
+        const degrees=Math.min(46,34*m.weight)/(1+1.45*extra);
+        lineHinge(a,m.direction*degrees,100-Math.min(38,extra*57));
+      },'cubic-bezier(.22,.79,.28,1)'),
+      cascade:preset('Cascade','Каскад',735,44,(a,b,m)=>{
+        const layer=Math.min(3,Math.max(0,m.dist));
+        a.translate=motionNumber(m.direction*(2+3*layer)*m.unit*m.power)+'px '+m.shift+'px';
+        lineScale(a,b,1-.036*m.weight);
+      },'cubic-bezier(.23,.83,.29,1)')
     };
-    // Keep the preview, full player and compact card on the same timeline.
-    function lineTransition(preset,speed,shift,dist,unit){
-      const power=look.motionPower/100;
+    // The player, compact card and editor all use the same normalized trajectory.
+    function lineTransition(preset,speed,shift,dist,unit,rowHeight){
       const first={translate:'0px '+shift+'px'}, last={translate:'0px 0px'};
-      preset.decorate?.(first,last,shift,dist,unit*power);
-      if(power!==1){
-        if(first.scale)first.scale=String(1+(Number(first.scale)-1)*power);
-        if(first.rotate)first.rotate='x '+(-24*power)+'deg';
-        if(first.filter)first.filter='blur('+(5*power)+'px)';
-        if(preset!==motionsByName.fade&&!first.scale&&!first.rotate){
-          first.translate=first.translate.split(' ')[0]+' '+(shift*power)+'px';
-        }
-      }
-      const timing={duration:preset.ms*100/speed,easing:preset.ease,
-        delay:Math.min(4,Math.max(0,dist))*preset.lag*look.stagger/speed,fill:'backwards'};
+      const power=look.motionPower/100*(.72+.28*unit),weight=power/(1+.24*Math.min(4,Math.abs(dist)));
+      preset.decorate?.(first,last,{shift,dist,unit,power,weight,height:rowHeight||Math.abs(shift),center:dist===0,direction:Math.sign(shift)||1});
+      // Stagger stays shorter than the gesture even on a large jump or at maximum delay.
+      const delay=Math.min(preset.ms*.24,Math.min(4,Math.max(0,dist))*preset.lag*look.stagger/100);
+      const timing={duration:preset.ms*100/speed,easing:preset.ease,delay:delay*100/speed,fill:'backwards'};
       return [[first,last],timing];
     }
     const motionDemo='<div class="motion-demo"><div class="demo-lines" aria-hidden="true">'+
@@ -2430,13 +2473,21 @@
     /* The video has its own hit target above the lyrics. Only the large view has video controls. */
     .theme-tile .video-mark{width:15px;height:15px;flex:none;margin-left:auto;opacity:.8}
     @media(max-width:420px){.theme-tile .video-mark{position:absolute;left:10px;top:10px;filter:drop-shadow(0 1px 2px #000)}}
-    .video-space,.video-trigger,.video-layer,.video-menu,.video-bar{display:none}
-    :host(.wide) .video-trigger{
+    .video-slot,.video-space,.video-start,.video-trigger,.video-layer,.video-menu,.video-bar{display:none}
+    :host(.wide) :is(.video-start,.video-trigger){
      display:flex;gap:6px;width:auto;height:34px;padding:0 12px;border-radius:99px;
      background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff1a;color:white;font:700 13px var(--body)
     }
-    :host(.wide) .video-trigger svg{width:18px;height:18px;flex:none}
-    :host([data-skin=bandcamp]) .video-trigger{color:#17232a;background:#17232a0b}
+    :host(.wide) :is(.video-start,.video-trigger) svg{width:18px;height:18px;flex:none}
+    :host(.wide) .video-start:is([data-state=clip],[data-state=file]) svg path{
+     d:path("M10 5 4 11l6 6M5 11h10a4 4 0 0 0 4-4V5");fill:none;stroke:currentColor;stroke-width:1.9
+    }
+    :host(.wide) .video-start[aria-busy=true] svg path{
+     d:path("M12 4a8 8 0 1 1-7.5 5.2");fill:none;stroke:currentColor;stroke-width:2
+    }
+    :host(.wide:not(.calm)) .video-start[aria-busy=true] svg{animation:drp-film-wait .85s linear infinite}
+    @keyframes drp-film-wait{to{transform:rotate(1turn)}}
+    :host([data-skin=bandcamp]) :is(.video-start,.video-trigger){color:#17232a;background:#17232a0b}
     :host(.wide) .video-trigger[aria-expanded=true],:host(.wide.has-video) .video-trigger{background:#f7f8fc;color:#101116}
     :host(.wide.has-video) .video-trigger:after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accentColor)}
     :host(.wide.has-video) .video-trigger:hover{background:#dedfe3}
@@ -2468,32 +2519,55 @@
     .video-row .video-big:enabled:hover{background:#d8d9e2}
     :host(.wide) .video-layer{
      display:block;position:absolute;pointer-events:none;z-index:2;overflow:hidden;
-     background:#07070a;border-radius:12px;box-shadow:0 12px 40px #0004
+     background:transparent;border-radius:12px;border:0;box-shadow:none
     }
     .video-picture,.video-picture video{display:block;width:100%;height:100%;object-fit:contain}
     :host(.video-fill) .video-picture video{object-fit:cover}
+    :host(.wide.has-video:not(.video-ready)) .video-picture video{opacity:0}
+    :host(.wide.has-video.video-ready:not(.calm)) .video-picture video{animation:drp-film-in .12s ease-out}
+    @keyframes drp-film-in{from{opacity:0}to{opacity:1}}
+    :host(.wide) section:has(.video-space:focus-visible) .video-layer{outline:2px solid #fff;outline-offset:2px}
     .video-status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:600 14px var(--body);color:#e5e6eb}
-    /* Reserve the controls' natural height first. The remaining height is split
-       between the clip and lyrics, even when a skin moves controls into the deck. */
+    /* The grid cell reserves room, but only the decoded picture gets a hit target
+       and popover. Limit BOTH axes so a narrow viewport cannot turn 16:9 into 1.2:1. */
     :host(.wide.has-video[data-skin]) section>.view{
-     grid-template-columns:minmax(0,1fr);
-     grid-template-areas:"film" "tabs" "lyrics" "player" "hero";
-     grid-template-rows:minmax(0,2fr) auto minmax(0,1fr) auto auto;
+     grid-template-columns:minmax(0,1fr);grid-template-areas:"film" "tabs" "lyrics" "player" "hero";
+     grid-template-rows:minmax(0,1.5fr) auto minmax(0,1fr) auto auto;
      gap:0;padding-block:0 min(1.3vh,12px)
     }
+    :host(.wide.has-video) .video-slot{
+     grid-area:film;display:grid;place-items:center;align-self:stretch;justify-self:stretch;
+     min-width:0;min-height:0;container-type:size
+    }
     :host(.wide.has-video) .video-space{
-     display:block;grid-area:film;justify-self:center;align-self:center;cursor:pointer;
-     width:auto;height:100%;aspect-ratio:16/9;max-width:100%;min-height:0;min-width:0;border-radius:12px
+     --film-frame:var(--video-aspect,1.777778);display:block;cursor:pointer;margin:0;padding:0;
+     width:min(100cqw,calc(100cqh * var(--film-frame)));height:auto;aspect-ratio:var(--film-frame);
+     min-width:0;min-height:0;border:0;border-radius:12px;background:transparent
     }
-    :host(.wide.has-video.video-portrait) .video-space{aspect-ratio:9/16}
-    :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){
-     width:min(100%,1120px);justify-self:center
-    }
+    :host(.wide.has-video.video-fill) .video-space{--film-frame:1.777778}
+    :host(.wide.has-video.video-fill.video-portrait) .video-space{--film-frame:.75}
+    :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){width:min(100%,1120px);min-width:0;justify-self:center}
     :host(.wide.has-video) .view .rows .row{
-     font-size:clamp(18px,min(var(--fs,80px),var(--fit,80px),4.3vh,5vw),66px);
-     text-align:center;transform-origin:center
+     font-size:clamp(18px,min(var(--fs,80px),var(--fit,80px),4.3vh,5vw),66px)
     }
+    :host(.wide.has-video) .view .rows .row:not([data-voice]){text-align:center;transform-origin:center}
     :host(.wide.has-video) .view .empty{text-align:center}
+    /* A wide desktop can show a full lyric column instead of a short subtitle strip. */
+    @media(min-width:1000px) and (min-aspect-ratio:4/3), (min-width:760px) and (min-aspect-ratio:1.55/1),
+     (min-width:650px) and (max-height:490px) and (min-aspect-ratio:1.55/1){
+     :host(.wide.has-video[data-skin]) section>.view{
+      grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);
+      grid-template-areas:"film tabs" "film lyrics" "player player" "hero hero";
+      grid-template-rows:auto minmax(0,1fr) auto auto;
+      column-gap:clamp(24px,3.8vw,82px);padding-block:clamp(12px,2.4vh,30px) min(1.3vh,12px)
+     }
+     :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){width:100%;justify-self:stretch}
+     :host(.wide.has-video) .view .rows .row{
+      font-size:clamp(23px,min(var(--fs,100px),var(--fit,80px),3.1vw,6.3vh),72px)
+     }
+     :host(.wide.has-video) .view .rows .row:not([data-voice]){text-align:var(--align,left);transform-origin:var(--origin,0%) 50%}
+     :host(.wide.has-video) .view .empty{text-align:start}
+    }
     @media(width > 720px) and (height > 490px){
      :host(.wide.has-video) .view>.meta{
       display:flex;flex-direction:row;align-items:center;justify-self:center;justify-content:center;
@@ -2509,20 +2583,23 @@
      :host(.wide.has-video) .view>.hero>*{container-type:inline-size;flex:1;min-width:0}
     }
     :host(.wide.video-zoom) .video-layer{border-radius:0;z-index:9;pointer-events:auto;cursor:pointer}
-    :host(.wide.video-zoom) .video-bar:before{content:"";position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);width:100vw;height:78px;z-index:-1;background:#07070a}
-    :host(.wide.video-zoom) .video-bar{pointer-events:auto}
-    :host(.wide.video-zoom) .video-bar{display:flex;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);border-radius:35px;color:#fff;background:#191a20dd;box-shadow:0 5px 30px #0005;gap:8px;padding:6px;z-index:11}
+    :host(.wide.video-zoom) section:after{content:"";position:absolute;inset:0;z-index:8;background:linear-gradient(145deg,#202128,#151519 68%);pointer-events:auto}
+    :host(.wide.video-zoom) .video-bar{isolation:isolate;pointer-events:auto;display:flex;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);border-radius:35px;color:#fff;background:#191a20dd;box-shadow:0 5px 30px #0005;gap:8px;padding:6px;z-index:11}
     .video-bar button{min-width:40px;min-height:40px;border-radius:24px;flex:0 0 auto;padding-inline:12px}
     .video-bar .video-pause{min-width:126px}
     :host(.wide.video-zoom) .video-small svg{height:20px;width:20px}
     @media(max-width:1160px){
-     :host(.wide) .deck .video-trigger{width:30px;height:30px;padding:0}
-     :host(.wide) .deck .video-trigger span,:host(.wide) .deck .video-trigger:after{display:none}
+     :host(.wide) .deck :is(.video-start,.video-trigger){width:30px;height:30px;padding:0}
+     :host(.wide) .deck :is(.video-start,.video-trigger) span,:host(.wide) .deck .video-trigger:after{display:none}
     }
     @media(max-width:720px),(max-height:490px){
-     :host(.wide) .video-trigger{width:32px;height:32px;padding:0}
-     :host(.wide) .video-trigger span,:host(.wide) .video-trigger:after{display:none}
-     :host(.wide.has-video[data-skin]) section>.view{grid-template-rows:minmax(0,1.6fr) auto minmax(0,1fr) auto auto}
+     :host(.wide) :is(.video-start,.video-trigger){width:32px;height:32px;padding:0}
+     :host(.wide) :is(.video-start,.video-trigger) span,:host(.wide) .video-trigger:after{display:none}
+    }
+    @media(max-width:720px) and (min-height:491px){
+     :host(.wide.has-video[data-skin]) section>.view{
+      grid-template-rows:minmax(0,min(45vh,calc(92vw / max(1,var(--video-aspect,1.777778))))) auto minmax(0,1fr) auto auto
+     }
     }
     @media(max-width:410px){:host(.wide) header .source-credit{display:none}}
     .drawer .setting.standard-only{display:none}
@@ -2685,6 +2762,15 @@
     .drawer [data-motion-panel=words] .setting-switch:first-child{min-height:32px}
     .drawer .motion-status,.drawer .word-status{padding:7px 5px 8px;color:#ffffffbc;font-size:11px}
     .drawer [data-page=motion] h3{margin-top:14px}
+    /* The same type and alignment as the lyric sheet, in a three-line viewport.
+       Keep one stable baseline grid: moving focus changes ink, not font metrics. */
+    .motion-demo{padding:0 12px 0 0;background:linear-gradient(112deg,#1d2b28,#191c20 80%)}
+    .demo-lines{padding:5px 14px;mask-image:linear-gradient(transparent,#000 22% 78%,transparent)}
+    .demo-lines>:is(span,strong){font-family:var(--face,var(--title));font-weight:var(--fw,800);
+      font-size:clamp(14px,2.4vw,18px);line-height:1.45;letter-spacing:var(--tracking,-.022em);
+      font-style:var(--slant,normal);text-transform:var(--letter-case,none);text-align:var(--align,left);
+      transform-origin:var(--origin,0%) 50%;color:#fff;opacity:.58}
+    .demo-lines>strong{opacity:1}
     .word-demo{display:flex;align-items:center;gap:8px;min-height:77px;padding:0 12px;border-radius:11px;overflow:hidden;
       background:radial-gradient(ellipse at 48% 0%,#ffffff13,transparent 76%),#18191d}
     .word-replay{width:32px;height:32px;flex:none;border-radius:50%;background:#ffffff17}
@@ -3425,6 +3511,7 @@
         <button class="like" title="Любимые треки" aria-label="Любимые треки" aria-pressed="false">${heartIcon}</button>
         <button class="popout" title="Открыть мини-окно" aria-label="Открыть мини-окно" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6"/><rect x="11" y="11.4" width="7.5" height="5.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
         <button class="expand" title="Развернуть DRP Lyrics" aria-label="Развернуть DRP Lyrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="arrows" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="cross" d="M5 5l14 14M19 5L5 19"/></svg></button>
+        <button type="button" class="video-start" aria-label="Включить клип Spotify" title="Включить клип Spotify" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 21 12 7 20Z" fill="currentColor" stroke="none"/></svg><span>Включить клип</span></button>
         <button class="video-trigger" aria-label="Видео" title="Видео" aria-expanded="false" aria-controls="drp-video" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.6" width="20" height="14.8" rx="3.4"/><path d="M10 8.6 16 12l-6 3.4Z" fill="currentColor" stroke="none"/></svg>
           <span>Видео</span>
@@ -3448,7 +3535,7 @@
         </div>
         <div class="song-info" tabindex="0" hidden></div>
         <div class="hero"></div>
-        <button class="video-space" aria-label="Пауза или продолжение"></button>
+        <div class="video-slot"><button class="video-space" aria-label="Пауза или продолжение"></button></div>
         <div class="meta" role="group" aria-label="Управление Spotify">
           <button class="cover" aria-label="Пауза или продолжение">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg>
@@ -3668,26 +3755,87 @@
         const title=bar.querySelector('[data-testid="context-item-info-title"],.main-trackInfo-name')?.textContent?.trim();
         if(!title||title!==(item.metadata?.title||item.name))return '';
       }
-      const img=bar.querySelector('[data-testid="cover-art-image"] img,img[data-testid="cover-art-image"],.cover-art img,img');
+      const eligible=img=>img&&!img.closest?.(clipSlot+',video,[data-testid="canvas"]');
+      let img=bar.querySelector('[data-testid="cover-art-image"] img,img[data-testid="cover-art-image"],.cover-art img');
+      if(!eligible(img)){
+        // Older clients have an unlabelled cover. Never guess among thumbnails or avatars.
+        const options=link&&bar.querySelectorAll?[...bar.querySelectorAll('img')].filter(eligible):[];
+        img=options.length===1?options[0]:null;
+      }
       return img?.currentSrc||img?.src||'';
     }
-    function coverSources(item,m){
+    const trackArtwork=new Map();
+    function artworkFor(key){
+      let entry=trackArtwork.get(key);
+      if(!entry){
+        entry={album:[],audio:[],pending:[],held:false,stills:new Set(),overflow:false,recover:'',since:0};
+        trackArtwork.set(key,entry);
+        if(trackArtwork.size>48)trackArtwork.delete(trackArtwork.keys().next().value);
+      }
+      return entry;
+    }
+    // A switch to video is positive evidence that the immediately preceding item was audio.
+    // Seeing a clip already in progress is not: its metadata can contain arbitrary video stills.
+    function holdTrackArtwork(key,leavingAudio=false){
+      if(!key||key!==uri)return;
+      const entry=artworkFor(key);
+      if(!entry.held&&leavingAudio&&entry.pending.length)entry.audio=entry.pending;
+      entry.pending=[];entry.held=true;
+    }
+    function coverURLs(candidates){
       const urls=new Set();
       function add(value){
         if(typeof value!=='string')return;
         const url=value.replace(/^spotify:image:/,'https://i.scdn.co/image/');
         if(/^https:\/\/(?:i\.scdn\.co|image-cdn-(?:ak|fa)\.spotifycdn\.com)\//.test(url))urls.add(url);
       }
-      for(const src of [m.image_xlarge_url,m.image_large_url,m.image_url,m.image_small_url,m.image_xsmall_url])add(src);
-      const album=item?.album?.images;
-      if(Array.isArray(album))for(const image of album.slice(0,4))add(image?.url);
-      add(playbarCover(item));
+      for(const value of candidates)add(value);
       // The desktop proxy may use a different CDN for the same Spotify image ID.
       for(const url of [...urls]){
         const hash=url.match(/\/image\/([a-f0-9]{40})(?:[?#]|$)/i)?.[1];
         if(hash)add('https://i.scdn.co/image/'+hash);
       }
       return [...urls];
+    }
+    function coverSources(item,m){
+      if(!item?.uri||item.uri!==uri)return [];
+      const entry=artworkFor(item.uri),album=item.album?.images;
+      if(Array.isArray(album)){
+        const covers=coverURLs(album.slice(0,4).map(image=>image?.url));
+        if(covers.length)entry.album=covers;
+      }
+      // Explicit album images remain authoritative even when the playback item represents a clip.
+      if(entry.album.length)return entry.album;
+      if(entry.held&&entry.audio.length)return entry.audio;
+      const playback=[m.image_xlarge_url,m.image_large_url,m.image_url,m.image_small_url,m.image_xsmall_url];
+      const type=[m.media_type,m['media.type'],item.mediaType,item.type].filter(v=>typeof v==='string').map(v=>v.toLowerCase());
+      const video=type.includes('video')||type.includes('music_video')||m.is_video===true||m.is_video==='true';
+      const inspect=!!document.querySelectorAll&&item.uri.startsWith('spotify:track:');
+      if(video||inspect&&([...document.querySelectorAll(':is('+clipSlot+') video')].some(node=>
+        inClipSlot(node)&&!retiredMedia.has(node)&&(!nativeMediaTracks.has(node)||nativeMediaTracks.get(node)===uri)&&
+        (node===mediaSurface||visibleVideoNode(node)))||spotifyVideoSwitch('audio')?.button)){
+        holdTrackArtwork(item.uri);
+        entry.recover='';
+        if(!entry.audio.length&&!entry.overflow)for(const url of coverURLs(playback)){
+          entry.stills.add(url);
+          if(entry.stills.size>32){entry.stills.clear();entry.overflow=true;break;}
+        }
+        return entry.audio;
+      }
+      const audio=type.includes('audio')||inspect&&!!spotifyVideoSwitch('video')?.button;
+      if(entry.held){
+        // After a cold start in video, audio controls can return before the image does.
+        // Wait for a new, stable audio metadata image, never a previously observed clip still.
+        const candidates=coverURLs(playback),first=candidates[0];
+        if(!audio||!first||entry.overflow||entry.stills.has(first)){entry.recover='';return [];}
+        if(entry.recover!==first){entry.recover=first;entry.since=performance.now();return [];}
+        if(performance.now()-entry.since>=650)entry.audio=candidates.filter(url=>!entry.stills.has(url));
+        return entry.audio;
+      }
+      const sources=coverURLs([...playback,playbarCover(item)]);
+      entry.pending=sources;
+      if(sources.length&&audio)entry.audio=sources;
+      return sources;
     }
     let artTrack='',artRevision=0,artCandidates=[];
     const failedArt=new Set();
@@ -3708,13 +3856,14 @@
         showArt(artCandidates);
       };
       coverSignal=defaultSignal;syncSignal();
-      images[0].onerror=failed;
-      images[0].onload=()=>{if(currentArt()&&url)updateCoverSignal(url,revision);};
+      images[0].onerror=()=>{if(images[0].getAttribute('src')===url)failed();};
+      images[0].onload=()=>{if(currentArt()&&url&&images[0].getAttribute('src')===url)updateCoverSignal(url,revision);};
       if(!url)updateCoverSignal('',revision);
       function commit(value,blend=false){
         if(!currentArt())return;
         const thumb=q('.track-cover');
         thumb.hidden=!value;
+        if(!value)for(const old of all('img.outgoing'))old.remove();
         if(value)thumb.src=value;else thumb.removeAttribute('src');
         for(const img of images){
           if(blend&&wide&&!quiet()&&!img.hidden&&img.animate){
@@ -3796,27 +3945,18 @@
         !look.lineMotion?'Переходы выключены. Строки меняются сразу.':
         motionsByName[look.motion].name+' · '+look.speed+' % · Применяется сразу';
     }
-    function previewMotion(live=false){
+    function previewMotion(){
       stopPreview();
       if(!editing||quiet()||!look.lineMotion||!demoPlay.offsetWidth)return;
-      const preset=motionsByName[look.motion];
-      if(live&&wide&&rows.length&&!manual){
-        if(dirty)paint();
-        cancelMotion();
-        const center=Math.max(0,anchorIndex()),start=Math.max(0,center-4);
-        const shift=clamp((rows[center]?.b.offsetHeight||80)*.45,22,84);
-        rows.slice(start,center+6).forEach(({b},j)=>{
-          if(!b.animate)return;
-          const [frames,options]=lineTransition(preset,look.speed,shift,j+start-center,1);
-          frames[0].opacity??=Number(getComputedStyle(b).opacity)*.52;
-          motions.push(b.animate(frames,options));
-        });
-      }
+      // Replay a cue only inside the sample. It must not move timed lyrics, interrupt
+      // a transition in progress, or make a paused track appear to advance.
+      const preset=motionsByName[look.motion],step=demoRows[1].offsetTop-demoRows[0].offsetTop;
       demoRows.forEach((row,i)=>{
-        const [frames,options]=lineTransition(preset,look.speed,row.offsetHeight,i-1,.52);
-        // Let the middle line take focus as the previous one moves up.
-        frames[0].opacity??=i===0?1:i===1?.56:0;
-        frames[1].opacity=i===1?1:.56;
+        const [frames,options]=lineTransition(preset,look.speed,step,i-1,.52);
+        // The top phrase leaves the focus slot; the middle one arrives. At the end,
+        // underlying CSS owns opacity again, without a finish callback or a jump.
+        frames[0].opacity??=i===0?1:i===1?.58:.25;
+        frames.at(-1).opacity=i===1?1:.58;
         demoAnimations.push(row.animate(frames,options));
       });
     }
@@ -3828,7 +3968,7 @@
       if(editing){motionStatus();previewWords();}
       layout();
     }
-    demoPlay.onclick=()=>previewMotion(true);
+    demoPlay.onclick=previewMotion;
     function syncPrefs(){
       syncStudio();motionStatus();syncPanelSettings();
       for(const el of all('[data-choice]'))el.setAttribute('aria-pressed',String(String(el.dataset.choice==='weight'?effectiveWeight():look[el.dataset.choice])===el.dataset.value));
@@ -3876,12 +4016,12 @@
         const finish=k==='motion'?slideSelection(k):null;
         if(!value)cancelMotion();
         look[k]=overrides[k]??defaults[k];
-        syncPrefs();finish?.();previewMotion(true);
+        syncPrefs();finish?.();previewMotion();
         return;
       }
       applyLook();
       if(k==='face'||k==='weight')refreshType(find.value.trim());
-      if(k==='calm'){stopSelection();cancelMotion();previewMotion(true);previewWords();}
+      if(k==='calm'){stopSelection();cancelMotion();previewMotion();previewWords();}
     }
     for(const btn of all('[data-choice]'))btn.onclick=()=>adjust(btn.dataset.choice,btn.dataset.choice==='weight'?+btn.dataset.value:btn.dataset.value);
     for(const el of all('[data-range]'))el.oninput=()=>adjust(el.dataset.range,Number(el.value));
@@ -3906,8 +4046,14 @@
       for(const page of all('[data-page]')){
         let any=false;
         for(const el of page.querySelectorAll('.setting')){
-          const haystack=el.dataset.find+' '+localized(tabs[page.dataset.page]?.[0]||'')+' '+el.querySelector('h3').textContent+' '+(['text','stats'].includes(page.dataset.page)?'':el.textContent);
-          el.hidden=!!search&&!haystack.toLowerCase().includes(search);
+          if(!search){el.hidden=false;any=true;continue;}
+          // These pages mix settings with personal content. Match control captions,
+          // not the playing track, lyric draft, or listening history.
+          const content=['text','stats'].includes(page.dataset.page)
+            ?Array.from(el.querySelectorAll('button:not([data-day]),label'),field=>field.textContent).join(' ')
+            :el.textContent;
+          const haystack=el.dataset.find+' '+localized(tabs[page.dataset.page]?.[0]||'')+' '+el.querySelector('h3').textContent+' '+content;
+          el.hidden=!haystack.toLowerCase().includes(search);
           if(!el.hidden)any=true;
         }
         page.hidden=search?!any:page.dataset.page!==name;
@@ -4217,6 +4363,8 @@
   "Выключить или включить звук": "Mute or unmute",
   "Громкость": "Volume",
   "Видео": "Video",
+  "Включить клип": "Play video",
+  "Включить клип Spotify": "Play Spotify music video",
   "Переместить плеер вправо": "Move player right",
   "Редактировать оформление и текст": "Edit style and lyrics",
   "На весь экран (F)": "Full screen (F)",
@@ -4941,7 +5089,13 @@
   "Вставь публичную ссылку на трек SoundCloud.": "Paste a public SoundCloud track link.",
   "Проверь название, исполнителя и наличие текста в описании.": "Check the title, artist and whether the description includes lyrics.",
   "Ссылка сохранена для этого трека.": "Link saved for this track.",
-  "Для поиска в SoundCloud нужен токен OAuth. Для VK Музыки нужен токен с доступом к аудио. Введи их в DRP Connect в разделе «Ключи и токены».": "SoundCloud search requires an OAuth token. VK Music requires a token with audio access. Enter them under Keys and tokens in DRP Connect."
+  "Для поиска в SoundCloud нужен токен OAuth. Для VK Музыки нужен токен с доступом к аудио. Введи их в DRP Connect в разделе «Ключи и токены».": "SoundCloud search requires an OAuth token. VK Music requires a token with audio access. Enter them under Keys and tokens in DRP Connect.",
+  "К обложке": "Cover",
+  "Вернуться к обложке": "Return to cover",
+  "Загрузка клипа…": "Loading video…",
+  "Возврат к аудио…": "Switching to audio…",
+  "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
+  "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
 };
     const uiOriginals=new WeakMap();
     const uiAttributes=['title','aria-label','placeholder'];
@@ -5093,15 +5247,24 @@
     };
     // Read grapheme boundaries once for the current word. Keep the original text node,
     // shaping and line breaks intact, including combining marks and right-to-left scripts.
+    const glyphLimit=96,coarseGlyphStops=Array.from({length:glyphLimit+1},(_,i)=>i/glyphLimit);
     function glyphStops(w){
       if(w.stops&&w.stopsVersion===wordGeneration)return w.stops;
       const el=w.el,text=el.textContent;
       segmenter??=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
-      const parts=segmenter?Array.from(segmenter.segment(text),part=>part.segment):Array.from(text);
+      const parts=[];
+      for(const part of segmenter?.segment(text)??text){
+        if(parts.length===glyphLimit){
+          // Very long unbroken lines still sweep in steps, without measuring every glyph.
+          w.stopsVersion=wordGeneration;
+          return w.stops=coarseGlyphStops;
+        }
+        parts.push(segmenter?part.segment:part);
+      }
       const stops=[0],range=document.createRange?.();
       const width=el.getBoundingClientRect().width;
       let offset=0;
-      if(parts.length<=96)for(let i=0;i<parts.length-1;i++){
+      for(let i=0;i<parts.length-1;i++){
         offset+=parts[i].length;
         let stop=(i+1)/parts.length;
         if(range&&el.firstChild?.nodeType===3&&width>0){
@@ -6091,8 +6254,9 @@
     }
     function wakeControls(event){
       if(!wide||stopped)return;
-      if(event?.type==='pointerdown')heldPointer=event.pointerId;
-      keyboardNav=event?.type==='keydown'&&(event.key==='Tab'||keyboardNav);
+      // Hover wakes the controls, but only a real click changes keyboard input mode.
+      if(event?.type==='pointerdown'){heldPointer=event.pointerId;keyboardNav=false;}
+      else if(event?.type==='keydown'&&event.key==='Tab')keyboardNav=true;
       idleAt=performance.now()+controlsIdleMs();
       setControlsHidden(false);
     }
@@ -6108,7 +6272,6 @@
     }
     function leaveControls(event){
       if(!wide||event.pointerType==='touch')return;
-      keyboardNav=false;
       idleAt=0;
       updateIdleControls(performance.now());
     }
@@ -6118,6 +6281,7 @@
       wakeControls();
     }
     function blurStage(event){
+      keyboardNav=false;
       cancelGrip();
       heldPointer=null;
       volumeDrag=drag=false;
@@ -6283,7 +6447,7 @@
         if(sleeve)move(q('.timeline'),panel,q('.byline'));
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
-        for(const el of [save,q('.sound'),videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
+        for(const el of [save,q('.sound'),videoStart,videoTrigger,swap,edit,full,expand])move(el,q('.deck-right'));
         if(dockMenu)move(q('.track-tools'),q('.deck-right'),videoTrigger);
       }
       if(activePane!=='lyrics')setPane('lyrics');
@@ -6657,17 +6821,25 @@
       info.scrollTop=0;
     }
     // Playback stays with Spotify. Never copy a stream, change Spotify's settings or inspect media URLs.
-    const videoTrigger=q('.video-trigger'),videoMenu=q('.video-menu'),videoLayer=q('.video-layer');
+    const videoStart=q('.video-start'),videoTrigger=q('.video-trigger'),videoMenu=q('.video-menu'),videoLayer=q('.video-layer');
     const videoPicture=q('.video-picture'),videoInput=q('.video-input'),videoSpace=q('.video-space');
     const videoFiles=new Map(transfer?.videoFiles),videoModes=new Map(transfer?.videoModes),videoTabs=all('[data-video]');
     let videoSource='',videoTrack='',videoZoom=false,videoFill=false;
     let localFilm=null,filmURL='',mediaSurface=null,displayCSS=null,nativeFilm=null,failedFilm=null;
     let videoPicking='',videoPlayPending=false,videoRect='',videoMessage='',videoKey='';
+    let nextVideoMeasure=0;
+    let nativeVideoIntent=null,videoButtonTrack='',videoButtonAction='';
+    const nativeMediaTracks=new WeakMap(),retiredMedia=new WeakSet();
+    const clipTimeoutMessage='Клип не загрузился. Повтори попытку или включи его в Spotify.';
+    const audioFallbackMessage='Обложка показана. Переключись на аудио в плеере Spotify.';
     const videoMode=()=>videoModes.get(uri)||'auto';
     const fileForSong=()=>videoFiles.get(uri);
-    function setVideoMode(mode){
+    function storeVideoMode(mode){
       if(mode==='auto')videoModes.delete(uri);else videoModes.set(uri,mode);
       if(videoModes.size>100)videoModes.delete(videoModes.keys().next().value);
+    }
+    function setVideoMode(mode){
+      cancelNativeIntent();storeVideoMode(mode);
       videoMessage='';failedFilm=null;syncVideo();
     }
     function videoError(message){
@@ -6684,29 +6856,108 @@
     function inClipSlot(node){
       return node.isConnected&&node.closest(clipSlot)&&!node.loop&&!node.closest(excludedVideo);
     }
-    function locateFilm(){
+    function locateFilm(allowRetired=false){
       if(!uri.startsWith('spotify:track:')||!document.querySelectorAll)return null;
       for(const node of document.querySelectorAll(':is('+clipSlot+') video')){
         if(node===failedFilm||typeof node.showPopover!=='function'||node.error||node.readyState<2||!node.videoWidth||!inClipSlot(node))continue;
         if(node!==mediaSurface&&(node.hasAttribute('popover')||!visibleVideoNode(node)))continue;
+        // Native React slots can outlive a song change. Reuse the same element only
+        // after a new resource lifecycle; never inspect a Spotify media URL.
+        if((retiredMedia.has(node)&&!allowRetired)||(nativeMediaTracks.has(node)&&nativeMediaTracks.get(node)!==uri))continue;
         return node;
       }
       return null;
     }
-    function hasVideoSwitch(){
-      if(!uri.startsWith('spotify:track:')||!document.querySelectorAll)return false;
-      const ids='[data-testid="switch-to-video"],[data-testid="switch-to-music-video"]';
+    function spotifyVideoSwitch(kind='video'){
+      if(!uri.startsWith('spotify:track:')||!document.querySelectorAll)return null;
+      const audio=kind==='audio';
+      const ids=audio?'[data-testid="switch-to-audio"],[data-testid="switch-to-song"]':
+        '[data-testid="switch-to-video"],[data-testid="switch-to-music-video"]';
       const area='[data-testid^="now-playing-"],.main-nowPlayingView-nowPlayingWidget,.main-nowPlayingBar-nowPlayingBar,.main-nowPlayingWidget-nowPlaying';
-      const labels=['переключиться на видеорежим','переключиться на видео','смотреть клип','смотреть видео','перейти к видео',
-        'switch to video','switch to music video','watch music video','watch video'];
-      const local=read(()=>S.Locale?.get('npv.song-videos.switch-to-video'));
-      if(typeof local==='string'&&local)labels.push(local.toLowerCase());
-      for(const node of document.querySelectorAll(ids+',:is('+area+') :is([aria-label],[title])')){
-        if(!node.matches(ids)&&!['aria-label','title'].some(key=>labels.includes(node.getAttribute(key)?.trim().toLowerCase())))continue;
-        if(!node.closest(excludedVideo+',[disabled],[aria-disabled="true"]')&&visibleVideoNode(node))return true;
+      const labels=audio?['switch to audio','switch to song','switch to music','переключиться на аудио','переключиться на аудиорежим','переключиться на песню','перейти к аудио']:
+        ['переключиться на видеорежим','переключиться на видеоклип','переключиться на видео','смотреть клип','смотреть видео','перейти к видео',
+         'switch to video','switch to music video','watch music video','watch video'];
+      const key='npv.song-videos.switch-to-'+kind,local=read(()=>S.Locale?.get(key));
+      if(typeof local==='string'&&local&&local!==key)labels.push(local.toLowerCase());
+      const unavailable=excludedVideo+',[disabled],[aria-disabled="true"],[inert]';
+      let detected=false;
+      for(const selector of [ids,':is('+area+') :is([aria-label],[title])']){
+        for(const node of document.querySelectorAll(selector)){
+          if(!node.closest(area)||node.closest(unavailable)||!visibleVideoNode(node))continue;
+          if(selector!==ids&&!['aria-label','title'].some(k=>labels.includes(node.getAttribute(k)?.trim().toLowerCase())))continue;
+          detected=true;
+          let button=node.closest('button,[role="button"]');
+          if(!button){
+            // Spotify's Encore bar variant is explicitly action-rendered as a div (not role=button).
+            // Verify the exact widget, the actual bar, and both matching labels; never click arbitrary text.
+            const encore=node.closest('div.legacy-button.legacy-button-tertiary[data-encore-id="buttonTertiary"][tabindex="-1"]');
+            if(encore?.isConnected&&encore.closest('[data-testid="now-playing-bar"],.main-nowPlayingBar-nowPlayingBar')){
+              const aria=encore.getAttribute('aria-label')?.trim().toLowerCase();
+              if(aria&&labels.includes(aria)&&encore.getAttribute('title')?.trim().toLowerCase()===aria)button=encore;
+            }
+          }
+          if(button?.isConnected&&button.closest(area)&&!button.matches(':disabled')&&visibleVideoNode(button))return {button};
+        }
       }
-      return false;
+      return detected?{button:null}:null;
     }
+    function cancelNativeIntent(){
+      const req=nativeVideoIntent;nativeVideoIntent=null;
+      if(req?.timer)clearTimeout(req.timer);
+    }
+    function nativeVideoFeedback(message){
+      videoError(message);
+      if(videoMenu.hidden)info(message);
+    }
+    function advanceNativeIntent(clip,on,off){
+      const req=nativeVideoIntent;
+      if(!req)return;
+      if(req.track!==uri||!videoEligible()){cancelNativeIntent();return;}
+      // A command is not confirmation: wait for a usable frame or the player's audio state.
+      if((req.kind==='video'&&clip&&!req.waitOpposite)||
+          (req.kind==='audio'&&req.sent&&!off?.button&&(on?.button||!clip))){
+        if(req.kind==='audio'&&clip)retiredMedia.add(clip);
+        cancelNativeIntent();return;
+      }
+      if(performance.now()>=req.until){
+        cancelNativeIntent();storeVideoMode('art');
+        nativeVideoFeedback(req.kind==='video'?clipTimeoutMessage:audioFallbackMessage);return;
+      }
+      let forwarded=false;const button=(req.kind==='video'?on:off)?.button;
+      if(!req.sent&&button){
+        req.sent=true;req.waitOpposite=false;forwarded=true;
+        if(req.kind==='video')holdTrackArtwork(uri,true);
+        button.click(); // exactly once for this explicit intent; never a text match outside the player
+      }
+      if(req===nativeVideoIntent&&!req.timer)req.timer=setTimeout(()=>{
+        req.timer=0;if(req===nativeVideoIntent&&!stopped)syncVideo();
+      },100);
+      return forwarded;
+    }
+    function requestNativeVideo(kind){
+      if(!videoEligible()||!uri.startsWith('spotify:track:'))return;
+      const pending=nativeVideoIntent;
+      if(pending?.kind===kind&&pending.track===uri)return;
+      const clip=locateFilm(),button=spotifyVideoSwitch(kind)?.button;
+      if(kind==='audio'&&!pending&&(videoSource==='file'||(!clip&&!button))){setVideoMode('art');return;}
+      if(kind==='video'&&clip&&!pending){setVideoMode('auto');return;}
+      cancelNativeIntent();storeVideoMode(kind==='video'?'auto':'art');
+      failedFilm=null;videoMessage='';
+      if(!button&&!pending){
+        syncVideo();
+        if(kind==='audio')nativeVideoFeedback(audioFallbackMessage);
+        return;
+      }
+      nativeVideoIntent={kind,track:uri,until:performance.now()+6500,sent:false,timer:0,waitOpposite:!!pending};
+      syncVideo();
+    }
+    function mediaResourceEvent(e){
+      const node=e.target;if(!node?.matches?.('video')||!node.closest(clipSlot)||node.closest(excludedVideo))return;
+      if(e.type==='loadstart'){nativeMediaTracks.delete(node);retiredMedia.delete(node);}
+      if(e.type==='loadeddata'&&wide&&!stopped)syncVideo();
+    }
+    document.addEventListener('loadstart',mediaResourceEvent,true);
+    document.addEventListener('loadeddata',mediaResourceEvent,true);
     const clipSearch=q('.youtube-clip');
     function prepareClipSearch(){
       const item=trackInfo(),m=item?.metadata;
@@ -6721,34 +6972,67 @@
       closeOptions(true);
     };
     q('.video-local').onclick=()=>{closeOptions(true);if(videoEligible())pickVideo();};
+    // Source switches are instant. Only the incoming picture settles; never animate
+    // placement or fade the native player out while handing it back to Spotify.
+    let revealNextNative=false,surfaceReveal=null;
+    function revealMedia(el){
+      if(el&&!quiet())return read(()=>el.animate([{opacity:.82},{opacity:1}],{duration:120,easing:'ease-out'}));
+    }
+    function revealReturnedCover(){
+      if(!quiet())for(const img of all('.art,.thumbnail,.track-cover'))if(!img.hidden)revealMedia(img);
+    }
     function releaseSurface(){
+      surfaceReveal?.cancel();surfaceReveal=null;
       if(mediaSurface){
         const node=mediaSurface;mediaSurface=null;
+        node.removeEventListener('resize',reframeSurface);
         read(()=>{if(node.matches(':popover-open'))node.hidePopover();});
         node.removeAttribute('data-drp-video-surface');
         node.removeAttribute('popover');
       }
-      displayCSS?.remove();displayCSS=null;videoRect='';
+      displayCSS?.remove();displayCSS=null;videoRect='';nextVideoMeasure=0;
     }
+    function reframeSurface(e){if(e.currentTarget===mediaSurface)positionVideo(true);}
     function presentSurface(node,rect){
-      // Top-layer presentation keeps the video in its original React parent with the original controls.
+      // A scoped stylesheet, rather than inline overrides or a portal, leaves Spotify's
+      // React parent, original inline layout, playback and native controls untouched.
       if(mediaSurface!==node){
         releaseSurface();
         if(!node?.isConnected||node.hasAttribute('popover'))return;
         mediaSurface=node;
         displayCSS=document.createElement('style');
+        displayCSS.textContent='[data-drp-video-surface][popover]:popover-open{position:fixed!important;display:block!important;inset:auto!important;'+
+          'margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;box-sizing:border-box!important;'+
+          'min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;'+
+          'pointer-events:none!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;'+
+          'transition:none!important;background:transparent!important;object-position:50% 50%!important}'+
+          '[data-drp-video-surface]::backdrop{background:transparent!important;pointer-events:none!important}';
         document.head.append(displayCSS);
         node.setAttribute('data-drp-video-surface','');
         node.setAttribute('popover','manual');
+        node.addEventListener('resize',reframeSurface);
       }
-      const css='[data-drp-video-surface]:popover-open{position:fixed!important;display:block!important;inset:auto!important;'+
-        rect+'margin:0!important;padding:0!important;border:0!important;max-width:none!important;max-height:none!important;'+
-        'min-width:0!important;min-height:0!important;pointer-events:none!important;transform:none!important;'+
-        'transition:none!important;background:#07070a!important;object-fit:'+(videoFill?'cover':'contain')+'!important;'+
-        'border-radius:'+(videoZoom?'0':'12px')+'!important}';
-      if(displayCSS.textContent!==css)displayCSS.textContent=css;
+      const rule=read(()=>displayCSS.sheet?.cssRules[0]?.style);
+      if(!rule){
+        // If the host's stylesheet policy prevents placement, keep the original
+        // player visible rather than opening an unstyled top-layer video.
+        releaseSurface();failedFilm=node;
+        videoError('Не удалось показать видео в DRP. Оно осталось в плеере Spotify.');
+        syncVideo();return;
+      }
+      // Mutate only changed CSSOM values. Do not replace/reparse a whole stylesheet
+      // on every stage animation frame or repeatedly hide/show the native video.
+      for(const [k,value] of Object.entries(rect)){
+        const px=value+'px';if(rule.getPropertyValue(k)!==px)rule.setProperty(k,px,'important');
+      }
+      const fit=videoFill?'cover':'contain',radius=videoZoom?'0px':'12px';
+      if(rule.objectFit!==fit)rule.setProperty('object-fit',fit,'important');
+      if(rule.borderRadius!==radius)rule.setProperty('border-radius',radius,'important');
       if(!node.matches(':popover-open')){
-        try{node.showPopover();}
+        try{
+          node.showPopover();
+          if(revealNextNative){revealNextNative=false;surfaceReveal=revealMedia(node);}
+        }
         catch{
           releaseSurface();failedFilm=node;
           videoError('Не удалось показать видео в DRP. Оно осталось в плеере Spotify.');
@@ -6765,7 +7049,15 @@
       if(filmURL)URL.revokeObjectURL(filmURL);
       filmURL='';videoPlayPending=false;
     }
-    function clearVideo(){
+    function clearVideo(internal=false){
+      if(!internal){
+        cancelNativeIntent();videoPicking='';
+        if(stopped){
+          document.removeEventListener('loadstart',mediaResourceEvent,true);
+          document.removeEventListener('loadeddata',mediaResourceEvent,true);
+        }
+      }
+      revealNextNative=false;host.classList.toggle('video-ready',false);
       releaseSurface();detachFilm();
       nativeFilm=null;videoTrack='';videoSource='';videoKey='';videoZoom=false;
       host.classList.toggle('video-zoom',false);host.classList.toggle('has-video',false);
@@ -6775,8 +7067,10 @@
     }
     function fileFailure(film,why){
       if(localFilm!==film)return;
-      detachFilm();videoFiles.delete(uri);videoModes.set(uri,'art');
-      syncVideo();videoError(why);
+      const rollback=fileForSong()?.rollback;
+      detachFilm();
+      if(rollback?.entry)videoFiles.set(uri,rollback.entry);else videoFiles.delete(uri);
+      setVideoMode(rollback?.mode||'art');videoError(why);
       if(videoTrigger.hidden)info(why);else if(videoMenu.hidden&&wide)openVideoMenu();
     }
     function startFilm(entry){
@@ -6791,9 +7085,15 @@
         if(film!==localFilm)return;
         if(!film.videoWidth||!Number.isFinite(film.duration)||film.duration<=0){unsupported();return;}
         host.classList.toggle('video-portrait',film.videoHeight>film.videoWidth);
+        positionVideo(true);
         videoTime(progressMs(),!!read(()=>player()?.isPlaying()));
       };
-      film.onloadeddata=()=>{if(film===localFilm)q('.video-status').textContent='';};
+      film.onloadeddata=()=>{
+        if(film!==localFilm)return;
+        delete entry.rollback; // The replacement decoded its first frame; release the old file.
+        host.classList.add('video-ready');positionVideo(true);
+        q('.video-status').textContent='';
+      };
       try{
         filmURL=URL.createObjectURL(entry.file);
         videoPicture.append(film);film.src=filmURL;
@@ -6823,7 +7123,15 @@
         }).finally(()=>{if(localFilm===film)videoPlayPending=false;});
       }
     }
-    function positionVideo(){
+    function fitVideoRect(r,w,h,fill){
+      let width=r.width,height=r.height;
+      if(!fill&&w>0&&h>0){
+        const factor=Math.min(width/w,height/h);
+        width=w*factor;height=h*factor;
+      }
+      return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
+    }
+    function positionVideo(force=false){
       if(!wide||!videoSource)return;
       if(nativeFilm&&!inClipSlot(nativeFilm)){syncVideo();return;}
       const floating=!!nativeFilm,pausedSurface=floating&&(editing||!videoMenu.hidden||!options.hidden||closingStage||document.hidden);
@@ -6832,16 +7140,37 @@
         if(mediaSurface)releaseSurface();
         return;
       }
-      const r=videoZoom?{left:0,top:0,width:innerWidth,height:innerHeight-78}:
-        videoSpace.getBoundingClientRect();
-      if(r.width<2||r.height<2){videoLayer.hidden=true;releaseSurface();return;}
-      const rect='left:'+Math.round(r.left)+'px!important;top:'+Math.round(r.top)+'px!important;width:'+Math.round(r.width)+'px!important;height:'+Math.round(r.height)+'px!important;';
+      const now=performance.now(),moving=grip||slide||drag||stageAnimations.some(a=>a.playState==='running'||a.pending);
+      if(!force&&!moving&&videoRect&&!videoLayer.hidden&&now<nextVideoMeasure&&
+          (!floating||(mediaSurface===nativeFilm&&nativeFilm.matches(':popover-open'))))return;
+      nextVideoMeasure=now+100;
+      const film=nativeFilm||localFilm,w=film?.videoWidth||0,h=film?.videoHeight||0;
+      const aspect=w&&h?String(w/h):'1.7777777777777777';
+      if(host.style.getPropertyValue('--video-aspect')!==aspect)host.style.setProperty('--video-aspect',aspect);
+      // In expanded view a native top-layer video cannot be painted behind DOM controls:
+      // reserve only the visible control rail, then reclaim that room when it fades.
+      let space;
+      if(videoZoom){
+        const idle=host.classList.contains('controls-idle'),bar=q('.video-bar');
+        const barTop=idle||bar.hidden?innerHeight:bar.getBoundingClientRect().top;
+        space={left:0,top:0,width:innerWidth,height:Math.max(0,Math.min(innerHeight,barTop))};
+      }else space=videoSpace.getBoundingClientRect();
+      if(space.width<2||space.height<2){videoLayer.hidden=true;if(mediaSurface)releaseSurface();return;}
+      const rect=fitVideoRect(space,w,h,videoFill);
       if(videoLayer.hidden)videoLayer.hidden=false;
-      if(videoRect!==rect){
-        videoRect=rect;
-        videoLayer.style.cssText=rect;
+      // The Spotify popover uses viewport CSS pixels. Its DRP sibling is absolute in
+      // a possibly translated/scaled panel; viewport numbers there double the transform.
+      const parent=videoLayer.offsetParent;
+      let local=rect;
+      if(parent){
+        const p=parent.getBoundingClientRect(),sx=p.width/parent.offsetWidth||1,sy=p.height/parent.offsetHeight||1;
+        local={left:(rect.left-p.left)/sx-parent.clientLeft+parent.scrollLeft,
+          top:(rect.top-p.top)/sy-parent.clientTop+parent.scrollTop,width:rect.width/sx,height:rect.height/sy};
       }
-      if(floating)presentSurface(nativeFilm,rect);
+      const px=n=>Math.round(n*1000)/1000;
+      const css=Object.entries(local).map(([k,v])=>k+':'+px(v)+'px!important;').join('');
+      if(floating)presentSurface(nativeFilm,{left:px(rect.left),top:px(rect.top),width:px(rect.width),height:px(rect.height)});
+      if(videoRect!==css){videoRect=css;videoLayer.style.cssText=css;}
     }
     function zoomVideo(on){
       if(on&&!videoSource)return;
@@ -6849,34 +7178,71 @@
       q('.video-bar').hidden=!on;
       videoTime(progressMs(),!!read(()=>player()?.isPlaying()));
       (on?q('.video-small'):videoTrigger).focus({preventScroll:true});
-      positionVideo();
+      positionVideo(true);
     }
     function syncVideo(){
-      const eligible=videoEligible(),entry=fileForSong(),mode=videoMode();
-      const clip=eligible?locateFilm():null;
-      const available=eligible&&(!!clip||hasVideoSwitch());
+      const eligible=videoEligible(),entry=fileForSong();
+      let clip=eligible?locateFilm():null;
+      const on=eligible&&(!clip||nativeVideoIntent?.kind==='audio')?spotifyVideoSwitch('video'):null;
+      const off=eligible&&(clip||!on?.button||nativeVideoIntent)?spotifyVideoSwitch('audio'):null;
+      // Some players keep the same decoded clip when switching back from audio. Only
+      // accept that retired node after this song's explicit restart and an audio-return control.
+      if(!clip&&nativeVideoIntent?.kind==='video'&&nativeVideoIntent.sent&&off?.button&&!on?.button){
+        clip=locateFilm(true);if(clip)retiredMedia.delete(clip);
+      }
+      if(clip){nativeMediaTracks.set(clip,uri);holdTrackArtwork(uri);}
+      else if(off?.button)holdTrackArtwork(uri);
+      // A native click can synchronously replace the DOM or fire songchange.
+      // Never repaint stale clip/URI snapshots over the player's new state.
+      if(advanceNativeIntent(clip,on,off))return syncVideo();
+      const pending=nativeVideoIntent,mode=videoMode(),available=eligible&&!!(clip||on||off||pending);
+      const showingClip=mode==='auto'&&!!clip&&!retiredMedia.has(clip)&&!pending?.waitOpposite;
+      const showingFile=mode==='file'&&!!entry;
+      const state=pending?(pending.kind==='video'?'loading':'returning'):showingClip?'clip':showingFile?'file':'ready';
+      const toggleVisible=eligible&&(pending||showingClip||showingFile||clip||on?.button);
+      const restoreFocus=wide&&!toggleVisible&&root.activeElement===videoStart;
+      videoStart.hidden=!toggleVisible;
       videoTrigger.hidden=!eligible||(!available&&!entry);
+      videoButtonTrack=uri;videoButtonAction=showingClip||showingFile?'audio':'video';
+      if(toggleVisible){
+        videoStart.setAttribute('data-state',state);
+        videoStart.setAttribute('aria-busy',String(!!pending));videoStart.setAttribute('aria-pressed',String(showingClip||showingFile));
+        const text=state==='loading'?'Загрузка клипа…':state==='returning'?'Возврат к аудио…':videoButtonAction==='audio'?'К обложке':'Включить клип';
+        const title=pending?text:videoButtonAction==='audio'?'Вернуться к обложке':'Включить клип Spotify';
+        const span=q('.video-start span');
+        if(span.textContent!==localized(text)){
+          span.textContent=text;if(english&&span.firstChild)translateNode(span.firstChild);
+        }
+        if(videoStart.title!==localized(title)){
+          label(videoStart,title);if(english)translateNode(videoStart);
+        }
+      }
+      if(restoreFocus)(videoTrigger.hidden?expand:videoTrigger).focus({preventScroll:true});
       q('.video-local').hidden=!eligible||!videoTrigger.hidden;
       q('[data-video="auto"]').disabled=!available;
       if(videoTrigger.hidden){
-        if(videoSource){clearVideo();layout();}
+        if(videoSource){const returning=eligible&&videoTrack===uri;clearVideo(true);layout();if(returning)revealReturnedCover();}
         if(!videoMenu.hidden)closeVideoMenu();
         q('.video-file').hidden=true;
         return;
       }
-      const element=mode==='auto'?clip:null;
+      const element=showingClip?clip:null;
       const next=mode==='file'&&entry?'file':element?'clip':'';
       if(next!==videoSource||element!==nativeFilm||videoTrack!==uri||(next==='file'&&videoKey!==entry.file)){
-        clearVideo();videoTrack=uri;videoSource=next;nativeFilm=element;
+        const returning=!next&&!!videoSource&&videoTrack===uri;
+        clearVideo(true);videoTrack=uri;videoSource=next;nativeFilm=element;revealNextNative=!!element;
         if(next==='file'){videoKey=entry.file;startFilm(entry);}
-        if(element)host.classList.toggle('video-portrait',element.videoHeight>element.videoWidth);
-        host.classList.toggle('has-video',!!videoSource);layout();
+        if(element){
+          host.classList.toggle('video-portrait',element.videoHeight>element.videoWidth);
+          host.classList.toggle('video-ready',true);
+        }
+        host.classList.toggle('has-video',!!videoSource);layout();if(returning)revealReturnedCover();
       }
       const labelText=videoSource==='file'?'Файл':videoSource?'Клип':'Видео';
       if(q('.video-trigger span').textContent!==labelText)q('.video-trigger span').textContent=labelText;
       label(videoTrigger,videoSource?'Видео · '+labelText:'Видео');
       if(!videoMenu.hidden)renderVideoMenu();
-      if(videoSource)positionVideo();
+      if(videoSource)positionVideo(true);
     }
     function placeVideoMenu(){
       const r=videoTrigger.getBoundingClientRect(),w=videoMenu.offsetWidth,h=videoMenu.offsetHeight;
@@ -6907,7 +7273,7 @@
     }
     function closeVideoMenu(focus=false){
       if(videoMenu.hidden)return;
-      videoMenu.hidden=true;videoTrigger.setAttribute('aria-expanded','false');
+      nextVideoMeasure=0;videoMenu.hidden=true;videoTrigger.setAttribute('aria-expanded','false');
       if(focus)videoTrigger.focus({preventScroll:true});
     }
     function openVideoMenu(){
@@ -6927,13 +7293,18 @@
         if(videoMenu.hidden)info(videoMessage);else renderVideoMenu();
         return;
       }
-      videoFiles.delete(uri);videoFiles.set(uri,{file,offset:0,blocked:false});
+      const old=fileForSong(),mode=videoMode();
+      // Keep the last working selection until we decode the replacement. Never chain pending files.
+      const rollback={entry:old?.rollback?old.rollback.entry:old,mode:old?.rollback&&mode==='file'?old.rollback.mode:mode};
+      videoFiles.delete(uri);videoFiles.set(uri,{file,offset:0,blocked:false,rollback});
       if(videoFiles.size>12){const first=videoFiles.keys().next().value;videoFiles.delete(first);videoModes.delete(first);}
       setVideoMode('file');
       if(videoMenu.hidden)openVideoMenu();
     };
     for(const b of videoTabs)b.onclick=()=>{
       const mode=b.dataset.video;
+      if(mode==='art'){if(uri.startsWith('spotify:track:'))requestNativeVideo('audio');else setVideoMode('art');return;}
+      if(mode==='auto'){requestNativeVideo('video');return;}
       if(mode==='file'){
         const entry=fileForSong();
         if(!entry){pickVideo();return;}
@@ -6962,6 +7333,13 @@
     videoLayer.onclick=()=>{if(videoZoom)q('.play').click();};
     q('.video-close').onclick=()=>closeVideoMenu(true);
     q('.video-open').onclick=()=>{closeVideoMenu();setWide(false);info('Включи клип в «Сейчас играет» и снова открой DRP.');};
+    videoStart.onclick=()=>{
+      if(videoStart.hidden||nativeVideoIntent||videoButtonTrack!==uri||!videoEligible())return;
+      closeVideoMenu();
+      if(videoButtonAction==='audio'&&videoSource==='file'){setVideoMode('art');return;}
+      if(videoButtonAction==='video'&&!locateFilm()&&!spotifyVideoSwitch('video')?.button){syncVideo();return;}
+      requestNativeVideo(videoButtonAction);
+    };
     videoTrigger.onclick=()=>videoMenu.hidden?openVideoMenu():closeVideoMenu(true);
     root.addEventListener('pointerdown',e=>{
       if(videoMenu.hidden)return;
@@ -8218,6 +8596,27 @@
       });
     }
     let lastPos=null, lastY=0, motions=[], band=[], follow=null,overlap=[];
+    // In arbitrary row order, suffix minima are nondecreasing. Their last
+    // value <= t is the original last eligible row, even across a seek.
+    function indexCues(rows){
+      const floors=new Float64Array(rows.length);
+      let floor=Infinity;
+      for(let j=rows.length-1;j>=0;j--){
+        const v=rows[j].time;
+        if(Number.isFinite(v)&&v<floor)floor=v;
+        floors[j]=floor;
+      }
+      return floors;
+    }
+    function cueAt(floors,t){
+      let lo=0,hi=floors.length;
+      while(lo<hi){
+        const mid=lo+((hi-lo)>>>1),v=floors[mid];
+        if(v!==Infinity&&!(v>t))lo=mid+1;else hi=mid;
+      }
+      return lo-1;
+    }
+    let cueFloors=new Float64Array(0),lastSweepRow=null,lastSweepTime=NaN,lastSweepGeneration=-1;
     function cancelMotion(){for(const a of motions)a.cancel();motions=[];}
     // The indicator is a sibling of the lyric list. It never becomes a lyric,
     // a seek target, a line in the listening log or part of an exported file.
@@ -8467,7 +8866,7 @@
       active=-1;overlap=[];manual=0;inBreak=false;pauseDots.hidden=true;box.classList.toggle('manual',false);layout();
       const batch=document.createDocumentFragment?.()||lines;
       firstVoice=introEnd(data);
-      let voicesUntil=0;
+      let voicesUntil=0,fallbackDuration;
       rows=data.map((line,i)=>{
         const b=document.createElement('button');
         b.className='row';if(Number.isFinite(line.time))b.setAttribute('data-stamp',clock(line.time));b.disabled=!Number.isFinite(line.time);
@@ -8479,7 +8878,7 @@
         b.onclick=()=>{if(safeItem()&&track===uri&&!b.disabled){
           manual=0;box.classList.toggle('manual',false);layout();
           player()?.seek(clamp(Math.round(line.time-readingOffset),0,durationMs()||36000000));}};
-        const nextTime=data[i+1]?.time??durationMs();
+        const nextTime=b.disabled?0:(data[i+1]?.time??(fallbackDuration??=durationMs()));
         const finish=Number.isFinite(line.time)?phraseFinish(line):0;
         voicesUntil=Math.max(voicesUntil,finish);
         const until=line.end??(data[i+1]&&nextTime-finish>=3000?finish:nextTime);
@@ -8507,6 +8906,7 @@
         batch.append(b);
         return {b,time:line.time,spans,last,voicesUntil};
       });
+      cueFloors=indexCues(rows);lastSweepRow=null;lastSweepTime=NaN;lastSweepGeneration=-1;
       if(batch!==lines)lines.append(batch);
       box.classList.toggle('prelude',false);
       box.classList.toggle('no-lyrics',!rows.length);
@@ -8541,13 +8941,36 @@
         }
       });
     }
-    function align(animate){
+    // Capture the current layout centres and live WAAPI poses before changing
+    // aria-current/depth: an active row can wrap or change height across a cue.
+    function lineFrame(anchor){
+      const live=new Set(motions.filter(a=>a.playState!=='idle'&&a.playState!=='finished')
+        .map(a=>a.effect?.target).filter(Boolean));
+      const saved=new Map(),origin=lines.offsetTop-box.scrollTop;
+      for(let j=Math.max(0,anchor-8);j<Math.min(rows.length,anchor+9);j++){
+        const el=rows[j].b,style=live.has(el)?getComputedStyle(el):null;
+        const [tx,ty]=(style?.translate||'none').split(/\s+/).map(parseFloat);
+        // Computed styles are live: copy values before cancel() removes the old pose.
+        const pose=style&&{scale:style.scale,rotate:style.rotate,transform:style.transform,
+          transformOrigin:style.transformOrigin,opacity:style.opacity,filter:style.filter};
+        const rect=el.getBoundingClientRect();
+        saved.set(el,{y:origin+el.offsetTop+el.offsetHeight/2+(ty||0),x:tx||0,pose,
+          screenX:rect.left+rect.width/2,screenY:rect.top+rect.height/2});
+      }
+      let lensY=lastY;
+      if(!wide&&live.has(lens)){
+        const transform=getComputedStyle(lens).transform;
+        if(transform&&transform!=='none')lensY=new DOMMatrixReadOnly(transform).m42;
+      }
+      return {saved,lensY};
+    }
+    function align(animate,frameBefore){
       const h=box.clientHeight;
       if(!h)return;
       const anchor=anchorIndex(),outro=inBreak&&anchor===rows.length;
       const b=rows[outro?anchor-1:anchor]?.b;
       const focus=wide?look.focus/100:.36;
-      const prevScroll=box.scrollTop, oldY=lastY, oldHeight=lens.offsetHeight;
+      const prevScroll=box.scrollTop,oldY=frameBefore?.lensY??lastY,oldHeight=lens.offsetHeight;
       if(snap){
         const first=rows[0]?.time;
         lines.style.paddingTop=wide&&Number.isFinite(first)?Math.round(h*focus)+'px':
@@ -8571,10 +8994,6 @@
       }
       if(!wide&&inBreak&&!outro)top=Math.max(0,target+lines.offsetTop-dotGap-h*.42);
       const motion=animate&&look.lineMotion&&b&&!quiet()&&!!b.animate&&!manual;
-      const carry=new Map();
-      if(motion&&motions.length){
-        for(const {b:el} of band)carry.set(el,parseFloat(getComputedStyle(el).translate.split(" ")[1])||0);
-      }
       cancelMotion();
       if(!manual)box.scrollTop=b?top:0;
       const delta=box.scrollTop-prevScroll;
@@ -8590,12 +9009,46 @@
           motions.push(lens.animate([{transform:'translateY('+(oldY+delta)+'px)',height:oldHeight+'px'},
             {transform:'translateY('+target+'px)',height:height+'px'}],{duration,easing}));
         }
-        band.forEach(({b:el},i)=>{
-          const shift=delta+(carry.get(el)||0);
-          if(Math.abs(shift)<.5&&i!==center)return;
-          const dist=delta>=0?i-center:center-i;
-          motions.push(el.animate(...lineTransition(preset,look.speed,Math.abs(shift)<.5?Math.min(16,height*.22):shift,dist,wide?1:.52)));
+        // Batch final layout reads before starting any new animations.
+        const origin=lines.offsetTop-box.scrollTop;
+        const geometry=band.map(({b:el})=>{
+          const before=frameBefore?.saved.get(el),rowHeight=el.offsetHeight;
+          return {rowHeight,shift:before?before.y-(origin+el.offsetTop+rowHeight/2):delta};
         });
+        const handoffs=[];
+        band.forEach(({b:el},i)=>{
+          const {shift,rowHeight}=geometry[i],before=frameBefore?.saved.get(el);
+          if(Math.abs(shift)<.5&&i!==center&&!before?.pose)return;
+          const dist=delta>=0?i-center:center-i;
+          const [frames,timing]=lineTransition(preset,look.speed,shift,dist,wide?1:.52,rowHeight);
+          if(before?.pose){
+            // Resume each channel from what the listener actually saw. A second
+            // stagger delay would freeze a moving row halfway through its flight.
+            frames[0].translate=before.x+'px '+shift+'px';
+            // The new role may not decorate the same channels (e.g. active Zoom
+            // becomes the backing singer). Carry them to the new underlying CSS.
+            Object.assign(frames[0],before.pose);
+            timing.delay=0;
+          }
+          const a=el.animate(frames,timing);motions.push(a);
+          if(before&&a.effect?.setKeyframes&&(before.pose||frames[0].transform||frames[0].scale)){
+            handoffs.push({a,frames,el,before});
+          }
+        });
+        if(handoffs.length){
+          // A perspective hinge/scale around an edge can move the projected
+          // centre even with an exact scroll delta. Measure together, then write.
+          const outer=box.getBoundingClientRect(),sx=outer.width/box.offsetWidth||1,sy=outer.height/box.offsetHeight||1;
+          const fixes=handoffs.map(({el,before})=>{
+            const r=el.getBoundingClientRect();
+            return [before.pose?(before.screenX-r.left-r.width/2)/sx:0,(before.screenY-r.top-r.height/2)/sy];
+          });
+          handoffs.forEach(({a,frames},j)=>{
+            const [dx,dy]=fixes[j];if(Math.abs(dx)<.1&&Math.abs(dy)<.1)return;
+            const [x,y]=frames[0].translate.split(/\s+/).map(parseFloat);
+            frames[0].translate=(x+dx)+'px '+(y+dy)+'px';a.effect.setKeyframes(frames);
+          });
+        }
       }
       dirty=false;
       if(snap){void box.offsetHeight;box.classList.toggle('snap',false);snap=false;}
@@ -8615,11 +9068,10 @@
       if(videoSource)positionVideo();
       if(!safeItem()||!rows.length){sampleListening(now,pos);if(dirty)align(false);return;}
       const t=pos+readingOffset;
-      let i=rows.length-1;
-      while(i>=0&&(!Number.isFinite(rows[i].time)||rows[i].time>t))i--;
+      let i=cueAt(cueFloors,t);
       if(i===0&&look.pauseDots&&firstVoice>=800&&t<firstVoice)i=-1;
       if(lastPos!==null&&(Math.abs(pos-lastPos)>1200||pos<lastPos-150)){
-        if(manual||Math.abs(i-active)!==1||pos<lastPos)layout();
+        layout(); // A seek or resumed background frame is not a continuous lyric cue.
         manual=0;
       }
       lastPos=pos;
@@ -8627,6 +9079,8 @@
       if(dirty&&!manual)box.classList.toggle('manual',false);
       const resting=hasBreak(i,t),wasResting=inBreak;
       const changed=i!==active||resting!==inBreak, previous=active;
+      const moving=!snap&&changed&&!wasResting&&previous>=0&&Math.abs(i-previous)<=3;
+      const before=moving&&look.lineMotion&&!manual&&!quiet()?lineFrame(resting?i+1:i):null;
       inBreak=resting;
       if(inBreak)pauseDots.classList.toggle('paused',!read(()=>player()?.isPlaying(),false));
       if(changed){
@@ -8642,7 +9096,7 @@
       for(const row of live)if(!overlap.includes(row)||changed)row.b.setAttribute('aria-current','true');
       overlap=live;
       if(dirty){
-        depths();align(!snap&&changed&&!wasResting&&previous>=0&&Math.abs(i-previous)<=3);
+        depths();align(moving,before);
       }
       if(follow&&!manual){
         let fraction=clamp((t-follow.start)/follow.span,0,1);
@@ -8657,7 +9111,9 @@
         }
         return;
       }
-      if(inBreak||!look.sweep)return;
+      if(inBreak||!look.sweep){lastSweepRow=null;return;}
+      if(lastSweepRow===rows[i]&&lastSweepTime===t&&lastSweepGeneration===wordGeneration)return;
+      lastSweepRow=rows[i];lastSweepTime=t;lastSweepGeneration=wordGeneration;
       for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t+40);
     }
     function animate(ts){
@@ -8730,7 +9186,7 @@
       e.preventDefault();e.stopImmediatePropagation();
       if(!e.repeat){if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
-    const resize=()=>{if(stopped)return;weatherDirty=true;if(mini&&!pip)placeMini();if(wide&&shownPanel)positionPanelRow();layout();};
+    const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini&&!pip)placeMini();if(wide&&shownPanel)positionPanelRow();layout();};
     const update=()=>{
       if(stopped)return;
       mount();checkConnector();refresh();settings();syncVideo();paint();reportView();
