@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.34.1 · Spicetify extension
+// DRP Lyrics Native 0.34.2 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.34.1';
+  const drpVersion='0.34.2';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -150,7 +150,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.34.1 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.34.2 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map(), appleCache=new Map();
     let appleNext=0;
     const trim=s=>typeof s==='string'?s.trim():'';
@@ -10227,8 +10227,8 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       if(k==='Tab'){
         const start=all('button:enabled,input:enabled,[tabindex="0"],a[href]').find(el=>el.tabIndex>=0&&el.getClientRects().length);
-        const end=(shownPanel&&all('.panel-key:enabled').at(-1))||
-          (options.hidden?more:importAction);
+        // The track menu starts the action row. Close is its last tab stop.
+        const end=(shownPanel&&all('.panel-key:enabled').at(-1))||expand;
         if((e.shiftKey&&target===start)||(!e.shiftKey&&target===end)){
           e.preventDefault();e.stopImmediatePropagation();(e.shiftKey?end:start).focus({preventScroll:true});
         }
