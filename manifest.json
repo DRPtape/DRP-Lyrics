@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.27.1",
+  "version": "0.28.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,16 +23,18 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-on3QwtWFJ8xyChv69vwagv797VdgypPYqSsrQTAFxvK4CbTHsZRxuijxHh3mKFiQ",
+  "drpIntegrity": "sha384-nYGq44mS0/nJ9LxgLE0bqOMTVFnatEfTmBypRcC0DUTgbpbPF/JQbc2kXTdf0j/T",
   "drpNotes": [
-    "Обновления · Язык интерфейса DRP Lyrics"
+    "SoundCloud · VK Music"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Теперь описание обновления в плеере и уведомлениях отображается на выбранном языке."
+      "Вставь ссылку на трек SoundCloud, чтобы загрузить текст из описания автора.",
+      "Поиск в SoundCloud и VK Музыке через DRP Connect доступен с токенами этих сервисов."
     ],
     "en": [
-      "Update notes in the player and notifications now follow your language setting."
+      "Paste a SoundCloud track link to load lyrics from the artist’s description.",
+      "Search SoundCloud and VK Music through DRP Connect with access tokens for these services."
     ]
   }
 }
