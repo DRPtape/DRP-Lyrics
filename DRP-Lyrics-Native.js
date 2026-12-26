@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.34.2 · Spicetify extension
+// DRP Lyrics Native 0.35.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.34.2';
+  const drpVersion='0.35.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -131,7 +131,7 @@
     return rows;
   }
 
-  const sourceOrder=['pax','plus','spotify','netease','lrclib','unison','soundcloud'];
+  const sourceOrder=['plus','spotify','lrclib','unison','soundcloud'];
   // Public track permalinks only. Never persist or forward sharing parameters or private links.
   function soundcloudLink(raw){
     if(typeof raw!=='string'||raw.length>2048)return '';
@@ -150,9 +150,8 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.34.2 (Spicetify extension; https://spicetify.app/)';
-    const cache=new Map(), cooldown=new Map(), appleCache=new Map();
-    let appleNext=0;
+    const client='DRP Lyrics/0.35.0 (Spicetify extension; https://spicetify.app/)';
+    const cache=new Map(), cooldown=new Map();
     const trim=s=>typeof s==='string'?s.trim():'';
     const norm=s=>trim(s).toLowerCase().replace(/ё/g,'е').normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     // Only release labels and guest credits are optional. Keep live, remix,
@@ -220,6 +219,11 @@
       const quality=grade(rows);
       return quality*10-(prefer && (info?.masked||info?.edited) ? 13:0);
     }
+    // Use a single Spotify response. An uncredited song must never be called Musixmatch.
+    function preferredMx(rows,info,config){
+      return config.spotify&&config.preferMx&&info?.via==='Musixmatch'&&grade(rows||[])>=2&&
+        (!config.preferOriginal||!info.masked);
+    }
     // Accept the flat, scalar-only Lyricsfile 1.0 representation. For any other
     // YAML shape fall back to the provider's syncedLyrics field, never execute tags.
     function timedFile(s){
@@ -283,49 +287,6 @@
       if(s.length>4000000)throw Error('Too large');
       return JSON.parse(s);
     }
-    async function appleSong(t,ctx){
-      const tag=JSON.stringify([t.uri,t.title,t.artist,t.album,t.duration,!!ctx.prefer]);
-      let saved=appleCache.get(tag);
-      if(!saved||saved.until<=Date.now()){
-        const candidates=new Map();
-        const first=(t.artist+' '+t.title).trim();
-        const simple=lead(t.artist)+' '+(cleanTitle(t.title)||t.title);
-        const region=/[а-яё]/i.test(simple)?'kz':'gb';
-        for(const [term,country] of [[first,'us'],[simple,region]]){
-          // The Apple catalog enforces a separate request quota.
-          if(cooldown.get('itunes')>Date.now())throw Error('Rate limited');
-          const wait=appleNext-Date.now();
-          if(wait>0)await new Promise((resolve,reject)=>{
-            const timer=setTimeout(resolve,wait);
-            ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Error('Cancelled'));},{once:true});
-          });
-          if(ctx.signal.aborted)throw Error('Cancelled');
-          if(cooldown.get('itunes')>Date.now())throw Error('Rate limited');
-          appleNext=Date.now()+3100;
-          const url='https://itunes.apple.com/search?term='+encode(term)+'&media=music&entity=song&country='+country+'&limit=30&explicit=Yes';
-          const results=(await web(url,{...ctx,key:'itunes'}))?.results;
-          if(!Array.isArray(results))break;
-          for(const row of results.slice(0,30)){
-            if(row?.kind!=='song'||!Number.isSafeInteger(row.trackId)||row.trackId<=0||!number(row.trackTimeMillis))continue;
-            const score=match(t,{trackName:row.trackName,artistName:row.artistName,album:row.collectionName,duration:row.trackTimeMillis/1000});
-            if(score<0)continue;
-            const clean=row.trackExplicitness==='cleaned'||edited(row.trackName);
-            const bonus=ctx.prefer?(clean?-20:row.trackExplicitness==='explicit'?4:0):0;
-            const id=String(row.trackId);
-            if(!candidates.has(id))candidates.set(id,{id,country,edited:clean,score:score+bonus});
-          }
-          if(candidates.size)break;
-        }
-        const items=[...candidates.values()].sort((a,b)=>b.score-a.score).slice(0,3);
-        saved={items,until:Date.now()+(items.length?1800000:120000)};
-        appleCache.set(tag,saved);
-        if(appleCache.size>72)appleCache.delete(appleCache.keys().next().value);
-      }
-      ctx.candidates=saved.items;
-      const hit=ctx.candidates[0];
-      if(hit)ctx.info.url='https://music.apple.com/'+hit.country+'/song/'+hit.id;
-      return hit?.id;
-    }
     function submittedLyrics(text,t){
       if(!trim(text)||text.length>180000)return [];
       const timed=normalize(parsedLrc(text),t);
@@ -348,42 +309,100 @@
       }
       return submittedLyrics(block.join('\n'),t);
     }
+    let nextMusicBrainz=0;
+    async function musicBrainz(path,ctx){
+      const key='musicbrainz';
+      if(cooldown.get(key)>Date.now())return null;
+      const wait=Math.max(0,nextMusicBrainz-Date.now());
+      nextMusicBrainz=Date.now()+wait+1100;
+      if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+      if(ctx.signal.aborted||cooldown.get(key)>Date.now())return null;
+      return web('https://musicbrainz.org/ws/2/'+path+'&fmt=json',{...ctx,key});
+    }
+    // An explicit click can discover a public track URL without an account.
+    // Never follow arbitrary catalog links or rely on a permalink alone for identity.
+    async function catalogSoundCloud(t,ctx){
+      const isrc=/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(t.isrc||'');
+      const term='recording:"'+norm(cleanTitle(t.title))+'" AND artist:"'+norm(lead(t.artist))+'"';
+      const data=await musicBrainz(isrc?'isrc/'+t.isrc+'?inc=artist-credits+url-rels':
+        'recording/?limit=6&query='+encode(term),ctx);
+      const matches=[];
+      if(Array.isArray(data?.recordings))for(const song of data.recordings.slice(0,12)){
+        if(!Array.isArray(song?.['artist-credit'])||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(song.id))continue;
+        const artist=song['artist-credit'].map(a=>a?.name||a?.artist?.name).join(', ');
+        const score=match(t,{title:song.title,artist,duration:song.length/1000});
+        if(score>=0)matches.push({score,song});
+      }
+      if(!matches.length)return [];
+      matches.sort((a,b)=>b.score-a.score);
+      const links=new Set();
+      const collect=song=>{
+        if(Array.isArray(song?.relations))for(const rel of song.relations){
+          const link=soundcloudLink(rel?.url?.resource);
+          if(link&&!rel.ended)links.add(link);
+        }
+      };
+      for(const {song} of matches)collect(song);
+      if(!links.size&&!isrc)collect(await musicBrainz('recording/'+matches[0].song.id+'?inc=url-rels',ctx));
+      return [...links].slice(0,2);
+    }
+    async function fromDescription(t,ctx,link){
+      const data=await web('https://soundcloud.com/oembed?format=json&url='+encode(link),ctx);
+      if(!data)return [];
+      const artist=trim(data.author_name),title=trim(data.title),suffix=' by '+artist;
+      const row={artist,title:title.endsWith(suffix)?title.slice(0,-suffix.length):title};
+      if(match(t,row)<0){
+        const credit=row.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+        if(!credit||match(t,{artist:credit[1],title:credit[2]})<0)return [];
+      }
+      const lines=descriptionLyrics(data.description,t);
+      if(lines.length)ctx.info.url=link;
+      return lines;
+    }
+    // Cosmos may still be connecting when Spotify restores the last track.
+    // Allow one retry during startup, inside the original lookup deadline.
+    let startupRetryUntil=Date.now()+15000;
+    async function spotifyReply(url,ctx){
+      let failure;
+      try{
+        const reply=await io.spotify(url);
+        if(!reply?.error)return reply;
+        failure=reply.error;
+      }catch(err){failure=err;}
+      const status=Number(failure?.status??failure?.statusCode??failure?.response?.status);
+      if(status===404||status===204)return null;
+      if(status===429){
+        cooldown.set(ctx.key,Date.now()+60000);
+        throw Error('Rate limited');
+      }
+      if(ctx.signal.aborted||ctx.inactive())return null;
+      if(Date.now()>=startupRetryUntil||(status>=400&&status<500))throw Error('Spotify unavailable');
+      startupRetryUntil=0;
+      await new Promise(resolve=>{
+        const timer=setTimeout(done,1200);
+        function done(){clearTimeout(timer);ctx.signal.removeEventListener('abort',done);resolve();}
+        ctx.signal.addEventListener('abort',done,{once:true});
+      });
+      if(ctx.signal.aborted||ctx.inactive())return null;
+      return spotifyReply(url,ctx);
+    }
     const adapters={
       async soundcloud(t,ctx){
-        const link=soundcloudLink(t.scLink);
-        if(!link)return [];
-        const data=await web('https://soundcloud.com/oembed?format=json&url='+encode(link),ctx);
-        if(!data)return [];
-        const artist=trim(data.author_name),title=trim(data.title),suffix=' by '+artist;
-        const row={artist,title:title.endsWith(suffix)?title.slice(0,-suffix.length):title};
-        if(match(t,row)<0){
-          const credit=row.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-          if(!credit||match(t,{artist:credit[1],title:credit[2]})<0)return [];
+        const saved=soundcloudLink(t.scLink);
+        if(saved)return fromDescription(t,ctx,saved);
+        if(!ctx.discover||!t.title||!t.artist)return [];
+        const slug=value=>norm(value).replace(/ /g,'-');
+        const direct=soundcloudLink('https://soundcloud.com/'+slug(lead(t.artist))+'/'+slug(cleanTitle(t.title)));
+        const links=await catalogSoundCloud(t,ctx).catch(()=>null);
+        if(!links&&!direct)throw Error('Unavailable');
+        const candidates=new Set(links);
+        if(direct)candidates.add(direct);
+        for(const link of candidates){
+          if(ctx.signal.aborted)return [];
+          const lines=await fromDescription(t,ctx,link);
+          if(lines.length)return lines;
         }
-        const lines=descriptionLyrics(data.description,t);
-        if(lines.length)ctx.info.url=link;
-        return lines;
-      },
-      async pax(t,ctx){
-        await appleSong(t,ctx);
-        let best=[],choice;
-        for(const item of ctx.candidates){
-          let data;
-          try{data=await web('https://lyrics.paxsenix.org/apple-music/lyrics?id='+item.id,ctx);}
-          catch(err){if(!best.length)throw err;break;}
-          if(!data)continue;
-          const duration=data.metadata?.duration;
-          if(t.duration&&number(duration)&&duration>0&&Math.abs((duration>10000?duration/1000:duration)-t.duration)>5)continue;
-          let rows=normalize(parseTTML(data.ttmlContent||data.ttml),t);
-          if(!rows.length)rows=normalize(parsedLrc(data.elrc||data.lrc),t);
-          if(!rows.length)rows=normalize(plain(data.plain),t);
-          if(!rows.length)continue;
-          const info={edited:item.edited,masked:masked(rows),url:'https://music.apple.com/'+item.country+'/song/'+item.id};
-          if(!choice||rank(rows,info,ctx.prefer)>rank(best,choice,ctx.prefer)){best=rows;choice=info;}
-          if(grade(best)===3&&(!ctx.prefer||!(choice.masked||choice.edited)))break;
-        }
-        if(choice)Object.assign(ctx.info,choice);
-        return best;
+        return [];
       },
       async plus(t,ctx){
         const simple=cleanTitle(t.title)||t.title;
@@ -410,27 +429,6 @@
         if(choice)Object.assign(ctx.info,choice);
         return best;
       },
-      async netease(t,ctx){
-        const request=path=>web('https://music.163.com/api/'+path,ctx);
-        const search=await request('cloudsearch/pc?s='+encode(t.artist+' '+t.title)+'&type=1&limit=12&offset=0');
-        if(search&&search.code!==200)throw Error('error');
-        const songs=search?.result?.songs;
-        if(!Array.isArray(songs))return [];
-        let id=0,best=-1;
-        for(const row of songs.slice(0,12)){
-          if(!Number.isSafeInteger(row?.id)||row.id<=0||!Array.isArray(row.ar))continue;
-          const score=match(t,{title:row.name,artist:row.ar.map(a=>a?.name).join(', '),duration:row.dt/1000,album:row.al?.name});
-          if(score>best){best=score;id=row.id;}
-        }
-        if(!id)return [];
-        const data=await request('song/lyric/v1?id='+id+'&lv=-1&kv=-1&tv=-1&yv=-1&rv=-1');
-        if(data&&data.code!==200)throw Error('error');
-        if(data?.nolyric)return [];
-        const yrc=normalize(parseYRC(data?.yrc?.lyric),t);
-        if(grade(yrc)===3){ctx.info.via='YRC';return yrc;}
-        const timed=normalize(parsedLrc(data?.lrc?.lyric),t);
-        return timed.length?timed:yrc;
-      },
       async unison(t,ctx){
         const api='https://unison.betterlyrics.org/lyrics?';
         let data=await web(api+'song='+encode(t.title)+'&artist='+encode(t.artist)+(t.duration?'&duration='+t.duration:''),ctx);
@@ -450,14 +448,14 @@
       async spotify(t,ctx){
         const id=/^spotify:track:([a-zA-Z0-9]{22})$/.exec(t.uri)?.[1];
         if(!id)return [];
-        const reply=await io.spotify('https://spclient.wg.spotify.com/color-lyrics/v2/track/'+id+'?format=json&vocalRemoval=false&market=from_token');
-        if(reply?.error&&Number(reply.error.status)!==404)throw Error('Spotify unavailable');
+        const reply=await spotifyReply('https://spclient.wg.spotify.com/color-lyrics/v2/track/'+id+'?format=json&vocalRemoval=false&market=from_token',ctx);
         const data=reply?.lyrics;
         if(!Array.isArray(data?.lines))return [];
-        if(/musixmatch/i.test(data.provider||data.providerDisplayName||''))ctx.info.via='Musixmatch';
-        return normalize(data.lines.slice(0,3000).map(line=>({
+        const rows=normalize(data.lines.slice(0,3000).map(line=>({
           text:line?.words,time:!data.syncType||data.syncType==='UNSYNCED'||line?.startTimeMs==null?null:Number(line.startTimeMs),words:[]
         })),t);
+        if(rows.length&&[data.provider,data.providerDisplayName].some(v=>/^musixmatch$/i.test(trim(v))))ctx.info.via='Musixmatch';
+        return rows;
       },
       async lrclib(t,ctx){
         const api='https://lrclib.net/api/',headers={'X-User-Agent':client};
@@ -495,7 +493,8 @@
     function start(track,config,emit,force=false){
       const pending=new Set(),answers={},states={},details={};
       let cancelled=false;
-      const available=key=>config[key]&&(key!=='soundcloud'||soundcloudLink(track.scLink));
+      const discover=config.discoverSoundCloud===true&&config.compare===true&&!track.scLink;
+      const available=key=>config[key]&&(key!=='soundcloud'||discover||soundcloudLink(track.scLink));
       const cacheKey=key=>trackKey(track,key,config);
       let preview=null,earlyTimer=0,earlySpotify=null,finished=false;
       const passed=(rows,info)=>grade(rows)>=target&&(!config.preferOriginal||!(info?.masked||info?.edited));
@@ -521,12 +520,12 @@
         let timer;
         const deadline=new Promise((_,reject)=>{
           controller.signal.addEventListener('abort',()=>reject(Error('Cancelled')),{once:true});
-          timer=setTimeout(()=>controller.abort(),io.timeout||({pax:9000,plus:7500,netease:9500}[key]||6400));
+          timer=setTimeout(()=>controller.abort(),io.timeout||(key==='soundcloud'&&discover?11000:key==='plus'?7500:6400));
         });
         const info={};
         try{
-          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,prefer:config.preferOriginal,
-            info}),deadline]);
+          const result=await Promise.race([adapters[key](track,{key,signal:controller.signal,discover,prefer:config.preferOriginal,
+            info,inactive:()=>cancelled||finished&&!manual}),deadline]);
           if(cancelled||finished&&!manual&&key==='spotify')return;
           info.masked=masked(result);
           if(provisional){
@@ -540,7 +539,6 @@
           while(cache.size>72)cache.delete(cache.keys().next().value);
         }catch(err){
           if(cancelled||finished&&!manual&&key==='spotify')return;
-          if(key==='pax'&&info.url)details[key]=info;
           states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':'error';
         }finally{
           clearTimeout(timer);pending.delete(controller);
@@ -548,8 +546,8 @@
         publish();
       }
       const queue=orderedKeys(config.order).filter(available);
+      const checkMx=config.preferMx&&queue.includes('spotify')&&!config.compare;
       const target=({word:3,line:2,any:1})[config.mode]||3;
-      if(force)appleCache.delete(JSON.stringify([track.uri,track.title,track.artist,track.album,track.duration,!!config.preferOriginal]));
       for(const key of queue)states[key]='queued';
       if(config.fastStart&&!force){
         for(const key of queue){
@@ -559,16 +557,27 @@
           if(passed(hit.rows,hit.info))break;
         }
         // Only race the native client, once, and only if the chosen source is slow.
-        if(!preview&&queue.indexOf('spotify')>0)earlyTimer=setTimeout(()=>{
+        if(!checkMx&&!preview&&queue.indexOf('spotify')>0)earlyTimer=setTimeout(()=>{
           if(cancelled||finished||states.spotify!=='queued'||Object.values(answers).some(a=>a?.length))return;
           states.spotify='loading';
           earlySpotify=run('spotify',false,true);
         },300);
       }
       async function search(){
+        // Check the native result first only when requested. Reuse it in the usual
+        // queue if the provider differs, timing is missing or the result is masked.
+        if(checkMx){
+          states.spotify='loading';publish();
+          await run('spotify');
+          if(cancelled)return;
+        }
         for(const key of queue){
           if(cancelled)return;
-          if(key==='spotify'&&earlySpotify){
+          if(checkMx&&preferredMx(answers.spotify,details.spotify,config))break;
+          if(key==='spotify'&&checkMx){
+            if(passed(answers.spotify||[],details.spotify))break;
+            continue;
+          }else if(key==='spotify'&&earlySpotify){
             await earlySpotify;
             if(cancelled)return;
             if(states.spotify==='loading'){
@@ -613,8 +622,8 @@
       };
       return cancel;
     }
-    return {start,warm,grade,rank,
-      clear:()=>{cache.clear();appleCache.clear();}};
+    return {start,warm,grade,rank,preferredMx,
+      clear:()=>cache.clear()};
   }
   // Guard against seek jumps, standby, source swaps and duplicated paint callbacks.
   // Store aggregates only. Never persist Spotify URIs, paths, listening events or lyrics.
@@ -838,16 +847,17 @@
     const ranges={wordPower:[10,160,1,' %'],wordSpeed:[50,200,1,' %'],wordEdge:[0,180,1,' %'],lineGlowPower:[0,200,1,' %'],size:[26,128,1,' px'],space:[0,1.5,.05,' em'],offset:[-5000,5000,50,' мс']};
     const choices={face:faces,theme:themes,weight:weights,align:aligns,motion:motionsByName,stage:layouts,buttons:buttonDesigns,progress:trackDesigns,cardTheme:cardThemes};
     const glyph=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
-    const providers={pax:'Apple Music',plus:'Apple Music (LyricsPlus)',spotify:'Spotify',
-      netease:'NetEase',lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud'};
-    const sourceHints={pax:'Paxsenix · слоги, бэк-вокал и дуэты',plus:'YouLy+ · разметка TTML',
-      spotify:'Встроенные тексты Spotify',netease:'NetEase Cloud Music · YRC и LRC',lrclib:'Текст, строки и слова из Lyricsfile',
+    const providers={plus:'Apple Music (LyricsPlus)',spotify:'Spotify',
+      lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud'};
+    const sourceHints={plus:'YouLy+ · разметка TTML',
+      spotify:'Тексты Spotify, включая Musixmatch',lrclib:'Текст, строки и слова из Lyricsfile',
       unison:'Разметка сообщества · TTML',soundcloud:'Текст из описания автора'};
     // One outline for the editor button, player tab and custom copies of the button.
     const settingsGear='M10.45 2h3.1l.58 2.45 1.74.72 2.14-1.31 2.13 2.13-1.31 2.14.72 1.74L22 10.45v3.1l-2.45.58-.72 1.74 1.31 2.14-2.13 2.13-2.14-1.31-1.74.72L13.55 22h-3.1l-.58-2.45-1.74-.72-2.14 1.31-2.13-2.13 1.31-2.14-.72-1.74L2 13.55v-3.1l2.45-.58.72-1.74-1.31-2.14 2.13-2.13 2.14 1.31 1.74-.72ZM15.25 12a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 1 1 6.5 0Z';
+    const languageNames={ru:'Русский',en:'English',pt:'Português',ja:'日本語'};
     const tabs={
       text:['Лирика','Этот трек','Источник, синхронизация и правки','M3 5h17M3 10h9M3 15h6M18 17V9l3 1M18 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0'],
-      gallery:['Галерея','Галерея','Твои профили оформления','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+      gallery:['Дизайн','Оформление','Профили, текст, цвета, движение и плеер','M12 3a9 9 0 1 0 0 18c5 0-2-6 4-6 7 0 7-12-4-12ZM7 11h.2M10 7.5h.2M15 7.5h.2M18 11h.2'],
       colors:['Цвета','Цвета','Текст, подсветка, фон и кнопки','M12 2C9 7 4 11 4 15a8 8 0 0 0 16 0c0-4-5-8-8-13ZM8 15q0 3 3 4'],
       sources:['Источники','Источники','Доступные версии текста','M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'],
       look:['Стиль','Оформление','Тема, шрифт и расположение строк','M12 3a9 9 0 1 0 0 18c5 0-2-6 4-6 7 0 7-12-4-12ZM7 11h.2M10 7.5h.2M15 7.5h.2M18 11h.2'],
@@ -1086,11 +1096,11 @@
       winterSwitch('blue','Голубой фон')+winterRange('tint','Плотность фона',5,100)+
       winterSwitch('flakes','Снегопад')+winterRange('amount','Густота снега',10,200)+winterRange('size','Размер снежинок',50,200)+winterRange('speed','Скорость падения',25,200)+
       winterSwitch('banks','Сугробы')+winterRange('height','Высота сугробов',25,155)+winterRange('opacity','Яркость сугробов',5,100)+
-      '<h4>Кнопка смены сторон</h4>'+winterSwitch('buttonBank','Мини-сугроб на ⇄')+winterRange('buttonHeight','Высота на кнопке',50,150)+winterRange('buttonOpacity','Яркость на кнопке',5,100)+
+      '<h4>Кнопки плеера</h4>'+winterSwitch('buttonBank','Снег на кнопках')+winterRange('buttonHeight','Высота снега',50,150)+winterRange('buttonOpacity','Яркость снега',5,100)+
       '<h4>Карточка и мини-окно</h4><button data-preview="card">Предпросмотр карточки</button>'+winterSwitch('card','Зимняя карточка')+
       '<div class="winter-mini">'+winterSwitch('cardBlue','Голубой фон карточки')+winterRange('cardTint','Плотность фона карточки',5,100)+
       winterSwitch('cardFlakes','Снег в карточке')+winterRange('cardAmount','Густота снега в карточке',10,200)+winterRange('cardSize','Размер снежинок в карточке',50,200)+winterRange('cardSpeed','Скорость в карточке',25,200)+
-      winterSwitch('cardBanks','Мини-сугроб в карточке')+winterRange('cardHeight','Высота мини-сугроба',25,155)+winterRange('cardOpacity','Яркость мини-сугроба',5,100)+'</div>'+
+      winterSwitch('cardBanks','Снег сверху на карточке')+winterRange('cardHeight','Высота мини-сугроба',25,155)+winterRange('cardOpacity','Яркость мини-сугроба',5,100)+'</div>'+
       '<p class="winter-quiet" hidden>Движение отключено. Снег останется неподвижным.</p></div>'+
       '<p>Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.</p>','новогодняя тема снег зима снежинки сугробы новый год оформление');
     const galleryHTML='<div data-page="gallery">'+
@@ -1175,18 +1185,32 @@
       '<div class="live-bounds" inert aria-hidden="true"><div class="live-surface"></div></div></div>';
     const previewActions='<div class="panel-shortcuts"><button class="live-edit">'+glyph('M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4')+
       'Изменить и переместить</button><button data-preview="panel">'+previewEye+'Предпросмотр</button></div>';
+    // One scrollable design surface. Existing panel shortcuts can still target a section directly.
+    const designParts={gallery:'Профили',look:'Текст',fonts:'Шрифт',colors:'Цвета',motion:'Движение',controls:'Макет'};
+    const designLinks='<div class="design-links" hidden><div role="group" aria-label="Перейти к разделу оформления">'+
+      Object.entries(designParts).map(([k,label])=>'<button type="button" data-jump="'+k+'"'+
+        (k!=='gallery'&&tabs[k]?' data-tab="'+k+'"':'')+'>'+label+'</button>').join('')+'</div></div>';
     const drawerHTML=[
       '<div class="scrim"></div><aside class="drawer" id="drp-editor" role="dialog" aria-modal="true" aria-labelledby="drp-heading" inert>',
-      '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
+      '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).filter(([k])=>k==='gallery'||!Object.hasOwn(designParts,k)).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
       '<div class="drawer-main"><div class="drawer-head"><button class="dismiss" aria-label="Закрыть редактор" title="Закрыть редактор (Esc)">'+glyph('M6 6l12 12M6 18 18 6')+'</button>',
       '<h2 id="drp-heading"></h2><p></p><div class="live-search"><label class="find">'+glyph('M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0')+'<input type="search" placeholder="Поиск настроек" aria-label="Поиск настроек"></label>'+
-      '<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div></div>',previewDock,
+      '<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+'</div>',previewDock,
       '<div class="drawer-scroll">',
-      galleryHTML,colorHTML,
+      galleryHTML,
       '<div data-page="languages">'+group('Язык интерфейса',
-        '<div class="languages"><button data-language="ru" lang="ru" aria-pressed="true">Русский</button>'+
-        '<button data-language="en" lang="en" aria-pressed="false">English</button></div>'+
-        '<p>Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.</p>','language язык русский английский english')+'</div>',
+        '<div class="languages" role="group" aria-label="Язык интерфейса">'+Object.entries(languageNames).map(([code,name])=>
+          '<button type="button" data-language="'+code+'" lang="'+code+'" data-verbatim aria-pressed="'+(code==='ru')+'">'+name+'</button>').join('')+'</div>'+
+        '<p>Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.</p>',
+        'language язык русский английский португальский японский russian english portuguese japanese idioma português 日本語 言語')+
+        group('Перевод песни','<div class="translate-settings">'+
+          ['from','to'].map((key,i)=>'<b>'+(i?'Язык перевода':'Язык песни')+'</b><div class="translation-langs">'+
+            Object.entries(i?languageNames:{auto:'Авто',...languageNames}).map(([code,name])=>'<button type="button" data-'+key+'-lang="'+code+'" '+(code==='auto'?'':'lang="'+code+'" data-verbatim')+'>'+name+'</button>').join('')+'</div>').join('')+
+          '<label class="setting-switch">Показывать оригинал<input type="checkbox" role="switch" class="translate-original"></label>'+
+          '<label class="setting-switch">Кнопка перевода в плеере<input type="checkbox" role="switch" class="translate-visible"></label>'+
+          '<p>Для перевода строки этой песни будут отправлены в MyMemory. Лимит сервиса общий для всех переводов за день.</p>'+
+          '<button type="button" class="translate-submit subtle"></button><p class="translate-state" role="status"></p></div>',
+          'перевод песни переводчик translate tradução letra 翻訳 歌詞 MyMemory')+'</div>',
       '<div data-page="stats"><div class="setting stat-summary" data-find="аналитика статистика треки активность время строки дни"><h3>Всего</h3>'+
         '<div class="stat-metrics">'+['с текстом','треков','строк','дней подряд'].map(v=>'<div><b>0</b><small>'+v+'</small></div>').join('')+'</div></div>',
       group('Последние 14 дней<span class="stat-day-label"></span>','<div class="stat-plot" role="group" aria-label="Время с текстом за 14 дней">'+
@@ -1206,6 +1230,7 @@
       group('Тема',grid('theme'),'цвет фон'),group('Шрифт',fontBar+grid('face'),'гарнитура шрифты титры постер пинтерест тикток pinterest tiktok ретро'),
       group('Типографика',range('size','Размер')+grid('weight')+range('weight','Точная толщина')+range('space','Интервал между строками')+grid('align'),'шрифт кегль вес жирность начертание выравнивание'),
       '<button class="reset-look subtle">Вернуть исходное оформление</button></div>',
+      colorHTML,
       '<div data-page="motion">',
       '<div class="motion-head">'+motionSwitch+'<div data-sample="lines">'+motionDemo+'</div><div data-sample="words" hidden>'+wordDemo+'</div></div>',
       '<div data-motion-panel="lines">',
@@ -1232,8 +1257,8 @@
         '<div class="release-modes" role="group" aria-label="Режим обновлений">'+
         (windowsDownloads?'':'<button data-release-mode="auto">Авто</button>')+
         '<button data-release-mode="notify">С уведомлением</button><button data-release-mode="manual">Вручную</button></div>'+
-        '<p class="release-hint"></p><p class="release-status" role="status" aria-live="polite">Проверь, вышла ли новая версия.</p>'+
-        '<ul class="release-notes" hidden></ul>',
+        '<div class="release-summary" data-verbatim><b></b><ul class="release-notes"></ul></div>'+
+        '<p class="release-hint"></p><p class="release-status" role="status" aria-live="polite">Проверь, вышла ли новая версия.</p>',
         'версия скачать обновить обновления update marketplace автоматические уведомления вручную'),
       group('Быстрые стили',quickLooks,'пресеты плеер сочетания примерка сбросить стиль'),
       group('Нижняя панель','<p class="panel-status"></p><button class="panel-open primary">Настроить панель</button>'+
@@ -1267,23 +1292,24 @@
         '<button data-mode="word">По словам</button><button data-mode="line">По строкам</button><button data-mode="any">Любой текст</button></div>'+
         '<p class="mode-note"></p><label class="setting-switch source-option-line">Предпочитать текст без цензуры<input type="checkbox" class="prefer-original" role="switch"></label>'+
         '<p>Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.</p>','слова строки приоритет режим синхронизация цензура'),
-      group('Источники · сверху вниз','<div class="source-list">'+sourceRows+'</div>'+
+      group('Источники · сверху вниз','<label class="setting-switch">Сначала Musixmatch через Spotify<input type="checkbox" class="prefer-mx" role="switch"></label>'+
+        '<p class="mx-note"></p><div class="source-list">'+sourceRows+'</div>'+
         '<p class="source-help">WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.</p>'+
-        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud'),
-      group('SoundCloud','<p>Вставь публичную ссылку на эту песню. Ищем раздел с текстом в описании автора. Ключ не нужен.</p>'+
+        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud musixmatch spotify'),
+      group('SoundCloud','<p>Нажми SoundCloud в «Лирике». DRP проверит ссылку через MusicBrainz и по названию трека. Слова появятся, если автор добавил их в описание. Можно также указать ссылку вручную.</p>'+
         '<input class="sc-address" type="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://soundcloud.com/artist/track" aria-label="Ссылка на трек SoundCloud">'+
         '<div class="draft-actions"><button class="sc-apply primary">Загрузить текст</button><button class="sc-remove subtle">Убрать ссылку</button></div>'+
         '<p class="sc-result" role="status"></p>','саундклауд ссылка текст lyrics link'),
       group('Открыть в браузере','<div class="catalog-links">'+
         '<a class="apple-link" target="_blank" rel="noopener noreferrer"><b>Apple Music ↗</b><small>Найти песню</small></a>'+catalogCards+'</div>','каталог ссылки аннотации'),
-      group('Данные','<p>Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.</p>','кэш сеть'),
+      group('Данные','<p>Поиск использует название, исполнителя, альбом и длительность. Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.</p>','кэш сеть'),
       '</div><div data-page="text">',
       group('Сейчас играет','<div class="track-summary"><div class="track-art">'+glyph('M9 17V6l10-2v11M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M19 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0')+'<img class="track-cover" alt="" hidden></div>'+
         '<div class="track-caption"><b class="track-label"></b><p class="track-sub"></p></div><span class="track-badge"></span></div>','трек название исполнитель альбом'),
       group('Источник текста','<div class="quick-grid" role="group" aria-label="Выбор источника">'+quickSources+'</div>'+
         '<button class="compare-all">'+glyph('M20.5 10A8.5 8.5 0 0 0 5 7L3 10M3 4v6h6M3.5 14A8.5 8.5 0 0 0 19 17l2-3m0 6v-6h-6')+'<span>Проверить все источники</span></button>'+
         '<div class="quick-info"><p class="quick-status" role="status"><span></span><a class="via-credit" href="https://lrc.red/" hidden target="_blank" rel="noopener noreferrer">lrc.red ↗</a></p><button class="manage-sources">Настроить '+glyph('M9 5l7 7-7 7')+'</button></div>'+
-        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus spotify netease lrclib unison soundcloud'),
+        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus spotify lrclib unison soundcloud'),
       group('Редактирование и импорт','<div class="draft-box"><textarea class="draft" aria-label="Текст текущей песни" spellcheck="false" maxlength="512000" placeholder="Вставь текст песни или перетащи файл сюда&#10;&#10;По строкам&#10;[00:12.30] Первая строка&#10;[00:15.10] Вторая строка&#10;&#10;По словам&#10;[00:12.30] &lt;00:12.30&gt;Первое &lt;00:12.70&gt;слово"></textarea>'+
         '<div class="draft-meta"><span class="draft-kind"></span><span class="draft-count"></span></div></div>'+
         '<div class="line-tools"><button class="stamp-minus" title="На 100 мс раньше">−100 мс</button><button class="stamp-now">Время трека</button><button class="stamp-plus" title="На 100 мс позже">+100 мс</button></div>'+
@@ -1325,7 +1351,8 @@
     .rows.no-lyrics{mask-image:none;display:grid;align-items:center}
     :host(.wide){
       --side:min(29vw,51vh,calc(75vh - 186px),680px);
-      position:fixed;inset:0;z-index:2147483600;width:100%;height:100%;
+      position:fixed;inset:0;z-index:2147483600;width:100vw;height:100vh;
+      max-width:none;max-height:none;box-sizing:border-box;margin:0;padding:0;border:0;overflow:clip;
       min-height:0;background:#0b0d13;color:#fff;color-scheme:dark
     }
     :host(.wide) section{
@@ -1518,6 +1545,8 @@
     .drawer .release-modes button{flex:1 0 auto;min-height:32px;padding:6px 9px;border-radius:9px;font-size:12px;font-weight:650;color:#fffb}
     .drawer .release-modes button[aria-pressed=true]{background:#ffffff24;box-shadow:0 2px 6px #0003;color:white}
     .drawer .release-hint{font-size:12px;margin:0;color:#fffa}
+    .drawer .release-summary{margin:12px 0;padding:12px 0;border-block:1px solid #ffffff12}
+    .drawer .release-summary b{font:700 13px/1.35 var(--body)}
     .drawer .release-status{color:#ffffffe0}
     .drawer .release-notes{display:grid;gap:4px;font-size:12px;line-height:1.4;padding:0 0 0 17px;color:#fffc;margin:8px 0 0;overflow-wrap:anywhere}
     .drawer .release-notes li::marker{color:var(--green)}
@@ -1525,6 +1554,7 @@
     .unison-credit{display:block;color:#fffb;font-size:12px;padding-top:6px;overflow-wrap:anywhere}
     .unison-credit a{color:inherit;text-underline-offset:2px}
     .source-list{display:grid;gap:6px}
+    .drawer .mx-note{margin:0 0 12px}
     .drawer .source-option{gap:7px;min-width:0;padding:7px 10px;background:#0f0f1566;border-radius:13px;border:0!important;cursor:default;transition:background .22s}
     .source-option .rank{display:grid;place-items:center;min-width:23px;height:23px;border-radius:50%;background:#ffffff12;font:700 12px var(--body);font-variant-numeric:tabular-nums}
     .drawer .source-option [data-pick]{min-width:0;flex:1;align-items:flex-start;flex-direction:column;text-align:left;gap:3px;padding:4px;border-radius:8px;font-size:13px}
@@ -1599,10 +1629,13 @@
     }
     :host(:fullscreen) .drawer{top:12px}
     :host(.wide.editing) .drawer{opacity:1;visibility:visible;transform:none;transition:transform .46s cubic-bezier(.2,1.06,.36,1),opacity .24s,visibility 0s}
-    .languages{display:flex;gap:8px;margin-bottom:10px}
-    .languages button{flex:1;background:#ffffff0b;border-radius:12px;padding:14px 6px;font-weight:700}
+    .languages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+    .languages button{position:relative;min-height:45px;min-width:0;background:#ffffff0b;border-radius:12px;padding:10px 16px;font-weight:700}
     .languages button[aria-pressed=true]{background:#1ed76021;box-shadow:inset 0 0 0 1px var(--green)}
-    .languages button[aria-pressed=true]:before{content:"✓";margin-right:7px;color:var(--green)}
+    .languages button[aria-pressed=true]:before{content:"✓";position:absolute;left:10%;color:var(--green)}
+    :host(:is([lang=pt],[lang=ja])) .drawer :is(button,output,label,p,h2,h3,small,b){overflow-wrap:anywhere}
+    :host([lang=ja]) .drawer{line-break:strict}
+    :host([lang=ja]) .drawer h3{letter-spacing:.03em}
     .drawer nav{width:79px;flex:none;background:#08080d42;border-right:1px solid #ffffff0b;padding:12px 7px;overflow:auto;scrollbar-width:none}
     .drawer nav button{width:100%;height:67px;position:relative;flex-direction:column;gap:7px;color:#ffffff9a;font-size:10px;font-weight:700;border-radius:14px;margin-bottom:4px}
     .drawer nav svg{width:20px;height:20px;stroke-width:1.75}
@@ -1613,6 +1646,20 @@
     .drawer nav button[aria-pressed=true]{color:white;background:#ffffff1a}
     .drawer nav button[aria-pressed=true]:before{content:"";position:absolute;left:-7px;top:33%;height:34%;width:3px;border-radius:4px;background:white}
     .drawer-main{display:flex;flex-direction:column;min-width:0;flex:1}
+    .design-links{container-type:inline-size;margin-top:10px}
+    .design-links>div{display:grid;grid-template-columns:1.15fr .86fr .95fr .9fr 1.28fr .94fr;gap:2px;
+      padding:3px;border-radius:12px;background:#10111599}
+    .drawer .design-links button{height:31px;min-width:0;padding:0 2px;color:#fffa;border-radius:9px;font-size:11px;font-weight:650}
+    .drawer .design-links button[aria-current=location]{color:#fff;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff0c}
+    .drawer .design-links button:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+    @container(max-width:368px){
+      .design-links>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .drawer .design-links button{height:27px}
+    }
+    @media(max-height:490px){
+      .design-links{margin-top:6px}
+      .drawer .design-links button{height:23px;font-size:10px}
+    }
     .drawer-head{padding:18px 17px 14px 20px;border-bottom:1px solid #ffffff0d;flex:none}
     .drawer h2,.drawer p,.drawer h3{margin:0}
     .drawer h2{font:800 21px/1.35 "DRP Wide",var(--title);letter-spacing:-.03em}
@@ -1668,11 +1715,10 @@
     .drawer .storage-warning{color:#ffd2af;padding:12px}
     @media(max-width:500px),(max-height:540px){
       :host(.wide) .drawer{right:6px;bottom:6px;width:min(486px,calc(100% - 12px));border-radius:16px}
-      .languages{display:flex;gap:8px;margin-bottom:10px}
-    .languages button{flex:1;background:#ffffff0b;border-radius:12px;padding:14px 6px;font-weight:700}
-    .languages button[aria-pressed=true]{background:#1ed76021;box-shadow:inset 0 0 0 1px var(--green)}
-    .languages button[aria-pressed=true]:before{content:"✓";margin-right:7px;color:var(--green)}
-    .drawer nav{width:64px;padding:6px 3px}.drawer nav button{font-size:9px;height:57px}
+      .languages{gap:5px}
+      .languages button{font-size:11px;padding:8px 12px}
+      .languages button[aria-pressed=true]:before{left:4px}
+      .drawer nav{width:64px;padding:6px 3px}.drawer nav button{font-size:9px;height:57px}
       .drawer nav button[aria-pressed=true]:before{left:-3px}
       .drawer-head{padding:10px}.drawer h2{font-size:17px}.drawer-head p{display:none}
       .find{margin-top:10px;height:30px}.drawer-scroll{padding:0 9px 14px}
@@ -1904,8 +1950,8 @@
     :host(.wide.cinema) .deck-right .sound{min-width:18px}
     :host(.wide.cinema:not([data-rail=bare])) :is(.deck-info,.deck-right){margin-top:5px}
     @media(max-width:1150px){
-      :host(.wide.cinema) .deck-right:has(.video-start:not([hidden])) .sound{width:20px}
-      :host(.wide.cinema) .deck-right:has(.video-start:not([hidden])) .volume{display:none}
+      :host(.wide.cinema) .deck-right:has(.video-trigger:not([hidden])) .sound{width:20px}
+      :host(.wide.cinema) .deck-right:has(.video-trigger:not([hidden])) .volume{display:none}
     }
     :host(.wide:not(.cinema)) .stage-actions{
       --action-size:clamp(32px,2.1vw,44px);flex:none;padding:0 0 clamp(6px,1.3vh,16px)
@@ -1981,6 +2027,80 @@
     }
     :host(.wide.service.controls-idle) .deck{
       background-color:transparent;border-color:transparent;box-shadow:none
+    }
+
+    /* A single track header above the lyric scroller. Keep the actual cover,
+       links and buttons in place so focus and playback survive a resize. */
+    :host(.wide.track-top[data-stage]) section>.view{
+      --thumb:clamp(42px,min(6.75vw,9vh) * var(--thumb-scale,1),68px);
+      grid-template-columns:var(--thumb) minmax(0,1fr);
+      grid-template-areas:"cover byline" "lyrics lyrics";
+      grid-template-rows:auto minmax(0,1fr);
+      gap:clamp(4px,.9vh,12px) clamp(10px,1.65vw,18px);
+      padding:clamp(22px,3.2vh,46px) 3.5vw 0;
+      align-items:center
+    }
+    :host(.wide.track-top) section>.view>.meta{
+      grid-area:1/1/-1/-1;align-self:stretch;display:grid;align-items:center;
+      grid-template-rows:subgrid;grid-template-columns:subgrid;gap:inherit;container-type:normal;
+      grid-template-areas:inherit
+    }
+    :host(.wide.track-top) .view .meta>.cover{
+      grid-area:cover;align-self:center;cursor:pointer;transform:none;
+      box-shadow:0 6px 15px #0004;z-index:2
+    }
+    :host(.wide.track-top[data-artshape=album]) .view .meta>.cover{border-radius:clamp(5px,var(--art-radius),50%)}
+    :host(.wide.track-top) .view .meta>.byline{
+      grid-area:byline;margin:0;text-align:left;justify-content:start;padding-right:max(0px,calc(152px - 7vw));z-index:1
+    }
+    :host(.wide.track-top:fullscreen) .view .meta>.byline{padding-right:0}
+    :host(.wide.track-top) .view .meta .caption{
+      display:flex;flex-flow:row wrap;align-items:baseline;max-width:100%;padding:0;gap:4px 0;min-width:0
+    }
+    :host(.wide.track-top) .view .meta .caption .title{
+      flex:0 0 100%;font-size:clamp(14px,1.8vw,20px);text-align:left;margin:0
+    }
+    :host(.wide.track-top) .view .meta .caption :is(.artist,.album-name){
+      flex:0 1 auto;min-width:0;font:500 clamp(12px,1.5vw,16px)/1.3 var(--body);margin:0;text-align:left;
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+    }
+    :host(.wide.track-top.showAlbum) .view .meta .album-name:not(:empty,.same-title){display:block;color:#fffa}
+    :host(.wide.track-top) .view .meta .album-name.same-title{display:none}
+    :host(.wide.track-top.showArtist.showAlbum) .view .meta .caption:has(.album-name:not(:empty,.same-title)) .artist{max-width:62%}
+    :host(.wide.track-top.showArtist) .view .meta .artist:not(:empty)+.album-name{max-width:38%}
+    :host(.wide.track-top.showArtist) .view .meta .artist:not(:empty)+.album-name:before{content:" · ";white-space:pre}
+    :host(.wide.track-top) .view>.rows{padding-inline:0}
+    :host(.wide.track-top) .view>.rows .row{
+      font-size:clamp(19px,min(var(--fs),var(--adaptive) * 1.6,var(--fit) * .78),84px)
+    }
+    :host(.wide.track-top) .stage-actions>.swap{display:none}
+    :host(.wide.track-top.sleeve-seek) section>.view{
+      grid-template-areas:"cover byline" "lyrics lyrics" "timeline timeline";
+      grid-template-rows:auto minmax(0,1fr) auto
+    }
+    :host(.wide.track-top) .view .meta>.timeline{grid-area:timeline}
+    :host(.wide.track-top:not(.cinema)) section>.view{
+      grid-template-areas:"cover byline" "lyrics lyrics" "timeline timeline" "transport transport";
+      grid-template-rows:auto minmax(0,1fr) auto auto;padding-bottom:8px
+    }
+    :host(.wide.track-top:not(.cinema)) .view .meta>.transport{
+      grid-area:transport;justify-self:center;width:min(78vw,260px);margin:0;gap:3px
+    }
+    :host(.wide.track-top:not(.cinema)) .view .meta>.sound{
+      grid-area:transport;justify-self:end;width:min(17vw,136px)
+    }
+    :host(.wide.track-top:not(.cinema)) header{
+      position:absolute;bottom:clamp(6px,1.3vh,16px);left:4vw;padding:0;z-index:2;
+      width:max(0px,calc(92vw - 310px));overflow:hidden
+    }
+    @media(max-width:640px){
+      :host(.wide.track-top:not(.cinema)) .view .meta>.sound{display:none}
+      :host(.wide.track-top:not(:fullscreen)) section>.view{padding-top:64px}
+      :host(.wide.track-top) .view .meta>.byline{padding-right:0}
+      :host(.wide.track-top:not(.cinema)) header{width:max(0px,calc(92vw - 262px))}
+    }
+    @media(max-width:410px){
+      :host(.wide.track-top:not(.cinema)) header{display:none}
     }
     :host(.wide) .rows.prelude .row:first-of-type,.rows.prelude .row:first-of-type{
       color:var(--ink,#fff);opacity:.88;filter:none;transform:none
@@ -2082,7 +2202,7 @@
     .profile-line button,.profile-list button,.profile-undo,.profile-hint button,.paint-field button{border-radius:9px;background:#ffffff12;padding:9px;font:700 12px var(--body)}
     .profile-line .profile-save{background:#fafafa;color:#16161b}
     .profile-list>div,.profile-undo,.profile-hint:not(:empty){margin-top:8px}
-    .profile-list{max-height:150px;overflow:auto;scrollbar-width:thin}
+    .profile-list{max-height:132px;overflow:auto;scrollbar-width:thin}
     .profile-list button:first-child{min-width:0;justify-content:flex-start;gap:8px;overflow-wrap:anywhere;text-align:left}
     .profile-list button:first-child:before{background:var(--swatch-color)}
     .profile-list button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--swatch-color)}
@@ -2408,21 +2528,19 @@
     /* The video has its own hit target above the lyrics. Only the large view has video controls. */
     .theme-tile .video-mark{width:15px;height:15px;flex:none;margin-left:auto;opacity:.8}
     @media(max-width:420px){.theme-tile .video-mark{position:absolute;left:10px;top:10px;filter:drop-shadow(0 1px 2px #000)}}
-    .video-slot,.video-space,.video-start,.video-trigger,.video-layer,.video-menu,.video-bar{display:none}
-    :host(.wide) :is(.video-start,.video-trigger){
+    .video-slot,.video-space,.video-trigger,.video-layer,.video-menu,.video-bar{display:none}
+    :host(.wide) .video-trigger{
      display:flex;gap:6px;width:auto;height:34px;padding:0 12px;border-radius:99px;
      background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff1a;color:white;font:700 13px var(--body)
     }
-    :host(.wide) :is(.video-start,.video-trigger) svg{width:18px;height:18px;flex:none}
-    :host(.wide) .video-start:is([data-state=clip],[data-state=file]) svg path{
-     d:path("M10 5 4 11l6 6M5 11h10a4 4 0 0 0 4-4V5");fill:none;stroke:currentColor;stroke-width:1.9
+    :host(.wide) .video-trigger svg{width:18px;height:18px;flex:none}
+    :host(.wide) .video-trigger[aria-busy=true] svg{opacity:.6}
+    :host(.wide) .video-trigger[aria-busy=true]::after{
+     content:"";position:absolute;inset:2px;border-radius:50%;border:2px solid #fff4;border-top-color:white
     }
-    :host(.wide) .video-start[aria-busy=true] svg path{
-     d:path("M12 4a8 8 0 1 1-7.5 5.2");fill:none;stroke:currentColor;stroke-width:2
-    }
-    :host(.wide:not(.calm)) .video-start[aria-busy=true] svg{animation:drp-film-wait .85s linear infinite}
+    :host(.wide:not(.calm)) .video-trigger[aria-busy=true]::after{animation:drp-film-wait .85s linear infinite}
     @keyframes drp-film-wait{to{transform:rotate(1turn)}}
-    :host([data-skin=bandcamp]) :is(.video-start,.video-trigger){color:#17232a;background:#17232a0b}
+    :host([data-skin=bandcamp]) .video-trigger{color:#17232a;background:#17232a0b}
     :host(.wide) .video-trigger[aria-expanded=true],:host(.wide.has-video) .video-trigger{background:#f7f8fc;color:#101116}
     :host(.wide.has-video) .video-trigger:after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accentColor)}
     :host(.wide.has-video) .video-trigger:hover{background:#dedfe3}
@@ -2444,6 +2562,13 @@
     .video-menu .video-privacy{font-size:12px;color:#bcbcc5;padding-top:11px;border-top:1px solid #ffffff1c}
     .video-menu .video-error{color:#ffc099}
     .video-file{display:grid;gap:7px}
+    :is(.video-trim,.clip-delay){display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;column-gap:9px;font-size:12px}
+    :is(.video-trim,.clip-delay) output{font-variant-numeric:tabular-nums}
+    :is(.video-trim,.clip-delay) button{min-height:28px;padding:4px 9px;font-size:12px}
+    :is(.video-trim,.clip-delay) button[aria-pressed=true]{background:#ffffff23;box-shadow:inset 0 0 0 1px #ffffff38}
+    :is(.video-trim,.clip-delay) input[type=range]{grid-column:1/-1;height:22px;--track-h:4px}
+    :is(.video-trim,.clip-delay) input[type=range]::-webkit-slider-thumb{transform:scale(.86)}
+    .video-trim .video-estimate{grid-column:1/-1;color:#ffffffb8;font-size:12px}
     .video-filename{overflow-wrap:anywhere;font-size:12px;color:#e7e7ee}
     .video-menu .video-loop{text-align:left;justify-content:space-between;padding-inline:10px}
     .video-loop:after{content:"";width:26px;height:16px;border-radius:30px;background:radial-gradient(circle at 8px 50%,#fff 5px,transparent 6px),#ffffff38}
@@ -2456,10 +2581,12 @@
      display:block;position:absolute;pointer-events:none;z-index:2;overflow:hidden;
      background:transparent;border-radius:12px;border:0;box-shadow:none
     }
+    :host(.wide) .video-layer:has(.film-cover-fade){overflow:visible}
+    .film-cover-fade{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
     .video-picture,.video-picture video{display:block;width:100%;height:100%;object-fit:contain}
     :host(.video-fill) .video-picture video{object-fit:cover}
     :host(.wide.has-video:not(.video-ready)) .video-picture video{opacity:0}
-    :host(.wide.has-video.video-ready:not(.calm)) .video-picture video{animation:drp-film-in .12s ease-out}
+    :host(.wide.has-video.video-ready:not(.calm)) .video-picture video{animation:drp-film-in .5s cubic-bezier(.37,0,.18,1)}
     @keyframes drp-film-in{from{opacity:0}to{opacity:1}}
     :host(.wide) section:has(.video-space:focus-visible) .video-layer{outline:2px solid #fff;outline-offset:2px}
     .video-status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:600 14px var(--body);color:#e5e6eb}
@@ -2471,22 +2598,48 @@
      gap:0;padding-block:0 min(1.3vh,12px)
     }
     :host(.wide.has-video) .video-slot{
-     grid-area:film;display:grid;place-items:center;align-self:stretch;justify-self:stretch;
-     min-width:0;min-height:0;container-type:size
+     grid-area:film;display:flex;flex-direction:column;align-items:center;justify-content:center;
+     align-self:stretch;justify-self:stretch;min-width:0;min-height:0;container-type:size;
+     --film-frame:var(--video-aspect,1.777778)
+    }
+    :host(.wide.has-video.video-fill) .video-slot{--film-frame:1.777778}
+    :host(.wide.has-video.video-fill.video-portrait) .video-slot{--film-frame:.75}
+    /* The frame and the live caption share one width, including portrait clips.
+       Use the actual caption height so hidden artist/album rows cost no space. */
+    :host(.wide.has-video) .video-slot>:is(.video-space,.byline){
+     width:min(100cqw,calc((100cqh - var(--film-caption,0px)) * var(--film-frame)));
+     flex:none;min-width:0;min-height:0;margin:0
     }
     :host(.wide.has-video) .video-space{
-     --film-frame:var(--video-aspect,1.777778);display:block;cursor:pointer;margin:0;padding:0;
-     width:min(100cqw,calc(100cqh * var(--film-frame)));height:auto;aspect-ratio:var(--film-frame);
-     min-width:0;min-height:0;border:0;border-radius:12px;background:transparent
+     display:block;cursor:pointer;padding:0;height:auto;aspect-ratio:var(--film-frame);
+     border:0;border-radius:12px;background:transparent
     }
-    :host(.wide.has-video.video-fill) .video-space{--film-frame:1.777778}
-    :host(.wide.has-video.video-fill.video-portrait) .video-space{--film-frame:.75}
+    :host(.wide.has-video) .video-slot>.byline{
+     container-type:inline-size;padding:clamp(9px,1.65vh,22px) 0 0;box-shadow:none;background:none
+    }
+    :host(.wide.has-video) .video-slot .caption{min-width:0;flex:1}
+    :host(.wide.has-video) .video-slot .caption .link{
+     display:block;max-width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+    }
+    :host(.wide.has-video:not(.showArtist)) .video-slot .artist.link,
+    :host(.wide.has-video) .video-slot .caption .album-name.same-title,
+    :host(.wide.has-video) .video-slot :is(.hero-play,.thumbnail){display:none}
+    :host(.wide.has-video) .video-slot .caption .title{font-size:clamp(16px,min(2.05vw,3.2vh),32px)}
+    :host(.wide.has-video) .video-slot .caption .artist{font-size:clamp(12px,min(1.35vw,2vh),18px)}
+    :host(.wide.has-video) .video-slot .caption .album-name:not(:empty){font-size:clamp(11px,1.5vh,14px)}
+    @media(height > 490px){
+     :host(.wide.has-video.cinema:not(.sleeve-seek)) .view>.meta,
+     :host(.wide.has-video[data-skin=spotify]) .view>.meta{display:none}
+    }
     :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){width:min(100%,1120px);min-width:0;justify-self:center}
     :host(.wide.has-video) .view .rows .row{
      font-size:clamp(18px,min(var(--fs,80px),var(--fit,80px),4.3vh,5vw),66px)
     }
     :host(.wide.has-video) .view .rows .row:not([data-voice]){text-align:center;transform-origin:center}
     :host(.wide.has-video) .view .empty{text-align:center}
+    /* With the cinema header hidden, a stacked full-width film would otherwise
+       occupy the same top corners as Spotify's desktop window controls. */
+    :host(.wide.cinema.has-video:not(:fullscreen)) section>.view{padding-top:66px}
     /* A wide desktop can show a full lyric column instead of a short subtitle strip. */
     @media(min-width:1000px) and (min-aspect-ratio:4/3), (min-width:760px) and (min-aspect-ratio:1.55/1),
      (min-width:650px) and (max-height:490px) and (min-aspect-ratio:1.55/1){
@@ -2496,6 +2649,7 @@
       grid-template-rows:auto minmax(0,1fr) auto auto;
       column-gap:clamp(24px,3.8vw,82px);padding-block:clamp(12px,2.4vh,30px) min(1.3vh,12px)
      }
+     :host(.wide.cinema.has-video:not(:fullscreen)) section>.view{padding-top:clamp(12px,2.4vh,30px)}
      :host(.wide.has-video) .view :is(.rows,.song-tabs,.song-info){width:100%;justify-self:stretch}
      :host(.wide.has-video) .view .rows .row{
       font-size:clamp(23px,min(var(--fs,100px),var(--fit,80px),3.1vw,6.3vh),72px)
@@ -2517,26 +2671,83 @@
      :host(.wide.has-video) .view>.hero{display:flex;align-items:center;gap:3vw}
      :host(.wide.has-video) .view>.hero>*{container-type:inline-size;flex:1;min-width:0}
     }
-    :host(.wide.video-zoom) .video-layer{border-radius:0;z-index:9;pointer-events:auto;cursor:pointer}
-    :host(.wide.video-zoom) section:after{content:"";position:absolute;inset:0;z-index:8;background:linear-gradient(145deg,#202128,#151519 68%);pointer-events:auto}
-    :host(.wide.video-zoom) .video-bar{isolation:isolate;pointer-events:auto;display:flex;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);border-radius:35px;color:#fff;background:#191a20dd;box-shadow:0 5px 30px #0005;gap:8px;padding:6px;z-index:11}
+    :host(.wide.video-zoom) section>:not(.video-layer,.video-bar){visibility:hidden!important;pointer-events:none!important}
+    :host(.wide.video-zoom) section:after{content:"";position:absolute;inset:0;z-index:8;background:#000;opacity:1;pointer-events:none}
+    :host(.wide.video-zoom) .video-layer{border-radius:0;z-index:9;pointer-events:auto;cursor:pointer;background:#000}
+    :host(.wide.video-zoom) .video-bar{
+     isolation:isolate;pointer-events:auto;display:flex;position:fixed;inset:auto auto min(20px,4vh) 50%;
+     transform:translateX(-50%);border:0;margin:0;border-radius:35px;color:#fff;background:#191a20dd;
+     box-shadow:0 5px 30px #0005;gap:8px;padding:6px;z-index:11;width:max-content;height:auto;overflow:visible
+    }
+    .video-bar::backdrop{background:transparent;pointer-events:none}
+    :host(.wide.video-zoom.controls-idle) .video-layer{cursor:none}
     .video-bar button{min-width:40px;min-height:40px;border-radius:24px;flex:0 0 auto;padding-inline:12px}
     .video-bar .video-pause{min-width:126px}
+    .video-bar .video-quality{align-self:center;padding:0 10px 0 3px;color:#ffffffda;font:600 12px var(--body);font-variant-numeric:tabular-nums;white-space:nowrap}
+    @media(max-width:350px){.video-bar .video-quality{display:none}}
     :host(.wide.video-zoom) .video-small svg{height:20px;width:20px}
     @media(max-width:1160px){
-     :host(.wide) .deck :is(.video-start,.video-trigger){width:30px;height:30px;padding:0}
-     :host(.wide) .deck :is(.video-start,.video-trigger) span,:host(.wide) .deck .video-trigger:after{display:none}
+     :host(.wide) .deck .video-trigger{width:30px;height:30px;padding:0}
+     :host(.wide) .deck .video-trigger span,:host(.wide) .deck .video-trigger:after{display:none}
     }
     @media(max-width:720px),(max-height:490px){
-     :host(.wide) :is(.video-start,.video-trigger){width:32px;height:32px;padding:0}
-     :host(.wide) :is(.video-start,.video-trigger) span,:host(.wide) .video-trigger:after{display:none}
+     :host(.wide) .video-trigger{width:32px;height:32px;padding:0}
+     :host(.wide) .video-trigger span,:host(.wide) .video-trigger:after{display:none}
     }
     @media(max-width:720px) and (min-height:491px){
+     :host(.wide.has-video) .view>.meta{
+      grid-template-columns:minmax(0,1fr) min(22vw,150px);
+      grid-template-areas:"timeline timeline" "transport sound";align-items:center
+     }
+     :host(.wide.has-video) .view>.meta>.cover{display:none}
+     :host(.wide.has-video) .view>.meta>.transport{margin:0}
      :host(.wide.has-video[data-skin]) section>.view{
-      grid-template-rows:minmax(0,min(45vh,calc(92vw / max(1,var(--video-aspect,1.777778))))) auto minmax(0,1fr) auto auto
+      grid-template-rows:minmax(0,min(45vh,calc(92vw / max(1,var(--video-aspect,1.777778)) + 55px))) auto minmax(0,1fr) auto auto
      }
     }
+    @media(max-width:520px) and (min-height:491px){
+     :host(.wide.has-video) .view>.meta{grid-template-columns:minmax(0,1fr);grid-template-areas:"timeline" "transport"}
+    }
     @media(max-width:410px){:host(.wide) header .source-credit{display:none}}
+    .deck-info .song-translate{
+      flex:none;width:clamp(28px,2vw,38px);height:clamp(28px,2vw,38px);border-radius:50%;
+      color:#ffffffc9;transition:background .18s,color .18s
+    }
+    .deck-info .song-translate svg{width:58%;height:58%}
+    :host(.wide) .song-translate:is(:hover,:focus-visible){background:#ffffff1c;color:white}
+    :host(.wide) .song-translate[aria-pressed=true]{color:#1ed760;background:#1ed76018}
+    :host(.wide) .song-translate[aria-busy=true]{background:#ffffff25}
+    .drawer .translate-settings{display:grid;gap:10px;min-width:0}
+    .drawer .translate-settings p{margin:0}
+    .drawer .translation-langs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
+    .drawer .translation-langs button{padding:9px 4px;font:650 13px/1.25 var(--body);background:#ffffff0c;border:1px solid #ffffff0c;border-radius:11px;overflow-wrap:anywhere}
+    .drawer .translation-langs button:hover{background:#ffffff17}
+    .drawer .translation-langs button[aria-pressed=true]{border-color:#1ed760bb;background:#1ed76018;color:white}
+    .drawer .translate-settings .translate-submit{margin:0}
+    .drawer .translate-settings .translate-submit:enabled{background:#fafafa;color:#151619}
+    :host .row>.song-original{display:contents}
+    :host .row .song-translation{display:block;font:600 max(13px,.53em)/1.28 var(--body);letter-spacing:-.012em;white-space:normal;overflow-wrap:anywhere;
+      color:inherit;-webkit-text-fill-color:currentColor;text-shadow:none;opacity:.8;margin-top:.29em;text-transform:none}
+    :host .row>.song-original[hidden]+.song-translation{font:inherit;letter-spacing:inherit;margin-top:0;opacity:1}
+    :host(.wide) :is(.deck-right,.stage-actions)>.song-rate{
+      font:700 13px/1 var(--body);font-variant-numeric:tabular-nums;flex:none;width:auto;min-width:32px;
+      height:30px;padding:0 5px;background:transparent;white-space:nowrap;border-radius:10px
+    }
+    .song-rates{position:fixed;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
+      width:min(216px,calc(100vw - 20px));padding:8px;z-index:12;background:#191a1efc;color:white;
+      border:1px solid #ffffff21;border-radius:17px;box-shadow:0 12px 40px #0006}
+    .song-rates button{font:650 14px var(--body);border-radius:10px;background:#ffffff0e;min-height:35px}
+    .song-rates button:hover{background:#ffffff25}
+    .song-rates button[aria-pressed=true]{color:#151618;background:white}
+    @media(max-width:1350px){
+      :host(.wide.cinema) .deck-right:has(.song-rate:not([hidden])) .volume{display:none}
+      :host(.wide.cinema) .deck-right:has(.song-rate:not([hidden])) .sound{width:20px}
+    }
+    @media(max-width:1030px){
+      :host(.wide.cinema) .deck-right{gap:2px}
+      :host(.wide.cinema) .deck-right .stage-actions{--action-size:clamp(22px,2.8vw,28px);gap:1px}
+      :host(.wide.cinema) .deck-right>.song-rate{min-width:22px;font-size:11px;padding-inline:1px}
+    }
     .drawer .setting.standard-only{display:none}
     /* Keep the album palette, artwork and lyrics independent of the controls. */
     :host(.wide.cinema:not(.side-tools)) .deck-info,
@@ -2652,7 +2863,7 @@
     /* Keep the active mode and its sample visible while the user compares cards. */
     .motion-head{position:sticky;top:0;z-index:2;padding:12px 0 0;background:linear-gradient(180deg,#222328 88%,#222328f5);
       border-bottom:1px solid #ffffff0f;border-radius:0 0 12px 12px}
-    .drawer-scroll:has([data-page=motion]:not([hidden]) .motion-head:not([hidden])){scroll-padding-top:174px}
+    .drawer-scroll[data-design-part=motion]{scroll-padding-top:174px}
     .motion-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#111216a6;border-radius:13px;margin-bottom:9px}
     .motion-switch button{min-width:0;gap:10px;padding:7px;border-radius:10px;color:#fffb;font-size:13px;font-weight:700}
     .motion-switch span{text-align:left;line-height:1.2}
@@ -2726,8 +2937,12 @@
     :host(:not(.no-sweep)) .sample-phrase .word{color:color-mix(in srgb,var(--pendingColor) var(--word-alpha),transparent)}
     :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word:after{
       content:attr(data-ink);color:var(--wordColor);position:absolute;inset:-.34em;padding:.34em;pointer-events:none;text-shadow:none;
-      mask-image:linear-gradient(var(--flow,90deg),#000 calc(var(--edge) - var(--feather)),#000d calc(var(--edge) - var(--feather-inner)),
-        #0003 calc(var(--edge) + var(--feather-inner)),transparent calc(var(--edge) + var(--feather)))
+      --spread:var(--feather);
+      mask-image:linear-gradient(var(--flow,90deg),#000 calc(var(--edge) - var(--spread)),
+        #000000f0 calc(var(--edge) - var(--spread) * .68),#000c calc(var(--edge) - var(--feather-inner)),
+        #0003 calc(var(--edge) + var(--feather-inner)),#0000000f calc(var(--edge) + var(--spread) * .68),
+        transparent calc(var(--edge) + var(--spread)))
+
     }
     :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{color:var(--singing-color)}
     :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.lit:after{
@@ -2735,7 +2950,10 @@
     }
     :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word{color:inherit;transform:none;filter:none}
     :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word:after{display:none}
-    :host(:not(.no-sweep):is([data-word-fx=karaoke],[data-word-fx=typewriter])) :is(.sample-phrase,.row[aria-current=true]) .word:after{
+    :host(:not(.no-sweep)[data-word-fx=karaoke]) :is(.sample-phrase,.row[aria-current=true]) .word:after{
+      --spread:calc(var(--feather) * .82)
+    }
+    :host(:not(.no-sweep)[data-word-fx=typewriter]) :is(.sample-phrase,.row[aria-current=true]) .word:after{
       inset-inline:0;padding-inline:0;
       mask-image:linear-gradient(var(--flow,90deg),#000 var(--edge),transparent var(--edge))
     }
@@ -2961,8 +3179,7 @@
     :host(:not(.wide)) .source-credit:hover{background-color:#fff2;color:#fff}
     :host(:not(.wide)) .row{padding:5px 10px;letter-spacing:-.02em}
     :host(:not(.wide)) .lens{inset-inline:0;border-radius:10px;
-      background:linear-gradient(180deg,#ffffff25,#ffffff0a 78%);
-      box-shadow:inset 0 1px 0 #ffffff6b,inset 0 0 0 1px #ffffff1c}
+      background:radial-gradient(ellipse 66% 57% at 45% 50%,#ffffff16,transparent);box-shadow:none}
     :host(:not(.wide)) .rows:not(.no-lyrics){mask-image:linear-gradient(transparent,#000 10%,#000 73%,transparent)}
     :host([data-card=lilac]:not(.wide)) section{
       background:var(--mini-paint,var(--card-paint));
@@ -3008,6 +3225,7 @@
       text-align:left;justify-content:space-between;align-items:center;flex-wrap:wrap;box-shadow:inset 0 0 0 1px #ffffff05}
     .drawer [data-quick] b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
     .drawer [data-quick] small{font-size:10.5px;line-height:1.25;color:#fffa;font-weight:600;white-space:nowrap}
+    .drawer [data-quick=spotify] small{white-space:normal;overflow-wrap:anywhere;max-width:100%}
     .drawer [data-quick]:disabled{opacity:.62}
     .drawer [data-quick].in-use small{color:#66e89c}
     .drawer [data-quick][aria-pressed=true]{background:#1ed7601a;box-shadow:inset 0 0 0 1px #1ed760b8}
@@ -3093,13 +3311,73 @@
     .winter,.winter-sky{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
     .winter-options h4{margin:14px 0 2px;padding:13px 0 0;border-top:1px solid #fff1;font-size:13px;color:#c5ddff}
     .winter.polar:before{content:"";position:absolute;inset:0;opacity:var(--winter-tint,1)}
-    .swap{position:relative}
-    :host(.snow-switch) :is(.swap,.panel-key[data-action=swap]):after{
-     content:"";pointer-events:none;position:absolute;left:8%;width:84%;bottom:0;height:var(--switch-snow-h);
-     opacity:var(--switch-snow-alpha);filter:drop-shadow(0 1px 3px #98dbff5e);
-     background:radial-gradient(ellipse 42% 70% at 72% 96%,#eaf7ff 96%,transparent),
-     radial-gradient(ellipse 32% 76% at 33% 79%,white 95%,transparent),linear-gradient(#c0dfff,#86b1ec);
-     clip-path:polygon(0 48%,13% 17%,24% 8%,36% 12%,52% 39%,68% 32%,81% 12%,93% 17%,100% 32%,96% 72%,72% 91%,44% 100%,12% 87%)
+    /* The ridge straddles the rounded edge outside the card's clipping region. */
+    .card-snow{display:none}
+    :host(.snow-card:not(.wide)) .card-snow{
+     display:block;position:relative;z-index:1;pointer-events:none;stroke:none;
+     width:calc(100% - var(--card-radius) * .75);margin-inline:auto;
+     height:var(--card-snow-h);margin-bottom:max(-10px,-.54 * var(--card-snow-h));
+     opacity:var(--card-snow-alpha);filter:drop-shadow(0 2px 2px #0a214344)
+    }
+    :host(.snow-card.mini) .card-snow{
+     position:absolute;inset:0 0 auto;width:97%;height:calc(var(--card-snow-h) * .55);margin-bottom:0;
+     opacity:calc(var(--mini-alpha,1) * var(--card-snow-alpha))
+    }
+    :host(.snow-card.mini) .mini-tools{top:calc(var(--card-snow-h) * .5)}
+    :host(.snow-card.mini) section{padding-top:calc(32px + var(--card-snow-h) * .5)}
+
+    /* Use the button's round hover surface even while its background is transparent. */
+    :host(.wide.snow-buttons){
+     --snow-flat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 20' preserveAspectRatio='none'%3E%3Cpath fill='%23c9e6fa' d='M1 14Q2 5 14 6Q22 2 32 2Q42 2 50 6Q62 5 63 14Q64 20 55 19Q32 18 9 19Q0 20 1 14Z'/%3E%3Cpath fill='%23f8fdff' d='M1 14Q2 5 14 6Q22 2 32 2Q42 2 50 6Q62 5 63 14Q63 17 56 16Q32 14 8 16Q1 17 1 14Z'/%3E%3C/svg%3E");
+     --snow-round:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24' preserveAspectRatio='none'%3E%3Cpath fill='%23c8e3f7' d='M1 18Q3 10 14 7Q22 2 32 2Q42 2 50 7Q61 10 63 18Q64 25 58 22Q32 9 6 22Q0 25 1 18Z'/%3E%3Cpath fill='%23f9fdff' d='M1 18Q3 10 14 7Q22 2 32 2Q42 2 50 7Q61 10 63 18Q63 21 58 18Q32 6 6 18Q1 21 1 18Z'/%3E%3C/svg%3E")
+    }
+    :host(.wide.snow-buttons) :where(.transport>button,.stage-actions>button,.more,.save,.mute,.song-translate,.song-rate,.nudge,.deck-info>.source-credit){
+     position:relative
+    }
+    /* Hint at the rim under the snow even before the hover background appears.
+       Leave filled controls, custom panels and the glass and square finishes alone. */
+    :host(.wide.snow-buttons:not(.video-zoom)) :is(.deck-right>.save,.sound>.mute,.stage-actions>button:not(.song-rate),.more,.song-translate),
+    :host(.wide.snow-buttons:not(.video-zoom)) .transport>:is(.shuffle,.repeat),
+    :host(.wide.snow-buttons:not(.video-zoom,[data-buttons=glass],[data-buttons=square])) .transport>:is(.next,.prev,.stop),
+    :host(.wide.snow-buttons[data-buttons=classic]:not(.video-zoom)) .transport>.play{
+     background-image:linear-gradient(180deg,#ffffff19,#ffffff08 63%,#ffffff04)
+    }
+    :host(.wide.snow-buttons:not(.video-zoom)) .sound>.mute:enabled:hover,
+    :host(.wide.snow-buttons:not(.video-zoom,[data-buttons=glass],[data-buttons=square])) .transport>button:enabled:not(.play):hover{
+     background-color:#fff2
+    }
+    :host(.wide.snow-buttons:not(.video-zoom)) :is(.transport>button,.stage-actions>button,.panel-key,.more,.save,.mute,.song-translate,.song-rate,.nudge,.deck-info>.source-credit):not(.video-trigger,.one,.single):after,
+    :host(.wide.snow-buttons:not(.video-zoom)) :is(.video-trigger,.repeat.one,.panel-key.single):before{
+     --snow-cap:1;content:"";position:absolute;pointer-events:none;z-index:1;
+     /* The middle of the round SVG's underside is 8.5/24 above its bottom.
+        Keep that point on the rim as the snow height changes. */
+     --snow-height:min(var(--snow-limit,14px),var(--button-snow-h));
+     inset:var(--snow-edge,calc(var(--snow-rim,2.5%) + .354 * var(--snow-height))) 0 auto;
+     margin-inline:auto;translate:0 -100%;transform-origin:50% var(--snow-origin,64.6%);
+     width:var(--snow-width,64%);height:var(--snow-height);border-radius:0;
+     opacity:var(--snow-opacity,1);filter:opacity(var(--button-snow-alpha)) drop-shadow(0 1px .7px #12375755);
+     background:var(--snow-shape,var(--snow-round)) center/100% 100% no-repeat;
+     transform:var(--snow-scale,scale(1));
+     transition:var(--snow-transition,transform 1.65s cubic-bezier(.24,.56,.45,1) .25s,opacity .55s ease-in .25s)
+    }
+    @media(hover:hover) and (prefers-reduced-motion:no-preference){
+     :host(.wide.snow-buttons:not(.calm,.panel-editing)) :is(button,.nudge):hover{
+      --snow-scale:scale(.88,0);--snow-opacity:0;--snow-transition:transform .13s ease-in,opacity .12s ease-in
+     }
+    }
+    .snow-spill{position:absolute;z-index:7;pointer-events:none}
+    .nudge,.panel-key.has-label,.deck-info>.source-credit,.song-rate{--snow-shape:var(--snow-flat);--snow-origin:100%}
+    .nudge{--snow-edge:9%;--snow-width:82%}
+    .song-rate{--snow-edge:6%;--snow-width:75%}
+    .panel-key.has-label,.deck-info>.source-credit{--snow-edge:16%;--snow-limit:16%;--snow-width:85%}
+    .repeat.one,.panel-key.single{--snow-width:48%}
+    :host(.wide.snow-buttons[data-buttons=square]) .transport :is(.play,.next,.prev,.stop),
+    :host(.wide.snow-buttons:is([data-buttons=keycap],[data-buttons=outlineBox])) .transport .play{
+     --snow-edge:6%;--snow-width:78%;--snow-shape:var(--snow-flat);--snow-origin:100%
+    }
+    :host(.wide.snow-buttons.minimalControls.cinema[data-buttons=disc]) .transport .play,
+    :host(.wide.snow-buttons.minimalControls.cinema) .panel-key.neutral-play{
+     --snow-rim:11%;--snow-width:53%
     }
     .winter-sky,.winter.polar:before{
      background:radial-gradient(ellipse at 38% -18%,#51d2d57a,transparent 58%),
@@ -3114,7 +3392,7 @@
     .winter .flakes{position:absolute;inset:0;width:100%;height:100%}
     .winter svg.snow-banks,.winter-sky svg.snow-banks{position:absolute;width:100%;height:var(--bank-h,38%);bottom:-1px;left:0;display:block;stroke:none;filter:drop-shadow(0 -5px 16px #a5eaff39)}
     .winter svg.snow-banks{opacity:var(--bank-alpha,.9);mask-image:linear-gradient(to right,#000,rgba(0,0,0,.4) 14%,#0001 35% 65%,rgba(0,0,0,.4) 86%,#000)}
-    :host(:not(.wide)) .winter svg.snow-banks{max-height:19%}
+    :host(.wide.snow-buttons.cinema) .winter svg.snow-banks{mask-image:linear-gradient(to right,#000,#0003 5%,#0001 32% 68%,#0003 95%,#000)}
     .drawer .face [data-value=softfocus] .type-sample,:host(.wide[data-font=softfocus]) .row .word,:host([data-font=softfocus].cardFont:not(.wide)) .row .word{filter:blur(.014em)}
     .drawer .face [data-value=angelpixel] .type-sample{font-size:29px}
     .drawer .face [data-value=angeldots] .type-sample{font-size:28px}
@@ -3214,6 +3492,60 @@
       :host(.wide.sleeve-seek){--side:min(calc(var(--art-width)*1.24),32vw,calc(65vh - 96px))}
       :host(.wide.framed){--side:min(31vw,calc(100vh - 300px))}
     }
+
+    /* A confirmed lyrics miss leaves one centered, interactive now-playing view.
+       Reuse the live art, caption and controls so late cover upgrades still work. */
+    :host(.art-only) .view>.rows,
+    :host(.art-only) :is(.swap,.nudge,.song-translate),
+    :host(.art-only) .byline .actions,
+    :host(.art-only) .caption .album-name.same-title{display:none!important}
+    :host(.art-only) .caption .link{margin-inline:auto;text-align:center}
+    :host(.art-only) .caption{text-align:center}
+    :host(.art-only) .cover{cursor:pointer}
+    :host(.art-only:not(.wide)) .view{height:min(214px,52vh);container-type:size}
+    :host(.art-only.mini) .view{height:auto}
+    :host(.art-only:not(.wide)) .view>.meta{
+      height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(10px,5cqh)
+    }
+    :host(.art-only:not(.wide)) .meta>:is(.transport,.timeline,.sound){display:none}
+    :host(.art-only:not(.wide)) .meta>.cover{
+      width:min(73cqw,68cqh,calc(100cqh - 53px));border-radius:8%;box-shadow:0 6px 16px #0004
+    }
+    :host(.art-only:not(.wide)) .byline{width:94%;margin:0}
+    :host(.art-only:not(.wide)) .title{font-size:clamp(13px,4.4cqw,20px)}
+    :host(.art-only:not(.wide)) .artist{font-size:clamp(11px,3.8cqw,16px);margin-top:3px}
+    @container (height < 89px){
+      :host(.art-only:not(.wide)) .view>.meta{flex-direction:row;gap:10px}
+      :host(.art-only:not(.wide)) .meta>.cover{width:min(27cqw,82cqh)}
+      :host(.art-only:not(.wide)) .byline{width:auto;max-width:64cqw}
+    }
+    :host(.wide.art-only:not(.has-video)) section>.view{
+      grid-template-areas:"player";grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+      place-items:center;gap:0;container-type:size
+    }
+    :host(.wide.art-only.cinema:not(.has-video)) .view>.meta{
+      width:min(80cqw,57vh,calc(100cqh - 123px),670px);align-items:center;gap:clamp(12px,2.4vh,30px)
+    }
+    :host(.wide.art-only:not(.has-video)) .meta>.byline{width:100%;margin:0}
+    :host(.wide.art-only:not(.has-video)) .meta>.cover{cursor:pointer}
+    :host(.wide.art-only:not(.has-video)) .meta>.cover.paused{transform:none}
+    :host(.wide.art-only.cinema:not(.has-video)) .caption .title{font-size:clamp(17px,5.8cqw,34px)}
+    :host(.wide.art-only.cinema:not(.has-video)) .caption .artist{font-size:clamp(13px,4cqw,22px)}
+    :host(.wide.art-only.has-video[data-skin]) section>.view{
+      grid-template-columns:minmax(0,1fr);grid-template-areas:"film" "player";grid-template-rows:minmax(0,1fr) auto;gap:0
+    }
+    :host(.wide.art-only.has-video) .video-slot{max-width:100%;width:min(100%,135vh);justify-self:center}
+    @media (max-width:720px),(max-height:490px){
+      :host(.wide.art-only:not(.has-video)) .view>.meta{
+        display:flex;flex-direction:column;align-items:center;justify-content:center;
+        width:min(100%,440px);height:100%;gap:clamp(4px,1vh,12px)
+      }
+      :host(.wide.art-only:not(.has-video)) .meta>.cover{width:min(84%,max(36px,100cqh - 182px));border-radius:var(--art-radius)}
+      :host(.wide.art-only:not(.has-video)) .meta>.timeline{width:100%}
+      :host(.wide.art-only:not(.has-video)) .meta>.transport{width:min(100%,256px);margin:0}
+      :host(.wide.art-only:not(.has-video)) .meta>.sound{width:min(100%,220px)}
+      :host(.wide.art-only:not(.has-video)) .caption .artist{font-size:13px}
+    }
     /* Reserve space for the border and hover even in the cover column. Narrow
        rails may shrink their keys, never their hit areas independently of the row. */
     :host(.wide) .transport{min-width:0;max-width:100%}
@@ -3283,8 +3615,9 @@
     :host(.wide.cinema.minimalControls) .deck-info .source-credit{font-size:clamp(10px,.65vw,12px);padding:7px 10px}
     :host(.wide.cinema.minimalControls) .nudge{border-color:transparent;background:#ffffff12}
     :host(.wide.cinema.minimalControls) .nudge button:not(:hover,:focus-visible){color:#ffffffab}
+    :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions){--action-glyph:clamp(15px,1vw,19px)}
     :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.save,.mute,.swap,.popout,.edit,.full,.expand,.more,.video-trigger) svg{
-      width:clamp(15px,1vw,19px);height:clamp(15px,1vw,19px);stroke-width:1.8
+      width:var(--action-glyph);height:var(--action-glyph);stroke-width:1.8
     }
     :host(.wide.cinema.minimalControls) :is(.deck-right,.stage-actions) :is(.mute,.swap,.popout,.edit,.full,.expand,.more):not(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:.77}
     :host(.wide.cinema.minimalControls) .stage-actions .expand svg{stroke-width:1.65}
@@ -3418,6 +3751,13 @@
     }
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
+    <svg class="card-snow" aria-hidden="true" viewBox="0 0 400 20" preserveAspectRatio="none">
+      <defs><linearGradient id="snow-light" x2="0" y2="1">
+        <stop stop-color="#fff"/><stop offset=".55" stop-color="#f2faff"/><stop offset="1" stop-color="#bbdcf4"/>
+      </linearGradient></defs>
+      <path fill="url(#snow-light)" d="M1 14Q4 6 22 6Q42 -2 73 4T128 7Q139 3 154 5C178 9 192 3 208 4S230 9 263 6Q284 2 296 5C323 11 333 -2 363 4Q396 4 399 14Q399 20 391 18C369 11 363 16 337 13Q323 11 311 15T281 14C247 10 238 17 203 13S149 17 129 14Q105 11 96 14T78 16C53 10 37 15 23 14Q15 14 8 18Q0 21 1 14Z"/>
+      <path fill="#fff" d="M6 10Q12 6 22 6Q42 -2 73 4T128 7C91 16 55 -4 23 9ZM265 7Q284 2 296 5C323 11 333 -2 363 4Q379 4 390 8C348 1 332 13 300 8Q286 5 265 7Z"/>
+    </svg>
     <section aria-label="DRP Lyrics">
       <div class="mini-tools">
         <label class="mini-glass">
@@ -3443,7 +3783,6 @@
         <button class="like" title="Любимые треки" aria-label="Любимые треки" aria-pressed="false">${heartIcon}</button>
         <button class="popout" title="Открыть мини-окно" aria-label="Открыть мини-окно" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6"/><rect x="11" y="11.4" width="7.5" height="5.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
         <button class="expand" title="Развернуть DRP Lyrics" aria-label="Развернуть DRP Lyrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="arrows" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="cross" d="M5 5l14 14M19 5L5 19"/></svg></button>
-        <button type="button" class="video-start" aria-label="Включить клип Spotify" title="Включить клип Spotify" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 21 12 7 20Z" fill="currentColor" stroke="none"/></svg><span>Включить клип</span></button>
         <button class="video-trigger" aria-label="Видео" title="Видео" aria-expanded="false" aria-controls="drp-video" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.6" width="20" height="14.8" rx="3.4"/><path d="M10 8.6 16 12l-6 3.4Z" fill="currentColor" stroke="none"/></svg>
           <span>Видео</span>
@@ -3507,6 +3846,9 @@
       </div>
       <footer class="deck" hidden>
         <div class="deck-info">
+          <button class="song-translate" type="button" title="Перевод песни" aria-label="Перевод песни" aria-pressed="false" aria-controls="drp-editor">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12M8 2.5V5m3.5 0c-1 5.2-4.3 8.4-8.4 10M5 8a14 14 0 0 0 6 6m1 7 4.5-11 4.5 11m-7.5-3.5h6"/></svg>
+          </button>
           <div class="nudge" role="group" aria-label="Сдвиг текста">
             <button class="earlier" title="Уменьшить сдвиг на 100 мс" aria-label="Уменьшить сдвиг на 100 мс">−</button>
             <button class="offset-value" title="Сбросить сдвиг текста" aria-label="Сбросить сдвиг текста"></button>
@@ -3535,6 +3877,8 @@
         </div>
       </div>
       <div class="stage-actions"></div>
+      <button type="button" class="song-rate" aria-haspopup="true" aria-expanded="false" title="Скорость музыки" aria-label="Скорость музыки" hidden>1×</button>
+      <div class="song-rates" role="group" aria-label="Скорость музыки" hidden></div>
       <div class="idle-progress" aria-hidden="true" hidden><i></i></div>
       <div class="video-layer" hidden>
         <div class="video-picture"></div>
@@ -3545,14 +3889,14 @@
           <svg viewBox="0 0 24 24"><path d="m5 8 7 7 7-7"/></svg>
         </button>
         <button class="video-pause"></button>
+        <span class="video-quality" title="Текущее и выбранное качество видео" dir="ltr" hidden></span>
       </div>
       <div class="video-menu" role="group" aria-label="Видео для трека" id="drp-video" hidden>
         <div class="video-heading"><strong>Видео</strong><button class="video-close" aria-label="Закрыть меню видео"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
         <div class="video-tabs">
-          <button data-video="art">Обложка</button><button data-video="auto">Spotify</button><button data-video="file">Файл</button>
+          <button data-video="art">Обложка</button><button data-video="auto" title="Включить клип Spotify">Spotify</button><button data-video="file">Файл</button>
         </div>
         <p class="video-hint" aria-live="polite"></p>
-        <button class="video-open">К плееру Spotify ↗</button>
         <input class="video-input" type="file" accept=".mp4,.m4v,.webm,.ogv,video/mp4,video/webm,video/ogg" hidden>
         <div class="video-file" hidden>
           <div class="video-filename"></div>
@@ -3563,6 +3907,19 @@
             <button class="video-zero" title="Сбросить сдвиг видео"></button>
             <button class="video-plus" title="Продвинуть видео на полсекунды">+0,5 с</button>
           </div>
+        </div>
+        <div class="video-trim" hidden>
+          <label for="drp-film-trim">Обрезка сверху и снизу</label><output for="drp-film-trim"></output>
+          <button type="button" aria-pressed="true">Авто</button>
+          <input id="drp-film-trim" type="range" min="0" max="32" step="1" value="0">
+          <label for="drp-film-sides">Обрезка по бокам</label><output for="drp-film-sides"></output>
+          <input id="drp-film-sides" type="range" min="0" max="32" step="1" value="0">
+          <p class="video-estimate" hidden>Кадр недоступен для анализа. Поля подобраны по пропорциям видео.</p>
+        </div>
+        <div class="clip-delay" hidden>
+          <label for="drp-clip-delay">Задержка текста в клипе</label><output for="drp-clip-delay"></output>
+          <button type="button" aria-pressed="true" title="Вернуть автоматическую синхронизацию">Авто</button>
+          <input id="drp-clip-delay" type="range" min="-120" max="120" step="0.1" value="0">
         </div>
         <div class="video-row video-actions" hidden><button class="video-fit">Заполнить</button><button class="video-big">Развернуть</button></div>
         <p class="video-error" role="alert" hidden></p>
@@ -3593,7 +3950,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -3675,7 +4032,7 @@
     // Only use a native thumbnail that belongs to the current track.
     function playbarCover(item){
       if(!item?.uri?.startsWith('spotify:track:'))return '';
-      const bar=document.querySelector('[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying,.main-nowPlayingBar-left');
+      const bar=document.querySelector('[data-testid="now-playing-widget"],[data-testid="now-playing-widget-v2"],.main-nowPlayingWidget-nowPlaying,.main-nowPlayingBar-left');
       if(!bar?.querySelector)return '';
       const link=bar.querySelector('a[href*="/track/"],a[href^="spotify:track:"]');
       if(link){
@@ -3686,7 +4043,8 @@
         if(!title||title!==(item.metadata?.title||item.name))return '';
       }
       const eligible=img=>img&&!img.closest?.(clipSlot+',video,[data-testid="canvas"]');
-      let img=bar.querySelector('[data-testid="cover-art-image"] img,img[data-testid="cover-art-image"],.cover-art img');
+      let img=bar.querySelector('[data-testid="cover-art-image"] img,img[data-testid="cover-art-image"],.cover-art img,'+
+        '[data-testid="cover-art-button"] img,[data-testid="cover-art-container"] img,.main-nowPlayingWidget-coverArtContainer img');
       if(!eligible(img)){
         // Older clients have an unlabelled cover. Never guess among thumbnails or avatars.
         const options=link&&bar.querySelectorAll?[...bar.querySelectorAll('img')].filter(eligible):[];
@@ -3709,6 +4067,13 @@
     function holdTrackArtwork(key,leavingAudio=false){
       if(!key||key!==uri)return;
       const entry=artworkFor(key);
+      if(leavingAudio){
+        const item=trackInfo();
+        if(item?.uri===key){
+          const song=artworkSong(item,item.metadata||{}),urls=entry.album.length?entry.album:entry.audio.length?entry.audio:entry.pending;
+          if(song&&urls.length)requestedArtwork={song,urls,until:performance.now()+12000};
+        }
+      }
       if(!entry.held&&leavingAudio&&entry.pending.length)entry.audio=entry.pending;
       entry.pending=[];entry.held=true;
     }
@@ -3727,36 +4092,151 @@
       }
       return [...urls];
     }
+    // Spotify album variants share the last 24 hex digits. Do not rewrite other artwork.
+    function albumVariant(url){
+      return typeof url==='string'&&url.match(/^(?:spotify:image:|https:\/\/(?:i\.scdn\.co|image-cdn-(?:ak|fa)\.spotifycdn\.com)\/image\/)ab67616d0000([a-f0-9]{4})([a-f0-9]{24})(?:[?#].*)?$/i);
+    }
+    function albumSize(image){
+      const width=Number(image?.width),height=Number(image?.height);
+      if(width>0||height>0)return Math.min(width||height,height||width);
+      const code=albumVariant(image?.url)?.[1]?.toLowerCase();
+      if(code==='82c1')return Infinity;
+      if(['b273','d452','a426','aa54','d619','75a0'].includes(code))return 640;
+      if(['1e02','f848','ab87','e1a3','1a9d','2d53'].includes(code))return 300;
+      return code?64:0;
+    }
+    // Audio and music video can have different track IDs. Carry art only across
+    // editions of the same song, never to the next song merely because it is a video.
+    let requestedArtwork=null;
+    function artworkSong(item,m){
+      const clean=value=>typeof value==='string'?value.trim().toLowerCase():'';
+      const title=clean(m.title||item.name),artist=clean(m.artist_name||item.artists?.[0]?.name);
+      return title&&artist?JSON.stringify([artist,title]):'';
+    }
+    function albumURLs(album){
+      return Array.isArray(album)?coverURLs([...album].sort((a,b)=>albumSize(b)-albumSize(a)).map(image=>image?.url)):[];
+    }
+    // During a song change the previous clip controls can outlive their track.
+    // Verify a missing cover against a playlist row before accepting a possible
+    // video still. Desktop sometimes links only the artist and album in the row.
+    function listArtwork(item,m,candidates){
+      const key=item.uri;
+      if(!/^spotify:track:[A-Za-z0-9]{22}$/.test(key)||!document.querySelectorAll)return '';
+      const row='[data-testid="tracklist-row"],.main-trackList-trackListRow';
+      const suffix='/track/'+key.slice(14);
+      const title=m.title||item.name,artist=m.artist_name||item.artists?.[0]?.name;
+      const ids=new Set(candidates.map(src=>albumVariant(src)?.[2]).filter(Boolean));
+      for(const node of document.querySelectorAll(row)){
+        if(node.dataset.uri&&node.dataset.uri!==key)continue;
+        const link=node.querySelector('a[href*="/track/"],a[href^="spotify:track:"]');
+        const path=link?.getAttribute('href').split(/[?#]/)[0].replace(/\/$/,'');
+        if(link&&path!==key&&!path.endsWith(suffix))continue;
+        const exact=!!link||node.dataset.uri===key;
+        if(!exact&&(!ids.size||!title||!artist||!node.textContent.includes(title)||
+          ![...node.querySelectorAll('a[href*="/artist/"],a[href^="spotify:artist:"]')].some(a=>a.textContent.trim()===artist)))continue;
+        const images=new Map();
+        for(const img of node.querySelectorAll('img')){
+          if(img.complete&&!img.naturalWidth)continue;
+          const src=img.currentSrc||img.src,album=albumVariant(src);
+          if(album)images.set(album[2],src);
+        }
+        if(images.size!==1)continue;
+        const [id,src]=images.entries().next().value;
+        if(exact||ids.has(id))return src;
+      }
+      return '';
+    }
+    function playbackArtwork(m){
+      return [m.image_xlarge_url,m.image_large_url,m.image_url,m.image_small_url,m.image_xsmall_url];
+    }
     function coverSources(item,m){
+      const sources=metadataArtwork(item,m);
+      if(!item?.uri||item.uri!==uri||sources.some(url=>artTrack!==uri||!failedArt.has(url)))return sources;
+      const entry=artworkFor(uri);
+      const candidates=[...albumURLs(item.album?.images),...playbackArtwork(m)];
+      if(!entry.row)entry.row=listArtwork(item,m,candidates);
+      if(!entry.row)return sources;
+      // Prefer Spotify's full-size variants over the small row thumbnail.
+      const id=albumVariant(entry.row)[2];
+      const verified=coverURLs([...candidates,entry.row]).filter(url=>albumVariant(url)?.[2]===id);
+      if(!entry.audio.length)entry.audio=verified;
+      return coverURLs([...sources,...verified]);
+    }
+    function metadataArtwork(item,m){
       if(!item?.uri||item.uri!==uri)return [];
       const entry=artworkFor(item.uri),album=item.album?.images;
-      if(Array.isArray(album)){
-        const covers=coverURLs(album.slice(0,4).map(image=>image?.url));
-        if(covers.length)entry.album=covers;
+      const song=artworkSong(item,m);
+      if(requestedArtwork&&(requestedArtwork.until<performance.now()||song&&requestedArtwork.song!==song))requestedArtwork=null;
+      // A confirmed cover stays pinned even after the video widget is unmounted.
+      // Returning Home or moving the card to PiP must not change its palette.
+      const pinned=entry.album.length?entry.album:entry.audio;
+      if(entry.held&&pinned.length)return pinned;
+      const playback=playbackArtwork(m);
+      // Spotify exposes the associated album explicitly on music videos.
+      // Prefer that image to a thumbnail, including cold starts in video mode.
+      if(/^spotify:track:[a-zA-Z0-9]{22}$/.test(m.audio_association)){
+        const paired=trackArtwork.get(m.audio_association);
+        const art=coverURLs([...(paired?.album||[]),...(paired?.audio||[]),m.audio_association_image_xxlarge,m.audio_association_image_xlarge,
+          m.audio_association_image_large,m.audio_association_image,m.audio_association_image_small]);
+        if(!pinned.length&&art.length){entry.audio=art;holdTrackArtwork(item.uri);return art;}
       }
-      // Explicit album images remain authoritative even when the playback item represents a clip.
-      if(entry.album.length)return entry.album;
-      if(entry.held&&entry.audio.length)return entry.audio;
-      const playback=[m.image_xlarge_url,m.image_large_url,m.image_url,m.image_small_url,m.image_xsmall_url];
+      if(/^spotify:track:[a-zA-Z0-9]{22}$/.test(m.video_association)){
+        const art=coverURLs([...albumURLs(album),...playback]);
+        if(art.length){entry.audio=art;return art;}
+      }
       const type=[m.media_type,m['media.type'],item.mediaType,item.type].filter(v=>typeof v==='string').map(v=>v.toLowerCase());
-      const video=type.includes('video')||type.includes('music_video')||m.is_video===true||m.is_video==='true';
       const inspect=!!document.querySelectorAll&&item.uri.startsWith('spotify:track:');
-      if(video||inspect&&([...document.querySelectorAll(':is('+clipSlot+') video')].some(node=>
-        inClipSlot(node)&&!retiredMedia.has(node)&&(!nativeMediaTracks.has(node)||nativeMediaTracks.get(node)===uri)&&
-        (node===mediaSurface||visibleVideoNode(node)))||spotifyVideoSwitch('audio')?.button)){
+      const audioSwitch=inspect&&!!spotifyVideoSwitch('video')?.button;
+      const videoSwitch=inspect&&!audioSwitch&&!!spotifyVideoSwitch('audio')?.button;
+      const video=type.includes('video')||type.includes('music_video')||m.is_video===true||m.is_video==='true'||
+        videoSwitch||(inspect&&!audioSwitch&&[...document.querySelectorAll(':is('+clipSlot+') video')].some(node=>
+          inClipSlot(node)&&!retiredMedia.has(node)&&!previewMedia.has(node)&&(!nativeMediaTracks.has(node)||nativeMediaTracks.get(node)===uri)&&
+          (node===mediaSurface||visibleVideoNode(node))));
+      if(video){
+        // Some clients publish the clip still in album.images as well as image_url.
+        // Resolve the trusted audio source BEFORE considering those incoming images.
+        if(song&&requestedArtwork?.song===song){
+          if(!pinned.length)entry.audio=requestedArtwork.urls;
+          requestedArtwork=null;
+        }
         holdTrackArtwork(item.uri);
         entry.recover='';
-        if(!entry.audio.length&&!entry.overflow)for(const url of coverURLs(playback)){
+        if(entry.album.length||entry.audio.length)return entry.album.length?entry.album:entry.audio;
+        // At startup directly in video mode, the current track's square cover
+        // in Spotify's playback bar can be the only remaining album metadata.
+        const barArt=playbarCover(item),albumId=albumVariant(barArt)?.[2];
+        if(albumId){
+          entry.audio=coverURLs([...albumURLs(album),...playback,barArt]).filter(url=>albumVariant(url)?.[2]===albumId);
+          return entry.audio;
+        }
+        if(!entry.overflow)for(const url of coverURLs(playback)){
           entry.stills.add(url);
           if(entry.stills.size>32){entry.stills.clear();entry.overflow=true;break;}
         }
-        return entry.audio;
+        // A genuine album supplied on a cold start is still usable if it differs
+        // from the video thumbnail, including other sizes of the same thumbnail.
+        if(!entry.overflow&&Array.isArray(album)){
+          const stills=new Set([...entry.stills].map(url=>albumVariant(url)?.[2]||url));
+          entry.album=albumURLs(album)
+            .filter(url=>!stills.has(albumVariant(url)?.[2]||url));
+        }
+        return entry.album;
       }
-      const audio=type.includes('audio')||inspect&&!!spotifyVideoSwitch('video')?.button;
+      const audio=type.includes('audio')||audioSwitch;
+      if(!entry.held&&Array.isArray(album)){
+        const covers=albumURLs(album);
+        if(covers.length)entry.album=covers;
+      }
+      if(entry.album.length)return entry.album;
       if(entry.held){
         // After a cold start in video, audio controls can return before the image does.
         // Wait for a new, stable audio metadata image, never a previously observed clip still.
-        const candidates=coverURLs(playback),first=candidates[0];
+        // The old clip can stay mounted during songchange. When the audio player
+        // and its track-specific cover agree, a previous still classification was stale.
+        const actual=audioSwitch&&playbarCover(item),id=albumVariant(actual)?.[2];
+        const verified=id?coverURLs([...albumURLs(album),...playback,actual]).filter(url=>albumVariant(url)?.[2]===id):[];
+        if(verified.length){entry.audio=verified;return verified;}
+        const candidates=coverURLs([...albumURLs(album),...playback]),first=candidates[0];
         if(!audio||!first||entry.overflow||entry.stills.has(first)){entry.recover='';return [];}
         if(entry.recover!==first){entry.recover=first;entry.since=performance.now();return [];}
         if(performance.now()-entry.since>=650)entry.audio=candidates.filter(url=>!entry.stills.has(url));
@@ -3769,6 +4249,48 @@
     }
     let artTrack='',artRevision=0,artCandidates=[];
     const failedArt=new Set();
+    let detailProbe=null,detailTried=false;
+    function resetCoverDetail(){
+      const probe=detailProbe;
+      detailProbe=null;detailTried=false;
+      probe?.removeAttribute('src');
+    }
+    // Keep the original for the background, color sampler and thumbnails. Upgrade just
+    // the visible cover after decoding, so a missing CDN size never hides working art.
+    async function improveCover(){
+      if(!wide||stopped||detailTried||!window.Image||artTrack!==uri)return;
+      const img=q('.art'),source=img.getAttribute('src'),key=albumVariant(source);
+      if(!key||key[1].toLowerCase()==='82c1'||!img.complete||!img.naturalWidth)return;
+      if(albumVariant(artURL)?.[2]!==key[2])return;
+      detailTried=true;
+      const revision=artRevision;
+      const valid=()=>!stopped&&wide&&artRevision===revision&&img.getAttribute('src')===source;
+      for(const code of ['82c1','b273']){
+        if(code===key[1].toLowerCase()||code==='b273'&&Math.min(img.naturalWidth,img.naturalHeight)>=640)continue;
+        const probe=detailProbe=new window.Image();
+        probe.referrerPolicy='no-referrer';
+        probe.src='https://i.scdn.co/image/ab67616d0000'+code+key[2];
+        const decoded=await probe.decode().then(()=>true,()=>false);
+        if(detailProbe!==probe||!valid())return;
+        detailProbe=null;
+        if(!decoded||probe.naturalWidth<=img.naturalWidth||probe.naturalHeight<=img.naturalHeight)continue;
+        const fallback=img.onerror;
+        img.onerror=()=>{
+          if(stopped||revision!==artRevision)return;
+          img.onerror=fallback;
+          img.src=source;
+        };
+        img.src=probe.src;
+        return;
+      }
+    }
+    function openCover(){
+      const item=trackInfo();
+      if(!item?.uri||item.uri!==uri)return;
+      failedArt.clear();
+      showArt(coverSources(item,item.metadata||{}));
+      improveCover();
+    }
     // Wait for the next image before blending. A late response cannot replace newer art.
     function showArt(sources){
       artCandidates=sources;
@@ -3776,6 +4298,10 @@
       if(changed){failedArt.clear();artTrack=uri;}
       const url=sources.find(s=>!failedArt.has(s))||'';
       if(!changed&&url===artURL)return;
+      // A switch to the associated video can change only the track ID. Keep
+      // the decoded album in place and avoid flashing the default signal.
+      if(changed&&url&&url===artURL&&q('.bg').getAttribute('src')===url)return;
+      resetCoverDetail();
       const revision=++artRevision;
       artURL=url;
       const images=[q('.art'),q('.bg'),q('.thumbnail')];
@@ -3787,7 +4313,11 @@
       };
       coverSignal=defaultSignal;syncSignal();
       images[0].onerror=()=>{if(images[0].getAttribute('src')===url)failed();};
-      images[0].onload=()=>{if(currentArt()&&url&&images[0].getAttribute('src')===url)updateCoverSignal(url,revision);};
+      images[0].onload=()=>{
+        if(!currentArt()||!url||images[0].getAttribute('src')!==url)return;
+        updateCoverSignal(url,revision);
+        improveCover();
+      };
       if(!url)updateCoverSignal('',revision);
       function commit(value,blend=false){
         if(!currentArt())return;
@@ -3919,7 +4449,7 @@
       }
       q('.reset-offset').disabled=!safeItem()||localRead(offsetKey())==='';
       const relocate=q('.relocate');
-      relocate.hidden=compact.matches||look.stage==='focus'||service==='tidal';
+      relocate.hidden=trackTop||compact.matches||look.stage==='focus'||service==='tidal';
       relocate.textContent=left?'Переместить плеер вправо':'Переместить плеер влево';
     }
     function adjust(k,value){
@@ -3958,35 +4488,100 @@
     for(const el of all('[data-flag]'))el.onchange=()=>adjust(el.dataset.flag,el.checked);
     q('.reset-offset').onclick=()=>adjust('offset',null);
     q('.reset-look').onclick=()=>useDesign({});
-    q('.relocate').onclick=()=>{if(!compact.matches){moveTo(!left);syncPrefs();}};
+    q('.relocate').onclick=()=>{if(!compact.matches&&!trackTop){moveTo(!left);syncPrefs();}};
+    const designBar=q('.design-links'),designScroll=q('.drawer-scroll'),designAnchors=all('[data-jump]');
+    let designTargets=[],designWidth=0,designOffset=0;
+    function markDesignPart(part){
+      if(designScroll.dataset.designPart===part)return;
+      if(designScroll.dataset.designPart==='motion'){
+        // Focus can scroll a few pixels into Colors with the preview still visible.
+        const pane=designScroll.getBoundingClientRect(),sample=q('.motion-head').getBoundingClientRect();
+        if(sample.bottom<=pane.top||sample.top>=pane.bottom)stopPreview();
+      }
+      designScroll.dataset.designPart=part;
+      for(const btn of designAnchors){
+        if(btn.dataset.jump===part)btn.setAttribute('aria-current','location');
+        else btn.removeAttribute('aria-current');
+      }
+      if(part==='motion'){if(motionPage==='words')previewWords();else previewMotion();}
+    }
+    function jumpDesign(part,offset=0){
+      const target=designTargets.find(v=>v.key===part)?.el;
+      if(!target)return;
+      designWidth=designScroll.clientWidth;designOffset=offset;
+      const inset=part==='motion'?0:14;
+      designScroll.scrollTop+=target.getBoundingClientRect().top-designScroll.getBoundingClientRect().top-inset+offset;
+      markDesignPart(part);
+    }
+    function resizeDesign(){
+      const part=designScroll.dataset.designPart;
+      if(!editing||designBar.hidden||!part||designWidth===designScroll.clientWidth)return false;
+      jumpDesign(part,designOffset);return true;
+    }
+    // Match the visible caption and its Russian/English equivalents. Avoid indexing
+    // user-entered samples, song details, lyrics, profiles and listening history.
+    function searchCaptions(group,personal){
+      const parts=[],walker=document.createTreeWalker(group,5,{acceptNode:node=>{
+        if(node.nodeType===1)return node.matches(uiSkip+',input,textarea')?2:3;
+        if(personal&&!node.parentElement.closest('button:not([data-day]),label,h3'))return 2;
+        return 1;
+      }});
+      while(walker.nextNode()){
+        const node=walker.currentNode,source=uiOriginals.get(node)?.text?.original||node.data;
+        if(!source.trim())continue;
+        parts.push(node.data);
+        if(source!==node.data)parts.push(source);
+        if(uiLanguage!=='en')parts.push(localized(source,'en'));
+      }
+      return parts.join(' ');
+    }
+    designScroll.onscroll=()=>{
+      if(!editing||designBar.hidden||!designTargets.length||resizeDesign())return;
+      const y=designScroll.getBoundingClientRect().top;
+      let part='gallery';
+      for(const {key,el} of designTargets){
+        const delta=el.getBoundingClientRect().top-y;
+        if(delta>28)break;
+        designOffset=Math.max(0,(key==='motion'?0:14)-delta);
+        part=key;
+      }
+      markDesignPart(part);
+    };
     function selectPage(name,animate=true){
-      stopPreview();stopSelection();tab=name;
+      const design=Object.hasOwn(designParts,name);
+      stopPreview();stopSelection();tab=design?'gallery':name;
       if(!editing)return;
       const search=find.value.trim().toLowerCase();
       if(name==='player'&&!search&&updateMode!=='manual'&&Date.now()-lastVersionCheck>=releasePeriod)checkRelease(false);
-      q('.drawer-head h2').textContent=search?'Поиск':tabs[name][1];
-      q('.drawer-head p').textContent=search?'Результаты по всем разделам':tabs[name][2];
-      for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(!search&&btn.dataset.tab===name));
+      q('.drawer-head h2').textContent=search?'Поиск':tabs[tab][1];
+      q('.drawer-head p').textContent=search?'Результаты по всем разделам':tabs[tab][2];
+      for(const btn of all('nav [data-tab]'))btn.setAttribute('aria-pressed',String(!search&&btn.dataset.tab===tab));
+      designBar.hidden=!design||!!search;
+      designTargets=[];delete designScroll.dataset.designPart;
       motionPanels(!!search);
       confirmErase(false);
       if(name==='stats'||search)renderListening();
-      if(name==='look'||search)refreshType(search);
-      if(english&&search)translateTree(drawer);
+      if(design||search)refreshType(search);
+      if(uiLanguage!=='ru'&&search)translateTree(drawer);
       let found=0;
       for(const page of all('[data-page]')){
+        const k=page.dataset.page;
+        const designSection=Object.hasOwn(designParts,k)||k==='player';
         let any=false;
         for(const el of page.querySelectorAll('.setting')){
-          if(!search){el.hidden=false;any=true;continue;}
-          // These pages mix settings with personal content. Match control captions,
-          // not the playing track, lyric draft, or listening history.
-          const content=['text','stats'].includes(page.dataset.page)
-            ?Array.from(el.querySelectorAll('button:not([data-day]),label'),field=>field.textContent).join(' ')
-            :el.textContent;
-          const haystack=el.dataset.find+' '+localized(tabs[page.dataset.page]?.[0]||'')+' '+el.querySelector('h3').textContent+' '+content;
+          if(!search){
+            // Share the original controls with Player. Updates, shortcuts and track timing stay there.
+            el.hidden=design&&k==='player'&&!!el.querySelector('.release-line,[data-flag=playerKeys],.reset-offset');
+            continue;
+          }
+          const title=tabs[k]?.[0]||'';
+          const content=searchCaptions(el,k==='text'||k==='stats');
+          const haystack=[el.dataset.find,title,localized(title),localized(title,'en'),
+            k==='gallery'?'галерея gallery':k==='look'?'стиль style':'',content].join(' ');
           el.hidden=!haystack.toLowerCase().includes(search);
           if(!el.hidden)any=true;
         }
-        page.hidden=search?!any:page.dataset.page!==name;
+        page.hidden=search?!any:design?!designSection:k!==name;
         if(!page.hidden)found++;
       }
       q('.reset-look').hidden=!!search;
@@ -3994,7 +4589,15 @@
       const scroller=q('.drawer-scroll');
       scroller.scrollTop=0;
       pageAnim?.cancel();
-      if(name==='motion'&&!search){if(motionPage==='words')previewWords();else previewMotion();}
+      if(!designBar.hidden){
+        designTargets=designAnchors.map(btn=>{
+          const key=btn.dataset.jump;
+          const el=key==='fonts'?q('.choice-grid.face').closest('.setting'):
+            key==='controls'?q('[data-page=player] .setting:not([hidden])'):q('[data-page='+key+']');
+          return {key,el};
+        });
+        jumpDesign(name);
+      }
       if(animate&&!quiet()&&scroller.animate)pageAnim=scroller.animate(
         [{opacity:.22,filter:'blur(5px)',transform:'translateY(9px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],
         {duration:310,easing:'cubic-bezier(.2,.8,.25,1)'});
@@ -4015,10 +4618,22 @@
         edit.focus({preventScroll:true});
       }
     }
-    for(const btn of all('[data-tab]'))btn.onclick=()=>{find.value='';selectPage(btn.dataset.tab);};
+    for(const btn of all('nav [data-tab]'))btn.onclick=()=>{find.value='';selectPage(btn.dataset.tab);};
+    for(const btn of designAnchors)btn.onclick=()=>{
+      if(designBar.hidden){find.value='';selectPage(btn.dataset.jump);return;}
+      jumpDesign(btn.dataset.jump);
+    };
     edit.onclick=()=>showEditor(true);
     q('.dismiss').onclick=q('.scrim').onclick=()=>showEditor(false);
-    find.oninput=()=>selectPage(tab,false);
+    let beforeSearch=null;
+    find.oninput=()=>{
+      if(!designBar.hidden&&find.value.trim())beforeSearch={part:designScroll.dataset.designPart,offset:designOffset};
+      selectPage(tab,false);
+      if(!find.value.trim()&&beforeSearch){
+        if(!designBar.hidden)jumpDesign(beforeSearch.part,beforeSearch.offset);
+        beforeSearch=null;
+      }
+    };
     function editorKeys(e){
       if(e.isComposing)return;
       const target=e.composedPath?.()[0]||e.target;
@@ -4221,8 +4836,11 @@
     };
     // UI only. Keep the source labels reversible and the locale outside portable profiles.
     const languageKey=id+':language:v1';
-    let english=localRead(languageKey)==='en';
-    const englishLabels={
+    const languageCode=value=>Object.hasOwn(languageNames,value)?value:'ru';
+    let uiLanguage=languageCode(localRead(languageKey));
+    const uiLabels={en:{
+  "Задержка текста в клипе": "Lyrics delay in video",
+  "Вернуть автоматическую синхронизацию": "Restore automatic sync",
   "Сохранить всё оформление плеера": "Save the full player design",
   "Цвета стиля": "Style colors",
   "Цвет шкалы": "Bar color",
@@ -4312,6 +4930,10 @@
   "Сбросить сдвиг видео": "Reset video offset",
   "+0,5 с": "+0.5 s",
   "Продвинуть видео на полсекунды": "Advance video by half a second",
+  "Обрезка по бокам": "Trim sides",
+  "Кадр недоступен для анализа. Поля подобраны по пропорциям видео.": "Frame analysis unavailable. Cropping is estimated from the aspect ratio.",
+  "Обрезка сверху и снизу": "Trim top and bottom",
+  "Весь кадр": "Full frame",
   "Заполнить": "Fill",
   "Развернуть": "Expand",
   "Файл не загружается в сеть. Привязка действует до закрытия Spotify. Звук идёт из Spotify.": "The file stays on this device until Spotify closes. Audio plays through Spotify.",
@@ -4319,6 +4941,11 @@
   "Редактор DRP Lyrics": "DRP Lyrics editor",
   "Лирика": "Lyrics",
   "Галерея": "Gallery",
+  "Дизайн": "Design",
+  "Профили": "Profiles",
+  "Макет": "Layout",
+  "Профили, текст, цвета, движение и плеер": "Profiles, lyrics, colors, motion and layout",
+  "Перейти к разделу оформления": "Jump to a design section",
   "Цвета": "Colors",
   "Источники": "Sources",
   "Стиль": "Style",
@@ -4351,10 +4978,9 @@
   "Сугробы": "Snowdrifts",
   "Высота сугробов": "Drift height",
   "Яркость сугробов": "Drift brightness",
-  "Кнопка смены сторон": "Switch sides button",
-  "Мини-сугроб на ⇄": "Mini snowdrift on ⇄",
-  "Высота на кнопке": "Button drift height",
-  "Яркость на кнопке": "Button drift brightness",
+  "Снег на кнопках": "Snow on player buttons",
+  "Высота снега": "Snow height",
+  "Яркость снега": "Snow brightness",
   "Карточка и мини-окно": "Card and mini player",
   "Зимняя карточка": "Winter card",
   "Голубой фон карточки": "Blue card background",
@@ -4363,7 +4989,7 @@
   "Густота снега в карточке": "Card snow density",
   "Размер снежинок в карточке": "Card flake size",
   "Скорость в карточке": "Card falling speed",
-  "Мини-сугроб в карточке": "Mini snowdrift on card",
+  "Снег сверху на карточке": "Snow on top of the card",
   "Высота мини-сугроба": "Mini drift height",
   "Яркость мини-сугроба": "Mini drift brightness",
   "Движение отключено. Снег останется неподвижным.": "Reduced motion is on. Snow stays still.",
@@ -4655,13 +5281,16 @@
   "Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.": "Search continues if asterisks hide words. You can manually select any result.",
   "Источники · сверху вниз": "Sources, top to bottom",
   "Возможна синхронизация по словам": "Supports word sync",
-  "Paxsenix · слоги, бэк-вокал и дуэты": "Paxsenix · syllables, backing vocals and duets",
   "Локальная версия": "Local version",
   "Поднять": "Move up",
   "Опустить": "Move down",
   "YouLy+ · разметка TTML": "YouLy+ · TTML timing",
-  "Встроенные тексты Spotify": "Spotify lyrics",
-  "NetEase Cloud Music · YRC и LRC": "NetEase Cloud Music · YRC and LRC",
+  "Тексты Spotify, включая Musixmatch": "Spotify lyrics, including Musixmatch",
+  "Сначала Musixmatch через Spotify": "Try Musixmatch via Spotify first",
+  "Включи Spotify в списке ниже, чтобы искать тексты Musixmatch.": "Enable Spotify below to look for Musixmatch lyrics.",
+  "Если у Musixmatch есть синхронизация, «Авто» выберет её даже при наличии другой версии по словам. Иначе действует обычный порядок.": "Auto prefers timed Musixmatch lyrics even over another version with word timing. Otherwise the usual order applies.",
+  "Через Spotify": "Via Spotify",
+  "Проверить Musixmatch": "Check for Musixmatch",
   "Текст, строки и слова из Lyricsfile": "Plain, line and word lyrics from Lyricsfile",
   "Разметка сообщества · TTML": "Community timing · TTML",
   "WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.": "WORD indicates word timing support. Click a source to test it or select its version.",
@@ -4669,7 +5298,7 @@
   "Открыть в браузере": "Open in browser",
   "Найти песню": "Find song",
   "Данные": "Data",
-  "Поиск использует название, исполнителя, альбом и длительность. Paxsenix получает ID Apple Music, Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "Search uses the title, artist, album and duration. Paxsenix receives the Apple Music ID. Unison may receive the Spotify ID. Your edits and local files stay on this device.",
+  "Поиск использует название, исполнителя, альбом и длительность. Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "Search uses the title, artist, album and duration. Unison may receive the Spotify ID. Your edits and local files stay on this device.",
   "Сейчас играет": "Now playing",
   "Свой текст": "Custom lyrics",
   "Источник текста": "Lyrics source",
@@ -4974,10 +5603,11 @@
   "VK Музыка ↗": "VK Music ↗",
   "VK Музыка": "VK Music",
   "Текст из описания автора": "Lyrics in the artist’s description",
-  "Нужна ссылка на трек SoundCloud": "SoundCloud track link required",
+  "По нажатию": "On click",
+  "Найти текст": "Find lyrics",
   "Ссылка": "Link",
   "Ссылка на трек SoundCloud": "SoundCloud track link",
-  "Вставь публичную ссылку на эту песню. Ищем раздел с текстом в описании автора. Ключ не нужен.": "Paste a public link to this track. We look for a lyrics section in the artist’s description. No key needed.",
+  "Нажми SoundCloud в «Лирике». DRP проверит ссылку через MusicBrainz и по названию трека. Слова появятся, если автор добавил их в описание. Можно также указать ссылку вручную.": "Click SoundCloud in Lyrics. DRP looks for a public link via MusicBrainz and the track title. Lyrics appear if the artist included them in the description. You can also enter the link manually.",
   "Убрать ссылку": "Remove link",
   "Вставь публичную ссылку на трек SoundCloud.": "Paste a public SoundCloud track link.",
   "Проверь название, исполнителя и наличие текста в описании.": "Check the title, artist and whether the description includes lyrics.",
@@ -4988,40 +5618,1748 @@
   "Возврат к аудио…": "Switching to audio…",
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
   "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
-};
+},pt:{
+  "Задержка текста в клипе": "Atraso da letra no vídeo",
+  "Вернуть автоматическую синхронизацию": "Restaurar sincronização automática",
+  "Сохранить всё оформление плеера": "Salvar o visual completo do player",
+  "Цвета стиля": "Cores do estilo",
+  "Цвет шкалы": "Cor da barra",
+  "Вернуть цвет темы · Цвет шкалы": "Restaurar a cor do tema · Cor da barra",
+  "Настройки и профили останутся на этом устройстве при переустановке из Marketplace.": "Suas configurações e seus perfis ficam neste dispositivo mesmo se você reinstalar a extensão pelo Marketplace.",
+  "Минималистичные кнопки": "Botões minimalistas",
+  "Компактные значки и белый круг на нижней панели. Раскладка сохраняется.": "Ícones compactos e botão de reprodução branco na barra inferior. Mantém a disposição dos controles.",
+  "Плавное движение фона": "Movimento suave do fundo",
+  "Тонкая шкала при бездействии": "Barra fina na inatividade",
+  "Полоски при загрузке текста": "Mostrar linhas ao carregar a letra",
+  "Горячие клавиши": "Atalhos de teclado",
+  "Пробел — пауза и воспроизведение. Стрелки ← и → перематывают трек на 5 секунд.": "Pressione a barra de espaço para tocar ou pausar. Use ← ou → para voltar ou avançar 5 segundos.",
+  "Цвет карточки": "Cor do cartão",
+  "Название карточки": "Título do cartão",
+  "Убрать из любимых треков": "Remover de Músicas Curtidas",
+  "Открыть мини-окно · Shift + клик для окна внутри Spotify": "Abrir miniplayer · Shift + clique para flutuar dentro do Spotify",
+  "Открыть мини-окно": "Abrir miniplayer",
+  "Цвет карточки Spotify": "Cor do cartão do Spotify",
+  "Лаванда": "Lavanda",
+  "Обложка": "Capa",
+  "Неон": "Neon",
+  "Графит": "Grafite",
+  "Океан": "Oceano",
+  "Закат": "Pôr do sol",
+  "Полночь": "Meia-noite",
+  "Лес": "Floresta",
+  "Янтарь": "Âmbar",
+  "Сирень": "Lilás",
+  "Розовый": "Rosa",
+  "Дождь": "Chuva",
+  "Чёрный": "Preto",
+  "Свой цвет": "Cor personalizada",
+  "Свой цвет карточки": "Cor personalizada do cartão",
+  "Индикатор воспроизведения": "Indicador de reprodução",
+  "Цвет индикатора": "Cor do indicador",
+  "Цвет обложки": "Usar a cor da capa",
+  "Индикатор": "Indicador",
+  "Информация о треке": "Informações da faixa",
+  "Далее": "A seguir",
+  "Текст": "Letra",
+  "О треке": "Sobre a faixa",
+  "Пауза или продолжение": "Tocar ou pausar",
+  "Управление Spotify": "Controles do Spotify",
+  "Пауза": "Pausar",
+  "Ещё": "Mais",
+  "Слушать вместе": "Ouvir juntos",
+  "Выйди из комнаты перед обновлением.": "Saia da sala antes de atualizar.",
+  "Действия с треком": "Ações da faixa",
+  "Открыть альбом": "Abrir álbum",
+  "К исполнителю": "Ir para o artista",
+  "Найти клип на YouTube ↗": "Buscar clipe no YouTube ↗",
+  "Выбрать видеофайл": "Escolher arquivo de vídeo",
+  "Загрузить текст": "Carregar letra",
+  "Текст песни": "Letra da música",
+  "Сдвиг текста": "Ajuste de tempo da letra",
+  "Уменьшить сдвиг на 100 мс": "Diminuir o ajuste em 100 ms",
+  "Сбросить сдвиг текста": "Redefinir ajuste da letra",
+  "Увеличить сдвиг на 100 мс": "Aumentar o ajuste em 100 ms",
+  "Позиция трека": "Posição na faixa",
+  "Вперемешку": "Ordem aleatória",
+  "Предыдущий трек": "Faixa anterior",
+  "Следующий трек": "Próxima faixa",
+  "Стоп": "Parar",
+  "Стоп · вернуться к началу": "Parar e voltar ao início",
+  "Повтор выключен": "Repetição desativada",
+  "Перемотка в нижней панели": "Barra de progresso inferior",
+  "Выключить или включить звук": "Ativar ou desativar o som",
+  "Громкость": "Volume",
+  "Видео": "Vídeo",
+  "Включить клип": "Reproduzir clipe",
+  "Включить клип Spotify": "Reproduzir clipe do Spotify",
+  "Переместить плеер вправо": "Mover o player para a direita",
+  "Редактировать оформление и текст": "Editar visual e letra",
+  "На весь экран (F)": "Tela cheia (F)",
+  "Закрыть DRP Lyrics (Esc)": "Fechar DRP Lyrics (Esc)",
+  "Свернуть видео": "Minimizar vídeo",
+  "Свернуть видео (Esc)": "Minimizar vídeo (Esc)",
+  "Видео для трека": "Vídeo da faixa",
+  "Закрыть меню видео": "Fechar menu de vídeo",
+  "Файл": "Arquivo",
+  "К плееру Spotify ↗": "Player do Spotify ↗",
+  "Заменить": "Substituir",
+  "Отвязать": "Desvincular",
+  "Повторять короткий ролик": "Repetir vídeos curtos",
+  "−0,5 с": "−0,5 s",
+  "Отмотать видео на полсекунды": "Voltar meio segundo no vídeo",
+  "Сбросить сдвиг видео": "Redefinir ajuste do vídeo",
+  "+0,5 с": "+0,5 s",
+  "Продвинуть видео на полсекунды": "Avançar meio segundo no vídeo",
+  "Обрезка по бокам": "Cortar nas laterais",
+  "Кадр недоступен для анализа. Поля подобраны по пропорциям видео.": "Não foi possível analisar o quadro. O corte foi estimado pela proporção do vídeo.",
+  "Обрезка сверху и снизу": "Cortar em cima e embaixo",
+  "Весь кадр": "Quadro inteiro",
+  "Заполнить": "Preencher",
+  "Развернуть": "Expandir",
+  "Файл не загружается в сеть. Привязка действует до закрытия Spotify. Звук идёт из Spotify.": "O arquivo fica neste dispositivo. O vínculo dura até o Spotify ser fechado. O áudio vem do Spotify.",
+  "Настроить панель": "Personalizar painel",
+  "Редактор DRP Lyrics": "Editor do DRP Lyrics",
+  "Лирика": "Letras",
+  "Галерея": "Galeria",
+  "Дизайн": "Design",
+  "Профили": "Perfis",
+  "Макет": "Layout",
+  "Профили, текст, цвета, движение и плеер": "Perfis, letras, cores, movimento e player",
+  "Перейти к разделу оформления": "Ir para uma seção de aparência",
+  "Цвета": "Cores",
+  "Источники": "Fontes",
+  "Стиль": "Estilo",
+  "Движение": "Movimento",
+  "Плеер": "Player",
+  "Языки": "Idiomas",
+  "Аналитика": "Estatísticas",
+  "Закрыть редактор": "Fechar editor",
+  "Закрыть редактор (Esc)": "Fechar editor (Esc)",
+  "Этот трек": "Esta faixa",
+  "Источник, синхронизация и правки": "Fonte, sincronização e edições",
+  "Поиск настроек": "Buscar nas configurações",
+  "Профили плеера": "Perfis do player",
+  "Поддерживает видео": "Compatível com vídeo",
+  "Создать свой профиль": "Criar perfil",
+  "Настрой текст, движение и панель. Сохрани их вместе под своим именем.": "Personalize a letra, o movimento e os controles. Salve tudo em um único perfil.",
+  "Название профиля": "Nome do perfil",
+  "Сохранить": "Salvar",
+  "Отменить ввод": "Cancelar",
+  "Отменить замену оформления": "Desfazer mudança de visual",
+  "Сезонная тема": "Tema sazonal",
+  "Новый год": "Ano-Novo",
+  "Большой плеер": "Player completo",
+  "Голубой фон": "Fundo azul-claro",
+  "Плотность фона": "Opacidade do fundo",
+  "Снегопад": "Neve caindo",
+  "Густота снега": "Densidade da neve",
+  "Размер снежинок": "Tamanho dos flocos",
+  "Скорость падения": "Velocidade de queda",
+  "Сугробы": "Montes de neve",
+  "Высота сугробов": "Altura dos montes",
+  "Яркость сугробов": "Brilho dos montes",
+  "Снег на кнопках": "Neve nos botões do player",
+  "Высота снега": "Altura da neve",
+  "Яркость снега": "Brilho da neve",
+  "Карточка и мини-окно": "Cartão e miniplayer",
+  "Зимняя карточка": "Cartão de inverno",
+  "Голубой фон карточки": "Fundo azul-claro do cartão",
+  "Плотность фона карточки": "Opacidade do fundo do cartão",
+  "Снег в карточке": "Neve no cartão",
+  "Густота снега в карточке": "Densidade da neve no cartão",
+  "Размер снежинок в карточке": "Tamanho dos flocos no cartão",
+  "Скорость в карточке": "Velocidade de queda no cartão",
+  "Снег сверху на карточке": "Neve no topo do cartão",
+  "Высота мини-сугроба": "Altura do monte de neve",
+  "Яркость мини-сугроба": "Brilho do monte de neve",
+  "Движение отключено. Снег останется неподвижным.": "Movimento reduzido ativado. A neve ficará parada.",
+  "Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.": "Desative o fundo azul-claro para ver as cores da capa por trás da neve. Suas configurações serão salvas.",
+  "Перенос профиля": "Transferir perfil",
+  "Скопируй настройки оформления или вставь код профиля с другого устройства.": "Copie suas configurações de aparência ou cole o código de um perfil de outro dispositivo.",
+  "Показать код": "Mostrar código",
+  "Вставить код": "Colar código",
+  "Код профиля": "Código do perfil",
+  "Вставь код профиля": "Cole o código do perfil",
+  "Применить профиль": "Aplicar perfil",
+  "Строки и слова": "Linhas e palavras",
+  "Активная строка": "Linha ativa",
+  "Вернуть цвет темы": "Restaurar a cor do tema",
+  "Спетые слова": "Palavras já cantadas",
+  "Слова впереди": "Próximas palavras",
+  "Прошедшие строки": "Linhas anteriores",
+  "Следующие строки": "Próximas linhas",
+  "Свет строки": "Brilho da linha",
+  "Свет слов": "Brilho das palavras",
+  "Неспетые слова": "Palavras ainda não cantadas",
+  "Фон плеера": "Fundo do player",
+  "Верх градиента": "Topo do gradiente",
+  "Низ градиента": "Base do gradiente",
+  "Затемнение": "Escurecimento",
+  "Размытие фона": "Desfoque do fundo",
+  "Насыщенность обложки": "Saturação da capa",
+  "Управление и подписи": "Controles e rótulos",
+  "Акцент плеера": "Cor de destaque do player",
+  "Значки": "Ícones",
+  "Перемотка": "Barra de progresso",
+  "Время трека": "Tempo da faixa",
+  "Стекло панели": "Vidro do painel",
+  "Название трека": "Título da faixa",
+  "Исполнитель": "Artista",
+  "Сбросить цвета": "Redefinir cores",
+  "Язык интерфейса": "Idioma da interface",
+  "Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.": "O idioma muda na hora. As letras e os rótulos personalizados continuam como estão.",
+  "Всего": "Total",
+  "с текстом": "com a letra",
+  "треков": "faixas",
+  "строк": "linhas",
+  "дней подряд": "dias seguidos",
+  "Последние 14 дней": "Últimos 14 dias",
+  "Время с текстом за 14 дней": "Tempo com a letra aberta nos últimos 14 dias",
+  "Топ треков": "Faixas mais ouvidas",
+  "Топ исполнителей": "Artistas mais ouvidos",
+  "На этом компьютере": "Neste computador",
+  "Вести статистику": "Registrar estatísticas",
+  "Считаем время воспроизведения с открытым текстом и подсвеченные строки. Для рейтинга храним последние 2 000 треков только на этом устройстве.": "Contamos o tempo de reprodução com a letra aberta e as linhas destacadas. Para os rankings, guardamos até 2.000 faixas recentes só neste dispositivo.",
+  "Очистить статистику": "Limpar estatísticas",
+  "Отмена": "Cancelar",
+  "Удалить навсегда": "Excluir permanentemente",
+  "Как в песне": "Original",
+  "АБВ": "ABC",
+  "абв": "abc",
+  "Курсив": "Itálico",
+  "Расстояние между буквами": "Espaçamento entre letras",
+  "Расстояние между словами": "Espaçamento entre palavras",
+  "Ширина текста": "Largura do texto",
+  "Затухание у краёв": "Suavizar nas bordas",
+  "Высота строки": "Altura da linha",
+  "Положение активной строки": "Posição da linha ativa",
+  "Чистый": "Limpo",
+  "Черта": "Sublinhado",
+  "Плашка": "Cápsula",
+  "Линия": "Linha",
+  "Масштаб соседних строк": "Escala das linhas próximas",
+  "Боковая карточка": "Cartão lateral",
+  "Размер текста карточки": "Tamanho do texto do cartão",
+  "Высота текста карточки": "Altura da área da letra",
+  "Скругление": "Raio dos cantos",
+  "Использовать шрифт плеера": "Usar a fonte do player",
+  "Рамка активной строки": "Contorno da linha ativa",
+  "Цвет боковой панели и мини-окна. Его также можно изменить нажатием на точку рядом с названием.": "Cor do cartão lateral e do miniplayer. Você também pode clicar no ponto ao lado do título para mudá-la.",
+  "Оставь поле пустым, чтобы вернуть Lyrics.": "Deixe em branco para restaurar Lyrics.",
+  "Тема": "Tema",
+  "Аа": "Aa",
+  "Шрифт": "Fonte",
+  "Подборки шрифтов": "Coleções de fontes",
+  "Все": "Todas",
+  "Титры": "Legendas",
+  "Постер": "Pôster",
+  "Ретро": "Retrô",
+  "Арт": "Arte",
+  "Базовые": "Básicas",
+  "Пример для всех шрифтов": "Amostra para todas as fontes",
+  "Напиши свой пример": "Digite um exemplo",
+  "Системный": "Sistema",
+  "С засечками": "Serifada",
+  "Моно": "Mono",
+  "Узкий": "Estreita",
+  "Гуманист": "Humanista",
+  "Книга": "Livro",
+  "Мягкий": "Suave",
+  "Типографика": "Tipografia",
+  "Размер": "Tamanho",
+  "Средний": "Médio",
+  "Жирный": "Negrito",
+  "Точная толщина": "Ajuste fino do peso",
+  "Интервал между строками": "Espaçamento entre linhas",
+  "Слева": "Esquerda",
+  "По центру": "Centro",
+  "Справа": "Direita",
+  "Вернуть исходное оформление": "Restaurar visual original",
+  "Что настроить": "Personalizar",
+  "Строки": "Linhas",
+  "Слова": "Palavras",
+  "Дальний свет": "Luzes distantes",
+  "В ритме города": "No ritmo urbano",
+  "За окном": "Além da janela",
+  "Повторить анимацию": "Repetir animação",
+  "В": "No",
+  "ритме": "ritmo",
+  "города": "urbano",
+  "Повторить эффект слов": "Repetir efeito das palavras",
+  "Смена строк": "Transições de linha",
+  "Волна": "Onda",
+  "Скольжение": "Rolagem suave",
+  "Приближение": "Aproximação",
+  "Растворение": "Dissolução",
+  "Мягкий фокус": "Foco suave",
+  "Пружина": "Mola",
+  "Барабан": "Tambor",
+  "Пролёт": "Voo",
+  "Параллакс": "Paralaxe",
+  "Сдвиг вбок": "Deslize lateral",
+  "Поворот": "Rotação",
+  "Каскад": "Cascata",
+  "Прокрутка строк": "Rolagem das linhas",
+  "Анимировать переходы": "Animar transições",
+  "Скорость прокрутки": "Velocidade de rolagem",
+  "Размах перехода": "Distância da transição",
+  "Задержка между строками": "Atraso entre linhas",
+  "Три точки во вступлении и паузах": "Três pontos na introdução e nas pausas",
+  "Прокрутка текста без таймкодов": "Rolar letras sem sincronização",
+  "Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.": "Quando não há marcações, a rolagem segue a duração da faixa. Ela pausa após a rolagem manual.",
+  "Глубина и свет": "Profundidade e luz",
+  "Размытие дальних строк": "Desfocar linhas distantes",
+  "Сила размытия": "Intensidade do desfoque",
+  "Свечение активной строки": "Brilho na linha ativa",
+  "Яркость строки": "Brilho da linha",
+  "Эффекты слов": "Efeitos nas palavras",
+  "Подсветка по словам": "Destacar palavra por palavra",
+  "Заливка": "Preenchimento",
+  "Свечение": "Brilho",
+  "Импульс": "Pulso",
+  "Подъём": "Elevação",
+  "Волна букв": "Onda de letras",
+  "Чёткая заливка": "Preenchimento nítido",
+  "Резкость": "Foco",
+  "Отскок": "Salto",
+  "Печать": "Digitação",
+  "Блик": "Reflexo",
+  "Из-за маски": "Revelação",
+  "Сдвиг контуров": "Contornos duplos",
+  "Волна слов": "Onda de palavras",
+  "Чернила": "Tinta",
+  "Растяжение": "Alongamento",
+  "Эхо": "Eco",
+  "Движение слов": "Movimento das palavras",
+  "Сила эффекта": "Intensidade do efeito",
+  "Скорость импульса": "Velocidade do pulso",
+  "Мягкость заливки": "Suavidade do preenchimento",
+  "Движение и масштаб слов": "Mover e redimensionar palavras",
+  "Амплитуда движения": "Amplitude do movimento",
+  "Свечение слов": "Iluminar palavras ao tocar",
+  "Яркость свечения": "Intensidade do brilho",
+  "Скорость импульса меняет отклик эффекта. Начало и конец слова задаёт текст песни.": "A velocidade do pulso muda a resposta do efeito. A letra define quando cada palavra começa e termina.",
+  "Общие настройки": "Geral",
+  "Плавный переход на весь экран": "Transição suave para tela cheia",
+  "Уменьшить движение": "Reduzir movimento",
+  "DRP также учитывает системное ограничение анимации.": "O DRP também respeita as preferências de movimento do sistema.",
+  "Обновления": "Atualizações",
+  "Проверить": "Verificar",
+  "Обновить": "Atualizar",
+  "Обновить ↗": "Atualizar ↗",
+  "Режим обновлений": "Modo de atualização",
+  "С уведомлением": "Avisar",
+  "Вручную": "Manual",
+  "Проверь, вышла ли новая версия.": "Verifique se há uma nova versão.",
+  "Быстрые стили": "Estilos rápidos",
+  "Оригинал": "Original",
+  "Микс": "Mix",
+  "Фото": "Foto",
+  "Призма": "Prisma",
+  "Лаунж": "Lounge",
+  "Орбита": "Órbita",
+  "Меняются обложка, кнопки, фон панели и шкала. Положение плеера и текст сохраняются.": "Muda a capa, os botões, o fundo do painel e a barra de progresso. Mantém a posição do player e a letra.",
+  "Отменить примерку": "Desfazer prévia",
+  "Нижняя панель": "Painel inferior",
+  "Добавляй кнопки и перетаскивай их в любое место окна. Меняй подписи, шрифты и цвета.": "Adicione botões e arraste-os para onde quiser na janela. Personalize rótulos, fontes e cores.",
+  "Вернуть стандартную панель": "Restaurar painel padrão",
+  "Боковые элементы внизу": "Controles laterais na barra inferior",
+  "В макетах с нижней панелью вернёт источник, сдвиг, лайк и громкость.": "Nos layouts com painel inferior, mostra a fonte, o ajuste de tempo, a opção de curtir e o volume.",
+  "Расположение управления": "Layout dos controles",
+  "Как в сервисе": "Do serviço",
+  "Кинотеатр": "Cinema",
+  "У обложки": "Junto à capa",
+  "Только текст": "Só a letra",
+  "Крупный план": "Primeiro plano",
+  "Под обложкой": "Sob a capa",
+  "Монохром": "Monocromático",
+  "Порядок кнопок": "Ordem dos botões",
+  "Перемешивание": "Aleatório",
+  "Повтор": "Repetir",
+  "Передвинуть влево": "Mover para a esquerda",
+  "Передвинуть вправо": "Mover para a direita",
+  "Перетащи кнопку или выбери её и используй стрелки.": "Arraste um botão ou selecione-o e use as setas.",
+  "Исходный порядок": "Restaurar ordem",
+  "Вид обложки": "Estilo da capa",
+  "Альбом": "Álbum",
+  "Круг": "Círculo",
+  "Винил": "Vinil",
+  "Снимок": "Foto",
+  "Плитка": "Bloco",
+  "Скругление углов": "Raio dos cantos",
+  "Центр диска": "Centro do disco",
+  "Вращать во время музыки": "Girar durante a reprodução",
+  "Время оборота": "Tempo por volta",
+  "Свет вокруг обложки": "Brilho ao redor da capa",
+  "Размер в макетах с нижней панелью": "Tamanho da capa em layouts com painel inferior",
+  "Показывать альбом": "Mostrar álbum",
+  "Показывать исполнителя": "Mostrar artista",
+  "Панель управления": "Painel de controle",
+  "Без фона": "Sem fundo",
+  "Стекло": "Vidro",
+  "Капсула": "Cápsula",
+  "Дымка": "Névoa",
+  "Рамка": "Moldura",
+  "Ореол": "Halo",
+  "Кнопки плеера": "Botões do player",
+  "Классика": "Clássico",
+  "Контур": "Contorno",
+  "Акцент": "Destaque",
+  "Квадрат": "Quadrado",
+  "Тушь": "Nanquim",
+  "Перламутр": "Pérola",
+  "Размер значков": "Tamanho dos ícones",
+  "Показывать кнопку «Стоп»": "Mostrar botão “Parar”",
+  "Точка": "Ponto",
+  "Штрихи": "Traços",
+  "Сияние": "Luz",
+  "Кассета": "Fita",
+  "Градиент": "Gradiente",
+  "Бусины": "Contas",
+  "Курсор": "Agulha",
+  "Две линии": "Duas linhas",
+  "Толщина перемотки": "Espessura da barra de progresso",
+  "Яркость остатка": "Brilho do trecho restante",
+  "Частота делений": "Densidade das marcações",
+  "Время под курсором": "Mostrar tempo ao passar o mouse",
+  "Справа от шкалы": "À direita da barra",
+  "Авто": "Auto",
+  "Остаток": "Restante",
+  "Длина": "Duração",
+  "Проценты": "Porcentagem",
+  "Уменьшать обложку на паузе": "Diminuir a capa ao pausar",
+  "Фон из цветов обложки": "Usar cores da capa no fundo",
+  "Геометрия панели": "Layout do painel",
+  "Ширина панели": "Largura do painel",
+  "Расстояние между кнопками": "Espaço entre botões",
+  "Отступ снизу": "Margem inferior",
+  "Размер времени": "Tamanho do indicador de tempo",
+  "Скрывать при бездействии": "Ocultar em caso de inatividade",
+  "Скрывать через": "Ocultar após",
+  "Ширина, расстояния и отступы действуют в макетах с нижней панелью.": "Largura, espaçamento e margens se aplicam aos layouts com painel inferior.",
+  "Фон панели": "Fundo do painel",
+  "Внутренний отступ": "Espaço interno",
+  "Скругление панели": "Raio dos cantos do painel",
+  "Яркость рамки": "Brilho da borda",
+  "Цвет фона и времени можно выбрать в разделе «Цвета».": "Escolha as cores do fundo e do tempo em “Cores”.",
+  "Синхронизация": "Sincronização",
+  "Сдвиг текста для этого трека": "Ajuste de tempo da letra desta faixa",
+  "Плюс показывает слова раньше, минус — позже.": "Valores positivos adiantam as palavras. Valores negativos atrasam.",
+  "Вернуть исходный сдвиг": "Redefinir ajuste",
+  "Для этого трека": "Para esta faixa",
+  "Сохранённый текст": "Letra salva",
+  "Чтобы вернуться к поиску, открой «Лирика» и нажми «Вернуть исходный текст».": "Para buscar de novo, abra “Letras” e selecione “Restaurar letra original”.",
+  "Автовыбор": "Seleção automática",
+  "Найти заново": "Buscar de novo",
+  "Искать до первого совпадения": "Buscar até encontrar",
+  "Режим поиска": "Modo de busca",
+  "По словам": "Por palavra",
+  "По строкам": "Por linha",
+  "Любой текст": "Qualquer letra",
+  "Ищем разметку по словам. Если её нет, оставляем лучшую найденную версию.": "O DRP busca letras sincronizadas por palavra e usa a melhor versão disponível.",
+  "Предпочитать текст без цензуры": "Preferir letras sem censura",
+  "Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.": "Se houver palavras ocultas por asteriscos, a busca continua. Você pode escolher qualquer versão encontrada.",
+  "Источники · сверху вниз": "Fontes em ordem de prioridade",
+  "Возможна синхронизация по словам": "Permite sincronização por palavra",
+  "Локальная версия": "Versão local",
+  "Поднять": "Mover para cima",
+  "Опустить": "Mover para baixo",
+  "YouLy+ · разметка TTML": "YouLy+ · Sincronização TTML",
+  "Тексты Spotify, включая Musixmatch": "Letras do Spotify, incluindo o Musixmatch",
+  "Сначала Musixmatch через Spotify": "Priorizar o Musixmatch via Spotify",
+  "Включи Spotify в списке ниже, чтобы искать тексты Musixmatch.": "Ative o Spotify na lista abaixo para buscar letras do Musixmatch.",
+  "Если у Musixmatch есть синхронизация, «Авто» выберет её даже при наличии другой версии по словам. Иначе действует обычный порядок.": "No modo “Auto”, uma letra sincronizada do Musixmatch tem prioridade até sobre outra versão sincronizada por palavra. Caso contrário, vale a ordem habitual.",
+  "Через Spotify": "Via Spotify",
+  "Проверить Musixmatch": "Consultar Musixmatch",
+  "Текст, строки и слова из Lyricsfile": "Lyricsfile · Letras simples ou sincronizadas por linha ou palavra",
+  "Разметка сообщества · TTML": "Sincronização da comunidade · TTML",
+  "WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.": "WORD indica que a fonte aceita sincronização por palavra. Clique no nome para testar a fonte ou escolher a versão dela.",
+  "Вернуть исходный порядок": "Restaurar ordem original",
+  "Открыть в браузере": "Abrir no navegador",
+  "Найти песню": "Buscar música",
+  "Данные": "Dados",
+  "Поиск использует название, исполнителя, альбом и длительность. Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "A busca usa título, artista, álbum e duração. O Unison pode receber o ID do Spotify. Suas edições e seus arquivos locais ficam neste dispositivo.",
+  "Сейчас играет": "Tocando agora",
+  "Свой текст": "Letra personalizada",
+  "Источник текста": "Fonte da letra",
+  "Выбор источника": "Escolha da fonte",
+  "Автоматический выбор текста": "Seleção automática da letra",
+  "Лучший вариант": "Melhor opção",
+  "Проверить все источники": "Testar todas as fontes",
+  "Настроить": "Gerenciar",
+  "Редактирование и импорт": "Editar e importar",
+  "Текст текущей песни": "Letra da música atual",
+  "На 100 мс раньше": "100 ms antes",
+  "На 100 мс позже": "100 ms depois",
+  "Из файла": "Importar arquivo",
+  "Из текущего": "Usar letra atual",
+  "Скачать .lrc": "Baixar .lrc",
+  "Сохранить для трека": "Salvar para esta faixa",
+  "Вернуть исходный текст": "Restaurar letra original",
+  "Выбери строку и нажми «Время трека», чтобы поставить метку. Файлы LRC, TXT, TTML и YRC до 500 КБ можно перетащить в поле. Твои правки хранятся на устройстве и имеют приоритет.": "Selecione uma linha e clique em “Tempo da faixa” para marcar o tempo. Arraste para cá arquivos LRC, TXT, TTML ou YRC de até 500 KB. Suas edições ficam neste dispositivo e têm prioridade.",
+  "Таких настроек нет": "Nenhuma configuração encontrada",
+  "Твои профили оформления": "Seus perfis de aparência",
+  "Текст, подсветка, фон и кнопки": "Letra, destaques, fundo e botões",
+  "Доступные версии текста": "Versões disponíveis da letra",
+  "Оформление": "Aparência",
+  "Тема, шрифт и расположение строк": "Tema, fonte e disposição das linhas",
+  "Прокрутка строк и подсветка слов": "Rolagem das linhas e destaque das palavras",
+  "Кнопки, перемотка, обложка и синхронизация": "Botões, barra de progresso, capa e sincronização",
+  "Проверяю версию…": "Verificando versão…",
+  "Язык интерфейса DRP Lyrics": "Idioma da interface do DRP Lyrics",
+  "Твоя статистика": "Suas estatísticas",
+  "Время с открытым текстом на этом компьютере": "Tempo com a letra aberta neste computador",
+  "Чт": "Qui",
+  "Пт": "Sex",
+  "Сб": "Sáb",
+  "Вс": "Dom",
+  "Пн": "Seg",
+  "Вт": "Ter",
+  "Ср": "Qua",
+  "Открой текст и включи песню, чтобы начать.": "Abra a letra e toque uma música para começar.",
+  "Здесь появятся исполнители.": "Seus artistas mais ouvidos aparecerão aqui.",
+  "Название изменено только на этот сеанс.": "O título mudou só nesta sessão.",
+  "Вернуть в боковую панель (Esc)": "Voltar à barra lateral (Esc)",
+  "мс": "ms",
+  "Spotify не смог сохранить изменения на этом устройстве.": "O Spotify não conseguiu salvar as alterações neste dispositivo.",
+  "Анимация отключена в настройках движения системы.": "As configurações de movimento do sistema desativaram as animações.",
+  "Включён режим «Уменьшить движение».": "A opção “Reduzir movimento” está ativada.",
+  "Переходы выключены. Строки меняются сразу.": "Transições desativadas. As linhas mudam na hora.",
+  "Переместить плеер влево": "Mover o player para a esquerda",
+  "Поиск": "Busca",
+  "Результаты по всем разделам": "Resultados de todas as seções",
+  "Черновик ещё не сохранён.": "Seu rascunho ainda não foi salvo.",
+  "Выбери строку песни с одной меткой времени или без неё.": "Selecione uma linha com no máximo uma marcação de tempo.",
+  "Текст слишком большой.": "A letra é longa demais.",
+  "Время строки": "Tempo da linha",
+  "Введи от 1 до 3000 строк.": "Insira de 1 a 3.000 linhas.",
+  "Есть строки без времени. Добавь метки ко всем строкам или убери их у всех.": "Há linhas sem marcação de tempo. Marque todas as linhas ou remova todas as marcações.",
+  "Текст сохранён на этом устройстве.": "Letra salva neste dispositivo.",
+  "Восстановлен исходный текст.": "Letra original restaurada.",
+  "Выбери файл LRC, TXT, TTML или YRC.": "Escolha um arquivo LRC, TXT, TTML ou YRC.",
+  "Выбери файл до 500 КБ.": "Escolha um arquivo de até 500 KB.",
+  "В файле должно быть от 1 до 3000 строк.": "O arquivo deve conter de 1 a 3.000 linhas.",
+  "Не удалось прочитать файл.": "Não foi possível ler o arquivo.",
+  "Скачать .txt": "Baixar .txt",
+  "Заменить черновик текущим текстом песни?": "Substituir o rascunho pela letra atual?",
+  "Пуск / пауза": "Tocar / pausar",
+  "Любимые треки": "Músicas Curtidas",
+  "Вкл. / выкл. звук": "Ativar / desativar som",
+  "Назад на 5 секунд": "Voltar 5 segundos",
+  "Вперёд на 5 секунд": "Avançar 5 segundos",
+  "Назад на 10 секунд": "Voltar 10 segundos",
+  "Вперёд на 10 секунд": "Avançar 10 segundos",
+  "Назад на 30 секунд": "Voltar 30 segundos",
+  "Вперёд на 30 секунд": "Avançar 30 segundos",
+  "К началу трека": "Voltar ao início da faixa",
+  "Предыдущая строка": "Linha anterior",
+  "Повторить строку": "Repetir linha",
+  "Следующая строка": "Próxima linha",
+  "Тише на 5 %": "Volume −5%",
+  "Громче на 5 %": "Volume +5%",
+  "Громкость 50 %": "Volume em 50%",
+  "Сдвиг текста −100 мс": "Tempo da letra −100 ms",
+  "Сдвиг текста +100 мс": "Tempo da letra +100 ms",
+  "Сбросить сдвиг": "Redefinir ajuste",
+  "Править текст": "Editar letra",
+  "Движение строк": "Movimento das linhas",
+  "Галерея стилей": "Galeria de estilos",
+  "Переместить обложку": "Mover capa",
+  "Открыть редактор": "Abrir editor",
+  "Полный экран": "Tela cheia",
+  "Закрыть плеер": "Fechar player",
+  "Плоский": "Plano",
+  "Ободок": "Borda",
+  "Объём": "Relevo",
+  "Вдавленный": "Rebaixo",
+  "Строка ↑": "Linha ↑",
+  "Ещё раз": "Repetir",
+  "Строка ↓": "Linha ↓",
+  "Панель": "Painel",
+  "Увеличь окно для свободной расстановки кнопок.": "Aumente a janela para posicionar os botões livremente.",
+  "Своя раскладка": "Layout personalizado",
+  "Изменить раскладку": "Editar layout",
+  "Источник": "Fonte",
+  "Углы": "Cantos",
+  "Нет треков для показа": "Nenhuma faixa para mostrar",
+  "Очередь Spotify пуста или недоступна.": "A fila do Spotify está vazia ou indisponível.",
+  "Композиция": "Música",
+  "Время": "Tempo",
+  "Выбери трек в Spotify": "Escolha uma faixa no Spotify",
+  "Нет текста": "Sem letra",
+  "Обычный текст": "Letra simples",
+  "Нет совпадения": "Sem resultados",
+  "Сервис недоступен": "Serviço indisponível",
+  "Лимит запросов": "Limite de solicitações",
+  "Проверить отдельно": "Testar separadamente",
+  "В очереди": "Na fila",
+  "Идёт поиск…": "Buscando…",
+  "Открыть песню": "Abrir música",
+  "Выключен": "Desativado",
+  "Поиск…": "Buscando…",
+  "Выбран": "Em uso",
+  "Лимит": "Limite",
+  "Ошибка": "Erro",
+  "Недоступен": "Indisponível",
+  "Включи в разделе «Источники»": "Ative em “Fontes”",
+  "Проверено": "Verificadas",
+  "из": "de",
+  "Найдено": "Encontradas",
+  "Через": "Via",
+  "Загруженный файл": "Arquivo importado",
+  "Своя версия в приоритете. Другой источник можно просмотреть без удаления правок.": "Sua versão tem prioridade. Confira outras fontes sem perder suas edições.",
+  "Выбрано вручную": "Seleção manual",
+  "Ищем другие версии": "Buscando outras versões",
+  "Ищем текст песни…": "Buscando a letra…",
+  "Не удалось получить текст.": "Não foi possível obter a letra.",
+  "Текст не найден.": "Letra não encontrada.",
+  "Можно повторить поиск или добавить файл во вкладке «Лирика».": "Busque novamente ou importe um arquivo na aba “Letras”.",
+  "Добавь текст во вкладке «Лирика».": "Adicione a letra na aba “Letras”.",
+  "Локальные записи не отправляются в сеть.": "As faixas locais ficam neste dispositivo.",
+  "Поиск текстов выключен.": "A busca de letras está desativada.",
+  "Включи хотя бы один источник.": "Ative pelo menos uma fonte.",
+  "Ждём название и исполнителя…": "Aguardando título e artista…",
+  "Подойдёт первая версия с метками строк или слов.": "Usa a primeira versão sincronizada por linha ou palavra.",
+  "Показываем первый доступный текст, даже без таймкодов.": "Mostra a primeira letra disponível, mesmo sem sincronização.",
+  "Своя версия": "Versão personalizada",
+  "Сравниваем источники…": "Comparando fontes…",
+  "Сегодня": "Hoje",
+  "трек": "faixa",
+  "трека": "faixas",
+  "запуск": "reprodução",
+  "запуска": "reproduções",
+  "запусков": "reproduções",
+  "строка": "linha",
+  "строки": "linhas",
+  "день": "dia",
+  "дня": "dias",
+  "дней": "dias",
+  "подряд": "em sequência",
+  "Предыдущее оформление восстановлено.": "Visual anterior restaurado.",
+  "Переименовать": "Renomear",
+  "Настройки профиля сохранятся.": "As configurações do seu perfil serão mantidas.",
+  "В профиль войдут текущие настройки оформления.": "O perfil usará suas configurações de aparência atuais.",
+  "Скопируй выделенный код. В нём только оформление.": "Copie o código selecionado. Ele contém apenas as configurações de aparência.",
+  "Не удалось прочитать профиль. Проверь, что код скопирован полностью.": "Não foi possível ler o perfil. Confira se você copiou o código inteiro.",
+  "Профиль применён. Чтобы оставить копию, нажми «Создать свой профиль».": "Perfil aplicado. Para salvar uma cópia, clique em “Criar perfil”.",
+  "Отменить": "Desfazer",
+  "Прежняя версия профиля восстановлена.": "Versão anterior do perfil restaurada.",
+  "Профиль удалён.": "Perfil excluído.",
+  "Вернуть": "Restaurar",
+  "Профиль восстановлен.": "Perfil restaurado.",
+  "Введи название стиля.": "Digite um nome para o estilo.",
+  "Это имя уже занято. Выбери другое.": "Esse nome já está em uso. Escolha outro.",
+  "Профиль переименован.": "Perfil renomeado.",
+  "Сохранено 32 стиля. Удали один, чтобы добавить новый.": "Você já salvou 32 estilos. Exclua um para adicionar outro.",
+  "Сохраним твои кнопки и их позиции. Меняются обложка, фон панели и шкала.": "Seus botões e as posições deles serão mantidos. Só mudam a capa, o fundo do painel e a barra de progresso.",
+  "Одно начертание": "Peso único",
+  "Вес": "Peso",
+  "Для этого шрифта доступен вес до": "Peso máximo desta fonte",
+  "Воспроизвести": "Tocar",
+  "Вернуться в окно (F)": "Sair da tela cheia (F)",
+  "Для выхода из полного экрана нажми Esc.": "Pressione Esc para sair da tela cheia.",
+  "Spotify не разрешил полный экран. Текст остаётся открытым в окне.": "O Spotify bloqueou a tela cheia. A letra continua aberta na janela.",
+  "Полный экран недоступен. Текст остаётся открытым в окне.": "Tela cheia indisponível. A letra continua aberta na janela.",
+  "Развернуть DRP Lyrics": "Expandir DRP Lyrics",
+  "Повтор трека": "Repetir faixa",
+  "Повтор включён": "Repetição ativada",
+  "Выбери файл до 500 КБ": "Escolha um arquivo de até 500 KB",
+  "Трек сменился. Выбери файл заново.": "A faixa mudou. Selecione o arquivo de novo.",
+  "Проверь формат и содержимое файла.": "Confira o formato e o conteúdo do arquivo.",
+  "Не удалось прочитать файл": "Não foi possível ler o arquivo",
+  "Загружаю трек…": "Carregando faixa…",
+  "Выбери трек": "Escolha uma faixa",
+  "Добавить в любимые треки": "Adicionar a Músicas Curtidas",
+  "Выбери песню в Spotify.": "Escolha uma música no Spotify.",
+  "Первый голос": "Primeira voz",
+  "Второй голос": "Segunda voz",
+  "Вместе": "Juntos",
+  "Для этой песни пока нет текста.": "Esta música ainda não tem letra disponível.",
+  "Проверяем при запуске и каждые 15 минут. Обновляем в фоне, когда редактор закрыт.": "O DRP verifica ao iniciar e a cada 15 minutos. A atualização ocorre em segundo plano com o editor fechado.",
+  "Проверяем при запуске и каждые 15 минут. Ты решаешь, когда обновить.": "O DRP verifica ao iniciar e a cada 15 minutos. Você decide quando atualizar.",
+  "Фоновая проверка выключена. Нажми «Проверить», когда будешь готов.": "Verificação em segundo plano desativada. Clique em “Verificar” quando quiser.",
+  "Установщик запускается вручную.": "Execute o instalador manualmente.",
+  "Проверка по запросу.": "Verificação sob demanda.",
+  "Сохрани или отмени изменения панели перед обновлением.": "Salve ou descarte as alterações do painel antes de atualizar.",
+  "Сохрани или сбрось черновики текста перед обновлением.": "Salve ou descarte os rascunhos de letras antes de atualizar.",
+  "Сначала сохрани настройки. Есть несохранённые изменения.": "Salve as configurações primeiro. Há alterações pendentes.",
+  "Заверши редактирование перед обновлением.": "Conclua a edição antes de atualizar.",
+  "Закрой мини-окно перед обновлением.": "Feche o miniplayer antes de atualizar.",
+  "Выйди из полноэкранного режима перед обновлением.": "Saia da tela cheia antes de atualizar.",
+  "Обновление отложено до возвращения в плеер.": "Atualização adiada até você voltar ao player.",
+  "Доступна версия": "Versão disponível",
+  "Доступна": "Disponível",
+  "Версия": "Versão",
+  "ещё распространяется. Проверь через несколько минут.": "ainda está em distribuição. Confira de novo em alguns minutos.",
+  "Перезагрузить Spotify": "Recarregar Spotify",
+  "Обновим после закрытия плеера и редактора.": "O DRP será atualizado quando você fechar o player e o editor.",
+  "Можно обновить без перезапуска Spotify.": "Você pode atualizar sem reiniciar o Spotify.",
+  "Установлена актуальная версия.": "Você já tem a versão mais recente.",
+  "Установленная версия новее опубликованной.": "Sua versão é mais recente que a publicada.",
+  "Повторить": "Tentar novamente",
+  "Не удалось проверить версию. Проверь подключение к GitHub.": "Não foi possível verificar a versão. Confira a conexão com o GitHub.",
+  "Загружаю и проверяю": "Baixando e verificando",
+  "Не удалось загрузить проверенную сборку. Версия": "Não foi possível carregar uma versão verificada. A versão",
+  "работает. Сохрани правки перед перезагрузкой.": "continua em uso. Salve as edições antes de recarregar.",
+  "DRP Lyrics · обновление отложено. Текущая версия сохранена.": "DRP Lyrics · Atualização adiada. A versão atual foi mantida.",
+  "Не удалось восстановить DRP. Перезагрузи интерфейс Spotify.": "Não foi possível restaurar o DRP. Recarregue a interface do Spotify.",
+  "DRP Lyrics · ошибка запуска. Восстановлена версия": "DRP Lyrics · Falha ao iniciar. Versão restaurada",
+  "DRP Lyrics обновлён до": "DRP Lyrics atualizado para",
+  "Не удалось показать видео в DRP. Оно осталось в плеере Spotify.": "Não foi possível mostrar o vídeo no DRP. Ele continua no player do Spotify.",
+  "Загружаю видео…": "Carregando vídeo…",
+  "Не удалось открыть видео. Попробуй WebM (VP9) или MP4 (H.264).": "Não foi possível abrir o vídeo. Tente WebM (VP9) ou MP4 (H.264).",
+  "Воспроизведение остановлено. Нажми «Файл», чтобы повторить.": "Reprodução interrompida. Clique em “Arquivo” para tentar de novo.",
+  "Клип": "Clipe",
+  "Для этого трека выбрана обложка.": "Capa selecionada para esta faixa.",
+  "Пауза и перемотка следуют за треком. Сдвиг меняет только время видео.": "O vídeo acompanha as pausas e os saltos da faixa. O ajuste de tempo afeta só o vídeo.",
+  "Клип Spotify появится после закрытия меню.": "O clipe do Spotify aparecerá quando você fechar o menu.",
+  "В Spotify открой «Сейчас играет» и выбери «Переключиться на видеорежим». Затем вернись в DRP.": "No Spotify, abra “Tocando agora” e selecione “Mudar para vídeo”. Depois volte ao DRP.",
+  "Вписать": "Ajustar",
+  "Выбери непустой файл MP4, M4V, WebM или OGV.": "Escolha um arquivo MP4, M4V, WebM ou OGV que não esteja vazio.",
+  "Включи клип в «Сейчас играет» и снова открой DRP.": "Inicie o clipe em “Tocando agora” e abra o DRP novamente.",
+  "Без перехода": "Sem transição",
+  "Без подсветки": "Sem destaque",
+  "Подсветка выключена. Выбранный эффект сохранён.": "Destaque desativado. O efeito escolhido foi salvo.",
+  "Движение ограничено. Работает обычная подсветка.": "Movimento reduzido. Usando destaque simples.",
+  "Интервал доступен для переходов с задержкой между строками.": "O intervalo está disponível nas transições com atraso entre as linhas.",
+  "Перенести настройки на другую сторону": "Mover configurações para o outro lado",
+  "Перенести на другую сторону": "Mover para o outro lado",
+  "Открыть панель": "Abrir painel",
+  "Перетащи кнопку мышью. Стрелки сдвигают её на 1 пиксель, с Shift — на 10.": "Arraste o botão com o mouse. Use as setas para mover 1 pixel ou Shift com as setas para mover 10.",
+  "Выбранная кнопка": "Botão selecionado",
+  "＋ Добавить": "＋ Adicionar",
+  "Вернуть в ряд": "Voltar à fila de botões",
+  "Удалить": "Remover",
+  "Действие": "Ação",
+  "Подпись": "Rótulo",
+  "Пусто — значок": "Vazio para exibir o ícone",
+  "Цвет": "Cor",
+  "Фон": "Fundo",
+  "Цвет фона": "Cor do fundo",
+  "Время и перемотка": "Tempo e progresso",
+  "Полоса": "Barra",
+  "Не удалось сохранить панель на этом устройстве.": "Não foi possível salvar o painel neste dispositivo.",
+  "Вставь текст песни или перетащи файл сюда\n\nПо строкам\n[00:12.30] Первая строка\n[00:15.10] Вторая строка\n\nПо словам\n[00:12.30] <00:12.30>Первое <00:12.70>слово": "Cole a letra ou arraste um arquivo para cá\n\nPor linha\n[00:12.30] Primeira linha\n[00:15.10] Segunda linha\n\nPor palavra\n[00:12.30] <00:12.30>Primeira <00:12.70>palavra",
+  "Профиль сохранён на этом устройстве.": "Perfil salvo neste dispositivo.",
+  "Нажми, чтобы изменить название": "Clique para renomear",
+  "Выбрать источник текста": "Escolher fonte da letra",
+  "Перетащи плеер вправо": "Arraste o player para a direita",
+  "Перетащи плеер влево": "Arraste o player para a esquerda",
+  "Обновление DRP Lyrics": "Atualização do DRP Lyrics",
+  "Позже": "Mais tarde",
+  "Скачать ↗": "Baixar ↗",
+  "Применяется сразу": "Aplicado na hora",
+  "В такт вокалу": "Em sincronia com a voz",
+  "YRC и LRC": "YRC e LRC",
+  "разметка TTML": "sincronização TTML",
+  "слоги, бэк-вокал и дуэты": "sílabas, vocais de apoio e duetos",
+  "Разметка сообщества": "Sincronização da comunidade",
+  "Есть пропуски": "Faltam palavras",
+  "Ожидание": "Aguardando",
+  "Автоматически": "Automaticamente",
+  "Ищем другую версию…": "Buscando outra versão…",
+  "Ищем другие версии…": "Buscando outras versões…",
+  "Для контраста показан белый цвет. Твой выбор сохранён.": "Usamos branco para dar contraste. Sua cor foi salva.",
+  "Для контраста показан чёрный цвет. Твой выбор сохранён.": "Usamos preto para dar contraste. Sua cor foi salva.",
+  "Свой текст в приоритете": "Sua letra tem prioridade",
+  "Клавиша": "Tecla",
+  "Мята": "Menta",
+  "Скоба": "Colchete",
+  "Хром": "Cromado",
+  "Диагональ": "Diagonal",
+  "Плитки": "Blocos",
+  "Линейка": "Régua",
+  "Ромб": "Losango",
+  "Три линии": "Três linhas",
+  "Спектр": "Espectro",
+  "Предпросмотр": "Prévia",
+  "Карточка": "Cartão",
+  "Мини-окно": "Miniplayer",
+  "Закрыть предпросмотр": "Fechar prévia",
+  "Предпросмотр карточки": "Prévia do cartão",
+  "Изменить и переместить": "Editar e mover",
+  "Яндекс Музыка ↗": "Yandex Music ↗",
+  "Звук ↗": "Zvuk ↗",
+  "VK Музыка ↗": "VK Music ↗",
+  "VK Музыка": "VK Music",
+  "Текст из описания автора": "Letra na descrição do artista",
+  "По нажатию": "Ao clicar",
+  "Найти текст": "Buscar letra",
+  "Ссылка": "Link",
+  "Ссылка на трек SoundCloud": "Link da faixa no SoundCloud",
+  "Нажми SoundCloud в «Лирике». DRP проверит ссылку через MusicBrainz и по названию трека. Слова появятся, если автор добавил их в описание. Можно также указать ссылку вручную.": "Clique em SoundCloud na aba “Letras”. O DRP procura o link no MusicBrainz e pelo título da faixa. A letra aparece se o artista a incluiu na descrição. Você também pode colar o link.",
+  "Убрать ссылку": "Remover link",
+  "Вставь публичную ссылку на трек SoundCloud.": "Cole um link público da faixa no SoundCloud.",
+  "Проверь название, исполнителя и наличие текста в описании.": "Confira o título, o artista e se há uma letra na descrição.",
+  "Ссылка сохранена для этого трека.": "Link salvo para esta faixa.",
+  "К обложке": "Capa",
+  "Вернуться к обложке": "Voltar à capa",
+  "Загрузка клипа…": "Carregando clipe…",
+  "Возврат к аудио…": "Voltando ao áudio…",
+  "Клип не загрузился. Повтори попытку или включи его в Spotify.": "O clipe não carregou. Tente de novo ou reproduza o clipe no Spotify.",
+  "Обложка показана. Переключись на аудио в плеере Spotify.": "Capa exibida. Mude para o áudio no player do Spotify.",
+  "Свернуть": "Minimizar",
+  "Музыка на двоих и не только": "Música para dois ou mais",
+  "До 8 человек. Пригласи друзей прямо из Spotify или поделись кодом комнаты.": "Até 8 pessoas. Convide amigos pelo Spotify ou compartilhe o código da sala.",
+  "Принимать приглашения": "Receber convites",
+  "Включи, чтобы входить в один клик. Работает до перезапуска DRP. Обоим нужна версия 0.31.0 или новее.": "Ative para entrar com um clique até reiniciar o DRP. As duas pessoas precisam do DRP 0.31.0 ou mais recente.",
+  "Жду приглашений. Панель можно свернуть.": "Aguardando convites. Você pode minimizar o painel.",
+  "Через PeerJS и WebRTC. Приглашающий может видеть твой IP. Spotify не подтверждает личность отправителя.": "A conexão usa PeerJS e WebRTC. Quem envia o convite pode ver seu IP. O Spotify não verifica a identidade de quem convida.",
+  "Этот адрес занят. Выключи приём на другом устройстве или используй код.": "Endereço em uso. Desative os convites no outro dispositivo ou use um código.",
+  "Приём недоступен. Попробуй ещё раз или используй код.": "Não é possível receber convites agora. Tente de novo ou use o código da sala.",
+  "Приглашает слушать вместе": "Convidou você para ouvir música",
+  "В комнате будут видны твои имя и фото. Музыка синхронизируется с ведущим. Принимай только ожидаемые приглашения.": "Na sala, todos verão seu nome e sua foto. A reprodução seguirá a do anfitrião. Aceite apenas convites que você já esperava.",
+  "Отклонить": "Recusar",
+  "Пригласить друзей": "Convidar amigos",
+  "Пригласить": "Convidar",
+  "Пригласить в комнату DRP": "Convidar para a sala do DRP",
+  "Имя или ссылка на профиль Spotify": "Nome ou link do perfil no Spotify",
+  "Другу нужно включить «Слушать вместе → Принимать приглашения». Приглашай только знакомых. Spotify не проверяет участников DRP.": "Peça ao seu amigo para ativar “Ouvir juntos → Receber convites”. Convide só quem você conhece. O Spotify não verifica os participantes do DRP.",
+  "Вставь ссылку на профиль друга или открой его профиль в Spotify.": "Cole o link do perfil de um amigo ou abra o perfil dele no Spotify.",
+  "Открытый профиль": "Perfil aberto",
+  "Загружаю друзей…": "Carregando amigos…",
+  "Не доставлено. Проверь, включён ли приём у друга.": "Convite não entregue. Veja se seu amigo ativou o recebimento de convites.",
+  "Уже есть активные приглашения. Подожди немного.": "Já há convites pendentes. Aguarde um pouco.",
+  "Это твой профиль": "Este é seu perfil",
+  "Доставлено · ждём ответа": "Entregue · Aguardando resposta",
+  "Приглашение истекло": "Convite expirado",
+  "Отклонено": "Recusado",
+  "Принято": "Aceito",
+  "Отправляю…": "Enviando…",
+  "Твой профиль Spotify": "Seu perfil no Spotify",
+  "Загружаю профиль…": "Carregando perfil…",
+  "Профиль недоступен": "Perfil indisponível",
+  "Создать комнату": "Criar sala",
+  "Код комнаты DRP": "Código da sala do DRP",
+  "Войти": "Entrar",
+  "Введи 6 символов кода DRP.": "Digite os 6 caracteres do código do DRP.",
+  "В комнате видны имя и фото из Spotify. Плеер следует за ведущим, который делится треком и очередью. Для связи используются PeerJS и WebRTC. Участники могут видеть твой IP-адрес. Делись кодом только с друзьями.": "Quem estiver na sala verá seu nome e sua foto do Spotify. Seu player acompanha a faixa e a fila do anfitrião. A conexão usa PeerJS e WebRTC. Os participantes podem ver seu endereço IP. Compartilhe o código só com amigos.",
+  "Подключение…": "Conectando…",
+  "Копировать": "Copiar",
+  "Код скопирован": "Código copiado",
+  "Выдели код и скопируй вручную.": "Selecione o código e copie manualmente.",
+  "Поделись кодом с друзьями": "Compartilhe o código com seus amigos",
+  "Ведущий": "Anfitrião",
+  "Ты": "Você",
+  "Слушатель": "Ouvinte",
+  "В такт с ведущим": "Em sincronia com o anfitrião",
+  "Могут управлять все": "Todos podem controlar",
+  "Слушают": "Ouvindo",
+  "Очередь пуста": "Fila vazia",
+  "Правой кнопкой по треку в Spotify → В очередь DRP": "Clique com o botão direito na faixa no Spotify → Adicionar à fila do DRP",
+  "В очередь DRP": "Adicionar à fila do DRP",
+  "Ждём трек ведущего": "Aguardando a faixa do anfitrião",
+  "Управляет ведущий": "O anfitrião controla a reprodução",
+  "Выйти из комнаты": "Sair da sala",
+  "Завершить для всех": "Encerrar para todos",
+  "Комната не найдена или заполнена. Проверь код DRP.": "Sala cheia ou não encontrada. Confira o código do DRP.",
+  "Этот код уже занят. Создай комнату ещё раз.": "Este código já está em uso. Tente criar a sala de novo.",
+  "Время подключения истекло. Проверь сеть и код комнаты.": "O tempo de conexão expirou. Verifique a rede e o código da sala.",
+  "Не удалось подключиться к PeerJS. Проверь сеть и доступность WebRTC.": "Não foi possível conectar ao PeerJS. Confira a rede e a disponibilidade do WebRTC.",
+  "Связь с комнатой потеряна. Подключись снова.": "Conexão com a sala perdida. Entre de novo.",
+  "Ведущий завершил сеанс или отключился.": "O anfitrião encerrou a sessão ou se desconectou.",
+  "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "O Spotify não abriu esta faixa. A sincronização será retomada na próxima música.",
+  "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
+  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
+},ja:{
+  "Задержка текста в клипе": "動画の歌詞の遅延",
+  "Вернуть автоматическую синхронизацию": "自動同期に戻す",
+  "Сохранить всё оформление плеера": "プレーヤーのデザインをまとめて保存",
+  "Цвета стиля": "スタイルの配色",
+  "Цвет шкалы": "バーの色",
+  "Вернуть цвет темы · Цвет шкалы": "テーマの色に戻す · バーの色",
+  "Настройки и профили останутся на этом устройстве при переустановке из Marketplace.": "Marketplace から再インストールしても、設定とプロフィールはこの端末に残ります。",
+  "Минималистичные кнопки": "シンプルなボタン",
+  "Компактные значки и белый круг на нижней панели. Раскладка сохраняется.": "下部バーのアイコンを小さくし、再生ボタンを白い円にします。配置はそのままです。",
+  "Плавное движение фона": "背景をゆっくり動かす",
+  "Тонкая шкала при бездействии": "操作していないときは細い再生バーを表示",
+  "Полоски при загрузке текста": "歌詞の読み込み中に仮の行を表示",
+  "Горячие клавиши": "キーボードショートカット",
+  "Пробел — пауза и воспроизведение. Стрелки ← и → перематывают трек на 5 секунд.": "スペースキーで再生と一時停止を切り替えます。← と → で5秒戻ったり進んだりできます。",
+  "Цвет карточки": "カードの色",
+  "Название карточки": "カードのタイトル",
+  "Убрать из любимых треков": "「お気に入りの曲」から削除",
+  "Открыть мини-окно · Shift + клик для окна внутри Spotify": "ミニウィンドウを開く · Shift＋クリックで Spotify 内に表示",
+  "Открыть мини-окно": "ミニウィンドウを開く",
+  "Цвет карточки Spotify": "Spotify カードの色",
+  "Лаванда": "ラベンダー",
+  "Обложка": "ジャケット",
+  "Неон": "ネオン",
+  "Графит": "グラファイト",
+  "Океан": "オーシャン",
+  "Закат": "夕焼け",
+  "Полночь": "ミッドナイト",
+  "Лес": "森",
+  "Янтарь": "アンバー",
+  "Сирень": "ライラック",
+  "Розовый": "ピンク",
+  "Дождь": "雨",
+  "Чёрный": "ブラック",
+  "Свой цвет": "カスタムカラー",
+  "Свой цвет карточки": "カードのカスタムカラー",
+  "Индикатор воспроизведения": "再生インジケーター",
+  "Цвет индикатора": "インジケーターの色",
+  "Цвет обложки": "ジャケットの色に合わせる",
+  "Индикатор": "インジケーター",
+  "Информация о треке": "曲の情報",
+  "Далее": "次に再生",
+  "Текст": "歌詞",
+  "О треке": "この曲について",
+  "Пауза или продолжение": "再生・一時停止",
+  "Управление Spotify": "Spotify の操作",
+  "Пауза": "一時停止",
+  "Ещё": "その他",
+  "Слушать вместе": "一緒に聴く",
+  "Выйди из комнаты перед обновлением.": "アップデートの前にルームを退出してください。",
+  "Действия с треком": "曲の操作",
+  "Открыть альбом": "アルバムを開く",
+  "К исполнителю": "アーティストを表示",
+  "Найти клип на YouTube ↗": "YouTube で動画を探す ↗",
+  "Выбрать видеофайл": "動画ファイルを選択",
+  "Загрузить текст": "歌詞を読み込む",
+  "Текст песни": "歌詞",
+  "Сдвиг текста": "歌詞のタイミング",
+  "Уменьшить сдвиг на 100 мс": "オフセットを100ミリ秒小さくする",
+  "Сбросить сдвиг текста": "歌詞のタイミングをリセット",
+  "Увеличить сдвиг на 100 мс": "オフセットを100ミリ秒大きくする",
+  "Позиция трека": "再生位置",
+  "Вперемешку": "シャッフル",
+  "Предыдущий трек": "前の曲",
+  "Следующий трек": "次の曲",
+  "Стоп": "停止",
+  "Стоп · вернуться к началу": "停止して先頭に戻る",
+  "Повтор выключен": "リピートなし",
+  "Перемотка в нижней панели": "下部のシークバー",
+  "Выключить или включить звук": "ミュートの切り替え",
+  "Громкость": "音量",
+  "Видео": "動画",
+  "Включить клип": "動画を再生",
+  "Включить клип Spotify": "Spotify のミュージックビデオを再生",
+  "Переместить плеер вправо": "プレーヤーを右に移動",
+  "Редактировать оформление и текст": "デザインと歌詞を編集",
+  "На весь экран (F)": "全画面表示（F）",
+  "Закрыть DRP Lyrics (Esc)": "DRP Lyrics を閉じる（Esc）",
+  "Свернуть видео": "動画を最小化",
+  "Свернуть видео (Esc)": "動画を最小化（Esc）",
+  "Видео для трека": "この曲の動画",
+  "Закрыть меню видео": "動画メニューを閉じる",
+  "Файл": "ファイル",
+  "К плееру Spotify ↗": "Spotify プレーヤーへ ↗",
+  "Заменить": "変更",
+  "Отвязать": "リンク解除",
+  "Повторять короткий ролик": "短い動画をループ再生",
+  "−0,5 с": "−0.5秒",
+  "Отмотать видео на полсекунды": "動画を0.5秒戻す",
+  "Сбросить сдвиг видео": "動画のタイミングをリセット",
+  "+0,5 с": "+0.5秒",
+  "Продвинуть видео на полсекунды": "動画を0.5秒進める",
+  "Обрезка по бокам": "左右をトリミング",
+  "Кадр недоступен для анализа. Поля подобраны по пропорциям видео.": "フレームを解析できないため、動画の縦横比からトリミングを推定しました。",
+  "Обрезка сверху и снизу": "上下をトリミング",
+  "Весь кадр": "全体を表示",
+  "Заполнить": "枠いっぱいに表示",
+  "Развернуть": "拡大",
+  "Файл не загружается в сеть. Привязка действует до закрытия Spotify. Звук идёт из Spotify.": "ファイルはアップロードされません。Spotify を閉じると曲との紐付けが解除されます。音声は Spotify から再生されます。",
+  "Настроить панель": "操作パネルをカスタマイズ",
+  "Редактор DRP Lyrics": "DRP Lyrics エディター",
+  "Лирика": "歌詞",
+  "Галерея": "ギャラリー",
+  "Дизайн": "デザイン",
+  "Профили": "プロフィール",
+  "Макет": "レイアウト",
+  "Профили, текст, цвета, движение и плеер": "プロフィール、歌詞、配色、動き、プレーヤー",
+  "Перейти к разделу оформления": "デザイン設定に移動",
+  "Цвета": "カラー",
+  "Источники": "取得元",
+  "Стиль": "スタイル",
+  "Движение": "動き",
+  "Плеер": "プレーヤー",
+  "Языки": "言語",
+  "Аналитика": "統計",
+  "Закрыть редактор": "エディターを閉じる",
+  "Закрыть редактор (Esc)": "エディターを閉じる（Esc）",
+  "Этот трек": "この曲",
+  "Источник, синхронизация и правки": "取得元、同期、編集",
+  "Поиск настроек": "設定を検索",
+  "Профили плеера": "プレーヤーのプロフィール",
+  "Поддерживает видео": "動画対応",
+  "Создать свой профиль": "プロフィールを作成",
+  "Настрой текст, движение и панель. Сохрани их вместе под своим именем.": "歌詞の表示、動き、操作パネルをカスタマイズして、まとめて名前を付けて保存できます。",
+  "Название профиля": "プロフィール名",
+  "Сохранить": "保存",
+  "Отменить ввод": "入力をキャンセル",
+  "Отменить замену оформления": "デザインの変更を元に戻す",
+  "Сезонная тема": "季節のテーマ",
+  "Новый год": "お正月",
+  "Большой плеер": "フルプレーヤー",
+  "Голубой фон": "青い背景",
+  "Плотность фона": "背景の不透明度",
+  "Снегопад": "雪を降らせる",
+  "Густота снега": "雪の密度",
+  "Размер снежинок": "雪の結晶の大きさ",
+  "Скорость падения": "雪の降る速さ",
+  "Сугробы": "積もった雪",
+  "Высота сугробов": "積雪の高さ",
+  "Яркость сугробов": "積雪の明るさ",
+  "Снег на кнопках": "再生ボタンに雪を積もらせる",
+  "Высота снега": "積雪の深さ",
+  "Яркость снега": "雪の明るさ",
+  "Карточка и мини-окно": "カードとミニウィンドウ",
+  "Зимняя карточка": "冬のカード",
+  "Голубой фон карточки": "カードの背景を青にする",
+  "Плотность фона карточки": "カード背景の不透明度",
+  "Снег в карточке": "カードに雪を降らせる",
+  "Густота снега в карточке": "カードの雪の密度",
+  "Размер снежинок в карточке": "カードの雪の結晶の大きさ",
+  "Скорость в карточке": "カードの雪の降る速さ",
+  "Снег сверху на карточке": "カードの上に雪を積もらせる",
+  "Высота мини-сугроба": "カードの積雪の高さ",
+  "Яркость мини-сугроба": "カードの積雪の明るさ",
+  "Движение отключено. Снег останется неподвижным.": "動きがオフのため、雪は静止したまま表示されます。",
+  "Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.": "青い背景をオフにすると、雪の向こうにジャケットの色が見えます。設定は保存されます。",
+  "Перенос профиля": "プロフィールの移行",
+  "Скопируй настройки оформления или вставь код профиля с другого устройства.": "デザイン設定をコピーするか、別の端末のプロフィールコードを貼り付けてください。",
+  "Показать код": "コードを表示",
+  "Вставить код": "コードを貼り付け",
+  "Код профиля": "プロフィールコード",
+  "Вставь код профиля": "プロフィールコードを貼り付け",
+  "Применить профиль": "プロフィールを適用",
+  "Строки и слова": "行と単語",
+  "Активная строка": "再生中の行",
+  "Вернуть цвет темы": "テーマの色に戻す",
+  "Спетые слова": "歌い終わった単語",
+  "Слова впереди": "これから歌う単語",
+  "Прошедшие строки": "前の行",
+  "Следующие строки": "次の行",
+  "Свет строки": "行の光彩",
+  "Свет слов": "単語の光彩",
+  "Неспетые слова": "まだ歌っていない単語",
+  "Фон плеера": "プレーヤーの背景",
+  "Верх градиента": "グラデーションの上部",
+  "Низ градиента": "グラデーションの下部",
+  "Затемнение": "暗さ",
+  "Размытие фона": "背景のぼかし",
+  "Насыщенность обложки": "ジャケットの彩度",
+  "Управление и подписи": "操作とラベル",
+  "Акцент плеера": "プレーヤーのアクセントカラー",
+  "Значки": "アイコン",
+  "Перемотка": "シークバー",
+  "Время трека": "再生時間",
+  "Стекло панели": "ガラスパネル",
+  "Название трека": "曲名",
+  "Исполнитель": "アーティスト",
+  "Сбросить цвета": "配色をリセット",
+  "Язык интерфейса": "表示言語",
+  "Язык меняется сразу. Тексты песен и твои подписи останутся без изменений.": "変更はすぐに反映されます。歌詞と自分で設定したラベルはそのままです。",
+  "Всего": "合計",
+  "с текстом": "歌詞を表示",
+  "треков": "曲",
+  "строк": "行",
+  "дней подряд": "日連続",
+  "Последние 14 дней": "過去14日間",
+  "Время с текстом за 14 дней": "過去14日間に歌詞を表示した時間",
+  "Топ треков": "よく聴く曲",
+  "Топ исполнителей": "よく聴くアーティスト",
+  "На этом компьютере": "このパソコンの記録",
+  "Вести статистику": "再生履歴を集計",
+  "Считаем время воспроизведения с открытым текстом и подсвеченные строки. Для рейтинга храним последние 2 000 треков только на этом устройстве.": "歌詞を表示して再生した時間と、ハイライトされた行数を集計します。ランキング用に直近の最大2,000曲をこの端末だけに保存します。",
+  "Очистить статистику": "統計をクリア",
+  "Отмена": "キャンセル",
+  "Удалить навсегда": "完全に削除",
+  "Как в песне": "原文のまま",
+  "АБВ": "ABC",
+  "абв": "abc",
+  "Курсив": "斜体",
+  "Расстояние между буквами": "文字間隔",
+  "Расстояние между словами": "単語間隔",
+  "Ширина текста": "歌詞の幅",
+  "Затухание у краёв": "上下のフェード",
+  "Высота строки": "行の高さ",
+  "Положение активной строки": "現在の行の位置",
+  "Чистый": "シンプル",
+  "Черта": "下線",
+  "Плашка": "背景付き",
+  "Линия": "ライン",
+  "Масштаб соседних строк": "前後の行の倍率",
+  "Боковая карточка": "サイドバーカード",
+  "Размер текста карточки": "カードの文字サイズ",
+  "Высота текста карточки": "カードの歌詞エリアの高さ",
+  "Скругление": "角の丸み",
+  "Использовать шрифт плеера": "プレーヤーのフォントを使う",
+  "Рамка активной строки": "現在の行を枠で囲む",
+  "Цвет боковой панели и мини-окна. Его также можно изменить нажатием на точку рядом с названием.": "サイドバーとミニウィンドウの色です。タイトル横の点をクリックしても変更できます。",
+  "Оставь поле пустым, чтобы вернуть Lyrics.": "空欄にすると「Lyrics」に戻ります。",
+  "Тема": "テーマ",
+  "Аа": "Aa",
+  "Шрифт": "フォント",
+  "Подборки шрифтов": "フォントの分類",
+  "Все": "すべて",
+  "Титры": "字幕",
+  "Постер": "ポスター",
+  "Ретро": "レトロ",
+  "Арт": "アート",
+  "Базовые": "基本",
+  "Пример для всех шрифтов": "全フォント共通のサンプル",
+  "Напиши свой пример": "サンプルを入力",
+  "Системный": "システム",
+  "С засечками": "セリフ",
+  "Моно": "等幅",
+  "Узкий": "細幅",
+  "Гуманист": "ヒューマニスト",
+  "Книга": "ブック",
+  "Мягкий": "ソフト",
+  "Типографика": "文字の設定",
+  "Размер": "サイズ",
+  "Средний": "中太",
+  "Жирный": "太字",
+  "Точная толщина": "太さの微調整",
+  "Интервал между строками": "行間",
+  "Слева": "左揃え",
+  "По центру": "中央揃え",
+  "Справа": "右揃え",
+  "Вернуть исходное оформление": "デザインを初期設定に戻す",
+  "Что настроить": "カスタマイズ",
+  "Строки": "行",
+  "Слова": "単語",
+  "Дальний свет": "遠くの灯り",
+  "В ритме города": "街のリズムに乗って",
+  "За окном": "窓の外",
+  "Повторить анимацию": "もう一度アニメーションを再生",
+  "В": "街の",
+  "ритме": "リズムに",
+  "города": "乗って",
+  "Повторить эффект слов": "単語の効果をもう一度再生",
+  "Смена строк": "行の切り替え",
+  "Волна": "波",
+  "Скольжение": "なめらかにスクロール",
+  "Приближение": "ズームイン",
+  "Растворение": "ディゾルブ",
+  "Мягкий фокус": "ソフトフォーカス",
+  "Пружина": "バウンド",
+  "Барабан": "ドラム",
+  "Пролёт": "通り抜け",
+  "Параллакс": "視差効果",
+  "Сдвиг вбок": "横にスライド",
+  "Поворот": "回転",
+  "Каскад": "カスケード",
+  "Прокрутка строк": "行のスクロール",
+  "Анимировать переходы": "行の切り替えに動きを付ける",
+  "Скорость прокрутки": "スクロール速度",
+  "Размах перехода": "移動距離",
+  "Задержка между строками": "行ごとの遅延",
+  "Три точки во вступлении и паузах": "前奏や間奏に3つの点を表示",
+  "Прокрутка текста без таймкодов": "同期されていない歌詞を自動スクロール",
+  "Для текста без меток — по длительности трека. После ручной прокрутки будет пауза.": "時間情報がない場合は曲の長さに合わせます。手動でスクロールすると一時停止します。",
+  "Глубина и свет": "奥行きと光",
+  "Размытие дальних строк": "離れた行をぼかす",
+  "Сила размытия": "ぼかしの強さ",
+  "Свечение активной строки": "現在の行を光らせる",
+  "Яркость строки": "行の明るさ",
+  "Эффекты слов": "単語のエフェクト",
+  "Подсветка по словам": "単語ごとにハイライト",
+  "Заливка": "塗りつぶし",
+  "Свечение": "光彩",
+  "Импульс": "パルス",
+  "Подъём": "浮き上がり",
+  "Волна букв": "文字の波",
+  "Чёткая заливка": "くっきりとした塗り",
+  "Резкость": "フォーカス",
+  "Отскок": "跳ね返り",
+  "Печать": "タイピング",
+  "Блик": "きらめき",
+  "Из-за маски": "マスクから表示",
+  "Сдвиг контуров": "輪郭のずれ",
+  "Волна слов": "単語の波",
+  "Чернила": "インク",
+  "Растяжение": "引き伸ばし",
+  "Эхо": "エコー",
+  "Движение слов": "単語の動き",
+  "Сила эффекта": "効果の強さ",
+  "Скорость импульса": "パルスの速さ",
+  "Мягкость заливки": "塗りの柔らかさ",
+  "Движение и масштаб слов": "単語を動かして拡大・縮小",
+  "Амплитуда движения": "動きの幅",
+  "Свечение слов": "再生中の単語を光らせる",
+  "Яркость свечения": "光の明るさ",
+  "Скорость импульса меняет отклик эффекта. Начало и конец слова задаёт текст песни.": "パルスの速さで効果の反応が変わります。各単語の開始と終了は歌詞の時間情報に従います。",
+  "Общие настройки": "一般設定",
+  "Плавный переход на весь экран": "全画面に滑らかに切り替える",
+  "Уменьшить движение": "動きを減らす",
+  "DRP также учитывает системное ограничение анимации.": "DRP はシステムの「動きを減らす」設定にも従います。",
+  "Обновления": "アップデート",
+  "Проверить": "確認",
+  "Обновить": "更新",
+  "Обновить ↗": "更新 ↗",
+  "Режим обновлений": "更新方法",
+  "С уведомлением": "通知する",
+  "Вручную": "手動",
+  "Проверь, вышла ли новая версия.": "新しいバージョンがあるか確認できます。",
+  "Быстрые стили": "クイックスタイル",
+  "Оригинал": "オリジナル",
+  "Микс": "ミックス",
+  "Фото": "フォト",
+  "Призма": "プリズム",
+  "Лаунж": "ラウンジ",
+  "Орбита": "オービット",
+  "Меняются обложка, кнопки, фон панели и шкала. Положение плеера и текст сохраняются.": "ジャケット、ボタン、パネルの背景、シークバーのデザインが変わります。プレーヤーの位置と歌詞はそのままです。",
+  "Отменить примерку": "試したスタイルを元に戻す",
+  "Нижняя панель": "下部パネル",
+  "Добавляй кнопки и перетаскивай их в любое место окна. Меняй подписи, шрифты и цвета.": "ボタンを追加し、ウィンドウ内の好きな位置にドラッグできます。ラベル、フォント、色も変更できます。",
+  "Вернуть стандартную панель": "標準の操作パネルに戻す",
+  "Боковые элементы внизу": "下部パネルの左右に操作ボタンを表示",
+  "В макетах с нижней панелью вернёт источник, сдвиг, лайк и громкость.": "下部パネル付きのレイアウトで、歌詞の取得元、タイミング、お気に入り、音量を表示します。",
+  "Расположение управления": "操作パネルの配置",
+  "Как в сервисе": "サービスと同じ",
+  "Кинотеатр": "シネマ",
+  "У обложки": "ジャケット横",
+  "Только текст": "歌詞のみ",
+  "Крупный план": "クローズアップ",
+  "Под обложкой": "ジャケット下",
+  "Монохром": "モノクロ",
+  "Порядок кнопок": "ボタンの順序",
+  "Перемешивание": "シャッフル再生",
+  "Повтор": "リピート",
+  "Передвинуть влево": "左に移動",
+  "Передвинуть вправо": "右に移動",
+  "Перетащи кнопку или выбери её и используй стрелки.": "ボタンをドラッグするか、選択して矢印で移動します。",
+  "Исходный порядок": "標準の順序に戻す",
+  "Вид обложки": "ジャケットのスタイル",
+  "Альбом": "アルバム",
+  "Круг": "円形",
+  "Винил": "レコード",
+  "Снимок": "スナップ写真",
+  "Плитка": "タイル",
+  "Скругление углов": "角の丸み",
+  "Центр диска": "ディスクの中央部分",
+  "Вращать во время музыки": "再生中に回転",
+  "Время оборота": "1回転の時間",
+  "Свет вокруг обложки": "ジャケットの光彩",
+  "Размер в макетах с нижней панелью": "下部パネル付きレイアウトのジャケットサイズ",
+  "Показывать альбом": "アルバムを表示",
+  "Показывать исполнителя": "アーティストを表示",
+  "Панель управления": "操作パネル",
+  "Без фона": "背景なし",
+  "Стекло": "ガラス",
+  "Капсула": "カプセル",
+  "Дымка": "ミスト",
+  "Рамка": "フレーム",
+  "Ореол": "光の輪",
+  "Кнопки плеера": "プレーヤーのボタン",
+  "Классика": "クラシック",
+  "Контур": "アウトライン",
+  "Акцент": "アクセント",
+  "Квадрат": "スクエア",
+  "Тушь": "墨",
+  "Перламутр": "パール",
+  "Размер значков": "アイコンのサイズ",
+  "Показывать кнопку «Стоп»": "停止ボタンを表示",
+  "Точка": "ドット",
+  "Штрихи": "目盛り",
+  "Сияние": "輝き",
+  "Кассета": "カセット",
+  "Градиент": "グラデーション",
+  "Бусины": "ビーズ",
+  "Курсор": "針",
+  "Две линии": "二重線",
+  "Толщина перемотки": "シークバーの太さ",
+  "Яркость остатка": "未再生部分の明るさ",
+  "Частота делений": "目盛りの密度",
+  "Время под курсором": "カーソル位置の時間を表示",
+  "Справа от шкалы": "バー右側の表示",
+  "Авто": "自動",
+  "Остаток": "残り時間",
+  "Длина": "曲の長さ",
+  "Проценты": "パーセント",
+  "Уменьшать обложку на паузе": "一時停止中はジャケットを縮小",
+  "Фон из цветов обложки": "ジャケットの色を背景に使う",
+  "Геометрия панели": "パネルの配置",
+  "Ширина панели": "パネルの幅",
+  "Расстояние между кнопками": "ボタンの間隔",
+  "Отступ снизу": "下部の余白",
+  "Размер времени": "時間表示のサイズ",
+  "Скрывать при бездействии": "操作していないときは非表示",
+  "Скрывать через": "非表示までの時間",
+  "Ширина, расстояния и отступы действуют в макетах с нижней панелью.": "幅、間隔、余白は下部パネル付きのレイアウトに適用されます。",
+  "Фон панели": "パネルの背景",
+  "Внутренний отступ": "内側の余白",
+  "Скругление панели": "パネルの角の丸み",
+  "Яркость рамки": "枠線の明るさ",
+  "Цвет фона и времени можно выбрать в разделе «Цвета».": "背景と時間表示の色は「カラー」で選べます。",
+  "Синхронизация": "同期",
+  "Сдвиг текста для этого трека": "この曲の歌詞のタイミング",
+  "Плюс показывает слова раньше, минус — позже.": "プラスで歌詞が早く、マイナスで遅く表示されます。",
+  "Вернуть исходный сдвиг": "タイミングをリセット",
+  "Для этого трека": "この曲の設定",
+  "Сохранённый текст": "保存した歌詞",
+  "Чтобы вернуться к поиску, открой «Лирика» и нажми «Вернуть исходный текст».": "再検索するには「歌詞」を開き、「元の歌詞に戻す」を選択してください。",
+  "Автовыбор": "自動選択",
+  "Найти заново": "再検索",
+  "Искать до первого совпадения": "検索の終了条件",
+  "Режим поиска": "検索モード",
+  "По словам": "単語ごとに同期",
+  "По строкам": "行ごとに同期",
+  "Любой текст": "すべての歌詞",
+  "Ищем разметку по словам. Если её нет, оставляем лучшую найденную версию.": "単語ごとの時間情報を探し、最適な歌詞を表示します。",
+  "Предпочитать текст без цензуры": "伏せ字のない歌詞を優先",
+  "Если слова скрыты звёздочками, продолжим поиск. Вручную можно выбрать любую найденную версию.": "伏せ字がある場合は検索を続けます。見つかった歌詞はどれでも手動で選べます。",
+  "Источники · сверху вниз": "取得元（上から順に検索）",
+  "Возможна синхронизация по словам": "単語単位の同期に対応",
+  "Локальная версия": "ローカル版",
+  "Поднять": "上に移動",
+  "Опустить": "下に移動",
+  "YouLy+ · разметка TTML": "YouLy+ · TTML の時間情報",
+  "Тексты Spotify, включая Musixmatch": "Spotify の歌詞（Musixmatch を含む）",
+  "Сначала Musixmatch через Spotify": "Spotify 経由の Musixmatch を優先",
+  "Включи Spotify в списке ниже, чтобы искать тексты Musixmatch.": "Musixmatch の歌詞を探すには、下の一覧で Spotify をオンにしてください。",
+  "Если у Musixmatch есть синхронизация, «Авто» выберет её даже при наличии другой версии по словам. Иначе действует обычный порядок.": "「自動」では、単語同期の歌詞が他にあっても、時間情報付きの Musixmatch の歌詞を優先します。なければ通常の順序で検索します。",
+  "Через Spotify": "Spotify 経由",
+  "Проверить Musixmatch": "Musixmatch を確認",
+  "Текст, строки и слова из Lyricsfile": "Lyricsfile の歌詞（同期なし・行単位・単語単位）",
+  "Разметка сообщества · TTML": "コミュニティ作成の時間情報 · TTML",
+  "WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.": "WORD は単語単位の同期に対応している印です。取得元の名前をクリックして、個別に検索したり歌詞を選んだりできます。",
+  "Вернуть исходный порядок": "標準の順序に戻す",
+  "Открыть в браузере": "ブラウザで開く",
+  "Найти песню": "曲を探す",
+  "Данные": "データ",
+  "Поиск использует название, исполнителя, альбом и длительность. Unison может получить ID Spotify. Личные правки и локальные файлы остаются на устройстве.": "検索には曲名、アーティスト、アルバム、曲の長さを使います。Unison に Spotify の曲 ID を送る場合があります。編集内容とローカルファイルは端末内にのみ保存されます。",
+  "Сейчас играет": "再生中",
+  "Свой текст": "自分の歌詞",
+  "Источник текста": "歌詞の取得元",
+  "Выбор источника": "取得元の選択",
+  "Автоматический выбор текста": "歌詞を自動選択",
+  "Лучший вариант": "最適な歌詞",
+  "Проверить все источники": "すべての取得元を確認",
+  "Настроить": "設定",
+  "Редактирование и импорт": "編集とインポート",
+  "Текст текущей песни": "再生中の曲の歌詞",
+  "На 100 мс раньше": "100ミリ秒早く",
+  "На 100 мс позже": "100ミリ秒遅く",
+  "Из файла": "ファイルを読み込む",
+  "Из текущего": "現在の歌詞を使う",
+  "Скачать .lrc": ".lrc をダウンロード",
+  "Сохранить для трека": "この曲に保存",
+  "Вернуть исходный текст": "元の歌詞に戻す",
+  "Выбери строку и нажми «Время трека», чтобы поставить метку. Файлы LRC, TXT, TTML и YRC до 500 КБ можно перетащить в поле. Твои правки хранятся на устройстве и имеют приоритет.": "行を選び「再生時間」をクリックすると、時刻を挿入できます。500 KB 以下の LRC、TXT、TTML、YRC ファイルをここにドロップできます。編集内容は端末に保存され、優先して表示されます。",
+  "Таких настроек нет": "一致する設定がありません",
+  "Твои профили оформления": "自分のデザインプロフィール",
+  "Текст, подсветка, фон и кнопки": "歌詞、ハイライト、背景、ボタン",
+  "Доступные версии текста": "利用できる歌詞",
+  "Оформление": "外観",
+  "Тема, шрифт и расположение строк": "テーマ、フォント、行の配置",
+  "Прокрутка строк и подсветка слов": "行のスクロールと単語のハイライト",
+  "Кнопки, перемотка, обложка и синхронизация": "ボタン、シークバー、ジャケット、同期",
+  "Проверяю версию…": "バージョンを確認中…",
+  "Язык интерфейса DRP Lyrics": "DRP Lyrics の表示言語",
+  "Твоя статистика": "あなたの統計",
+  "Время с открытым текстом на этом компьютере": "このパソコンで歌詞を表示した時間",
+  "Чт": "木",
+  "Пт": "金",
+  "Сб": "土",
+  "Вс": "日",
+  "Пн": "月",
+  "Вт": "火",
+  "Ср": "水",
+  "Открой текст и включи песню, чтобы начать.": "歌詞を開いて曲を再生すると、記録が始まります。",
+  "Здесь появятся исполнители.": "よく聴くアーティストがここに表示されます。",
+  "Название изменено только на этот сеанс.": "タイトルの変更は今回のみ有効です。",
+  "Вернуть в боковую панель (Esc)": "サイドバーに戻す（Esc）",
+  "мс": "ミリ秒",
+  "Spotify не смог сохранить изменения на этом устройстве.": "Spotify でこの端末に変更を保存できませんでした。",
+  "Анимация отключена в настройках движения системы.": "システム設定によりアニメーションが無効になっています。",
+  "Включён режим «Уменьшить движение».": "「動きを減らす」がオンです。",
+  "Переходы выключены. Строки меняются сразу.": "切り替え効果がオフのため、行がすぐに切り替わります。",
+  "Переместить плеер влево": "プレーヤーを左に移動",
+  "Поиск": "検索",
+  "Результаты по всем разделам": "すべてのセクションの検索結果",
+  "Черновик ещё не сохранён.": "下書きはまだ保存されていません。",
+  "Выбери строку песни с одной меткой времени или без неё.": "時刻が1つだけ、または時刻のない歌詞の行を選んでください。",
+  "Текст слишком большой.": "歌詞が長すぎます。",
+  "Время строки": "行の時刻",
+  "Введи от 1 до 3000 строк.": "1～3,000行で入力してください。",
+  "Есть строки без времени. Добавь метки ко всем строкам или убери их у всех.": "時刻がない行があります。すべての行に時刻を付けるか、すべての時刻を削除してください。",
+  "Текст сохранён на этом устройстве.": "歌詞をこの端末に保存しました。",
+  "Восстановлен исходный текст.": "元の歌詞に戻しました。",
+  "Выбери файл LRC, TXT, TTML или YRC.": "LRC、TXT、TTML、YRC のいずれかのファイルを選んでください。",
+  "Выбери файл до 500 КБ.": "500 KB 以下のファイルを選んでください。",
+  "В файле должно быть от 1 до 3000 строк.": "ファイルの行数は1～3,000行にしてください。",
+  "Не удалось прочитать файл.": "ファイルを読み込めませんでした。",
+  "Скачать .txt": ".txt をダウンロード",
+  "Заменить черновик текущим текстом песни?": "下書きを現在の歌詞で置き換えますか？",
+  "Пуск / пауза": "再生 / 一時停止",
+  "Любимые треки": "お気に入りの曲",
+  "Вкл. / выкл. звук": "ミュート / 解除",
+  "Назад на 5 секунд": "5秒戻る",
+  "Вперёд на 5 секунд": "5秒進む",
+  "Назад на 10 секунд": "10秒戻る",
+  "Вперёд на 10 секунд": "10秒進む",
+  "Назад на 30 секунд": "30秒戻る",
+  "Вперёд на 30 секунд": "30秒進む",
+  "К началу трека": "曲の先頭に戻る",
+  "Предыдущая строка": "前の行",
+  "Повторить строку": "この行をもう一度再生",
+  "Следующая строка": "次の行",
+  "Тише на 5 %": "音量 −5%",
+  "Громче на 5 %": "音量 +5%",
+  "Громкость 50 %": "音量 50%",
+  "Сдвиг текста −100 мс": "歌詞のオフセット −100ミリ秒",
+  "Сдвиг текста +100 мс": "歌詞のオフセット +100ミリ秒",
+  "Сбросить сдвиг": "タイミングをリセット",
+  "Править текст": "歌詞を編集",
+  "Движение строк": "行の動き",
+  "Галерея стилей": "スタイルギャラリー",
+  "Переместить обложку": "ジャケットを移動",
+  "Открыть редактор": "エディターを開く",
+  "Полный экран": "全画面",
+  "Закрыть плеер": "プレーヤーを閉じる",
+  "Плоский": "フラット",
+  "Ободок": "縁取り",
+  "Объём": "浮き出し",
+  "Вдавленный": "くぼみ",
+  "Строка ↑": "行 ↑",
+  "Ещё раз": "もう一度",
+  "Строка ↓": "行 ↓",
+  "Панель": "操作パネル",
+  "Увеличь окно для свободной расстановки кнопок.": "ボタンを自由に配置するには、ウィンドウを広げてください。",
+  "Своя раскладка": "カスタムレイアウト",
+  "Изменить раскладку": "レイアウトを編集",
+  "Источник": "取得元",
+  "Углы": "角",
+  "Нет треков для показа": "表示できる曲がありません",
+  "Очередь Spotify пуста или недоступна.": "Spotify の再生待ちリストが空か、利用できません。",
+  "Композиция": "曲",
+  "Время": "時間",
+  "Выбери трек в Spotify": "Spotify で曲を選択",
+  "Нет текста": "歌詞なし",
+  "Обычный текст": "同期なしの歌詞",
+  "Нет совпадения": "該当なし",
+  "Сервис недоступен": "サービスを利用できません",
+  "Лимит запросов": "リクエスト上限",
+  "Проверить отдельно": "個別に確認",
+  "В очереди": "待機中",
+  "Идёт поиск…": "検索中…",
+  "Открыть песню": "曲を開く",
+  "Выключен": "オフ",
+  "Поиск…": "検索中…",
+  "Выбран": "選択中",
+  "Лимит": "上限",
+  "Ошибка": "エラー",
+  "Недоступен": "利用不可",
+  "Включи в разделе «Источники»": "「取得元」でオンにしてください",
+  "Проверено": "確認済み",
+  "из": "/",
+  "Найдено": "見つかった件数",
+  "Через": "経由",
+  "Загруженный файл": "読み込んだファイル",
+  "Своя версия в приоритете. Другой источник можно просмотреть без удаления правок.": "自分の歌詞を優先します。編集内容を削除せずに、他の取得元の歌詞も確認できます。",
+  "Выбрано вручную": "手動で選択",
+  "Ищем другие версии": "別の歌詞を検索中",
+  "Ищем текст песни…": "歌詞を検索中…",
+  "Не удалось получить текст.": "歌詞を取得できませんでした。",
+  "Текст не найден.": "歌詞が見つかりませんでした。",
+  "Можно повторить поиск или добавить файл во вкладке «Лирика».": "もう一度検索するか、「歌詞」タブでファイルを追加してください。",
+  "Добавь текст во вкладке «Лирика».": "「歌詞」タブで歌詞を追加してください。",
+  "Локальные записи не отправляются в сеть.": "ローカルの曲はネット上に送信されません。",
+  "Поиск текстов выключен.": "歌詞の検索はオフです。",
+  "Включи хотя бы один источник.": "取得元を1つ以上オンにしてください。",
+  "Ждём название и исполнителя…": "曲名とアーティストの情報を待っています…",
+  "Подойдёт первая версия с метками строк или слов.": "行か単語ごとに同期された、最初の歌詞を使います。",
+  "Показываем первый доступный текст, даже без таймкодов.": "同期されていなくても、最初に見つかった歌詞を表示します。",
+  "Своя версия": "自分のバージョン",
+  "Сравниваем источники…": "取得元を比較中…",
+  "Сегодня": "今日",
+  "трек": "曲",
+  "трека": "曲",
+  "запуск": "回再生",
+  "запуска": "回再生",
+  "запусков": "回再生",
+  "строка": "行",
+  "строки": "行",
+  "день": "日",
+  "дня": "日",
+  "дней": "日",
+  "подряд": "連続",
+  "Предыдущее оформление восстановлено.": "以前のデザインに戻しました。",
+  "Переименовать": "名前を変更",
+  "Настройки профиля сохранятся.": "プロフィールの設定はそのまま残ります。",
+  "В профиль войдут текущие настройки оформления.": "現在のデザイン設定をプロフィールに保存します。",
+  "Скопируй выделенный код. В нём только оформление.": "選択したコードをコピーしてください。含まれるのはデザイン設定だけです。",
+  "Не удалось прочитать профиль. Проверь, что код скопирован полностью.": "プロフィールを読み込めませんでした。コード全体をコピーしたか確認してください。",
+  "Профиль применён. Чтобы оставить копию, нажми «Создать свой профиль».": "プロフィールを適用しました。コピーを残すには「プロフィールを作成」を選んでください。",
+  "Отменить": "取り消す",
+  "Прежняя версия профиля восстановлена.": "プロフィールを以前の状態に戻しました。",
+  "Профиль удалён.": "プロフィールを削除しました。",
+  "Вернуть": "復元",
+  "Профиль восстановлен.": "プロフィールを復元しました。",
+  "Введи название стиля.": "スタイル名を入力してください。",
+  "Это имя уже занято. Выбери другое.": "この名前は使われています。別の名前を選んでください。",
+  "Профиль переименован.": "プロフィール名を変更しました。",
+  "Сохранено 32 стиля. Удали один, чтобы добавить новый.": "スタイルは32件までです。新しく追加するには1件削除してください。",
+  "Сохраним твои кнопки и их позиции. Меняются обложка, фон панели и шкала.": "ボタンと位置はそのままです。ジャケット、パネルの背景、シークバーが変わります。",
+  "Одно начертание": "太さは1種類",
+  "Вес": "太さ",
+  "Для этого шрифта доступен вес до": "このフォントの最大ウェイト",
+  "Воспроизвести": "再生",
+  "Вернуться в окно (F)": "全画面を終了（F）",
+  "Для выхода из полного экрана нажми Esc.": "全画面を終了するには Esc キーを押してください。",
+  "Spotify не разрешил полный экран. Текст остаётся открытым в окне.": "Spotify で全画面表示が許可されていません。歌詞はウィンドウに表示したままです。",
+  "Полный экран недоступен. Текст остаётся открытым в окне.": "全画面表示を利用できません。歌詞はウィンドウに表示したままです。",
+  "Развернуть DRP Lyrics": "DRP Lyrics を拡大",
+  "Повтор трека": "1曲リピート",
+  "Повтор включён": "リピートオン",
+  "Выбери файл до 500 КБ": "500 KB 以下のファイルを選んでください",
+  "Трек сменился. Выбери файл заново.": "曲が変わりました。ファイルを選び直してください。",
+  "Проверь формат и содержимое файла.": "ファイルの形式と内容を確認してください。",
+  "Не удалось прочитать файл": "ファイルを読み込めませんでした",
+  "Загружаю трек…": "曲を読み込み中…",
+  "Выбери трек": "曲を選択",
+  "Добавить в любимые треки": "「お気に入りの曲」に追加",
+  "Выбери песню в Spotify.": "Spotify で曲を選んでください。",
+  "Первый голос": "ボーカル1",
+  "Второй голос": "ボーカル2",
+  "Вместе": "一緒に",
+  "Для этой песни пока нет текста.": "この曲の歌詞はまだありません。",
+  "Проверяем при запуске и каждые 15 минут. Обновляем в фоне, когда редактор закрыт.": "起動時と15分ごとに確認し、エディターが閉じているときにバックグラウンドで更新します。",
+  "Проверяем при запуске и каждые 15 минут. Ты решаешь, когда обновить.": "起動時と15分ごとに確認します。更新するタイミングは自分で選べます。",
+  "Фоновая проверка выключена. Нажми «Проверить», когда будешь готов.": "自動確認はオフです。「確認」をクリックするとチェックできます。",
+  "Установщик запускается вручную.": "インストーラーは手動で起動してください。",
+  "Проверка по запросу.": "手動で確認します。",
+  "Сохрани или отмени изменения панели перед обновлением.": "更新前にパネルの変更を保存するか破棄してください。",
+  "Сохрани или сбрось черновики текста перед обновлением.": "更新前に歌詞の下書きを保存するか破棄してください。",
+  "Сначала сохрани настройки. Есть несохранённые изменения.": "未保存の変更があります。先に設定を保存してください。",
+  "Заверши редактирование перед обновлением.": "更新前に編集を終えてください。",
+  "Закрой мини-окно перед обновлением.": "更新前にミニウィンドウを閉じてください。",
+  "Выйди из полноэкранного режима перед обновлением.": "更新前に全画面表示を終了してください。",
+  "Обновление отложено до возвращения в плеер.": "プレーヤーに戻るまで更新を保留します。",
+  "Доступна версия": "新しいバージョン",
+  "Доступна": "更新あり",
+  "Версия": "バージョン",
+  "ещё распространяется. Проверь через несколько минут.": "は配信準備中です。数分後にもう一度確認してください。",
+  "Перезагрузить Spotify": "Spotify を再読み込み",
+  "Обновим после закрытия плеера и редактора.": "プレーヤーとエディターを閉じると更新します。",
+  "Можно обновить без перезапуска Spotify.": "Spotify を再起動せずに更新できます。",
+  "Установлена актуальная версия.": "最新バージョンを使用中です。",
+  "Установленная версия новее опубликованной.": "インストール済みのバージョンが公開版より新しくなっています。",
+  "Повторить": "再試行",
+  "Не удалось проверить версию. Проверь подключение к GitHub.": "バージョンを確認できませんでした。GitHub への接続を確認してください。",
+  "Загружаю и проверяю": "ダウンロードと検証を実行中",
+  "Не удалось загрузить проверенную сборку. Версия": "検証済みのビルドを読み込めませんでした。バージョン",
+  "работает. Сохрани правки перед перезагрузкой.": "で動作中です。再読み込みの前に変更を保存してください。",
+  "DRP Lyrics · обновление отложено. Текущая версия сохранена.": "DRP Lyrics · 更新を保留し、現在のバージョンを維持しました。",
+  "Не удалось восстановить DRP. Перезагрузи интерфейс Spotify.": "DRP を復元できませんでした。Spotify を再読み込みしてください。",
+  "DRP Lyrics · ошибка запуска. Восстановлена версия": "DRP Lyrics · 起動に失敗しました。復元したバージョン",
+  "DRP Lyrics обновлён до": "DRP Lyrics を更新しました ·",
+  "Не удалось показать видео в DRP. Оно осталось в плеере Spotify.": "DRP で動画を表示できませんでした。Spotify プレーヤーで引き続き視聴できます。",
+  "Загружаю видео…": "動画を読み込み中…",
+  "Не удалось открыть видео. Попробуй WebM (VP9) или MP4 (H.264).": "動画を開けませんでした。WebM（VP9）か MP4（H.264）をお試しください。",
+  "Воспроизведение остановлено. Нажми «Файл», чтобы повторить.": "再生が停止しました。「ファイル」を選んでもう一度お試しください。",
+  "Клип": "ミュージックビデオ",
+  "Для этого трека выбрана обложка.": "この曲にはジャケットが選択されています。",
+  "Пауза и перемотка следуют за треком. Сдвиг меняет только время видео.": "一時停止とシークは曲に連動します。オフセットで変わるのは動画のタイミングだけです。",
+  "Клип Spotify появится после закрытия меню.": "メニューを閉じると Spotify の動画が表示されます。",
+  "В Spotify открой «Сейчас играет» и выбери «Переключиться на видеорежим». Затем вернись в DRP.": "Spotify の「再生中」で「動画に切り替え」を選択し、DRP に戻ってください。",
+  "Вписать": "全体を表示",
+  "Выбери непустой файл MP4, M4V, WebM или OGV.": "空でない MP4、M4V、WebM、OGV ファイルを選んでください。",
+  "Включи клип в «Сейчас играет» и снова открой DRP.": "「再生中」でミュージックビデオを再生してから DRP を開き直してください。",
+  "Без перехода": "切り替え効果なし",
+  "Без подсветки": "ハイライトなし",
+  "Подсветка выключена. Выбранный эффект сохранён.": "ハイライトはオフです。選択した効果は保存されています。",
+  "Движение ограничено. Работает обычная подсветка.": "動きを減らす設定のため、通常のハイライトを使います。",
+  "Интервал доступен для переходов с задержкой между строками.": "遅延は行ごとに時間差のある切り替えで設定できます。",
+  "Перенести настройки на другую сторону": "設定を反対側に移動",
+  "Перенести на другую сторону": "反対側に移動",
+  "Открыть панель": "パネルを開く",
+  "Перетащи кнопку мышью. Стрелки сдвигают её на 1 пиксель, с Shift — на 10.": "ボタンをマウスでドラッグできます。矢印キーで1ピクセル、Shift＋矢印キーで10ピクセルずつ移動します。",
+  "Выбранная кнопка": "選択中のボタン",
+  "＋ Добавить": "＋ 追加",
+  "Вернуть в ряд": "列に戻す",
+  "Удалить": "削除",
+  "Действие": "操作",
+  "Подпись": "ラベル",
+  "Пусто — значок": "空欄でアイコンを表示",
+  "Цвет": "色",
+  "Фон": "背景",
+  "Цвет фона": "背景色",
+  "Время и перемотка": "時間とシーク",
+  "Полоса": "バー",
+  "Не удалось сохранить панель на этом устройстве.": "この端末にパネルを保存できませんでした。",
+  "Вставь текст песни или перетащи файл сюда\n\nПо строкам\n[00:12.30] Первая строка\n[00:15.10] Вторая строка\n\nПо словам\n[00:12.30] <00:12.30>Первое <00:12.70>слово": "歌詞を貼り付けるか、ファイルをここにドロップしてください\n\n行ごとに同期\n[00:12.30] 1行目\n[00:15.10] 2行目\n\n単語ごとに同期\n[00:12.30] <00:12.30>最初の<00:12.70>単語",
+  "Профиль сохранён на этом устройстве.": "プロフィールをこの端末に保存しました。",
+  "Нажми, чтобы изменить название": "クリックして名前を変更",
+  "Выбрать источник текста": "歌詞の取得元を選択",
+  "Перетащи плеер вправо": "プレーヤーを右にドラッグ",
+  "Перетащи плеер влево": "プレーヤーを左にドラッグ",
+  "Обновление DRP Lyrics": "DRP Lyrics のアップデート",
+  "Позже": "あとで",
+  "Скачать ↗": "ダウンロード ↗",
+  "Применяется сразу": "すぐに反映",
+  "В такт вокалу": "ボーカルに同期",
+  "YRC и LRC": "YRC と LRC",
+  "разметка TTML": "TTML の時間情報",
+  "слоги, бэк-вокал и дуэты": "音節、コーラス、デュエット",
+  "Разметка сообщества": "コミュニティ作成の時間情報",
+  "Есть пропуски": "一部の単語が欠けています",
+  "Ожидание": "待機中",
+  "Автоматически": "自動",
+  "Ищем другую версию…": "別の歌詞を検索中…",
+  "Ищем другие версии…": "他の歌詞を検索中…",
+  "Для контраста показан белый цвет. Твой выбор сохранён.": "読みやすいように白で表示しています。選択した色は保存されています。",
+  "Для контраста показан чёрный цвет. Твой выбор сохранён.": "読みやすいように黒で表示しています。選択した色は保存されています。",
+  "Свой текст в приоритете": "自分の歌詞を優先",
+  "Клавиша": "キーキャップ",
+  "Мята": "ミント",
+  "Скоба": "かっこ",
+  "Хром": "クローム",
+  "Диагональ": "斜線",
+  "Плитки": "タイル",
+  "Линейка": "定規",
+  "Ромб": "ひし形",
+  "Три линии": "三重線",
+  "Спектр": "スペクトル",
+  "Предпросмотр": "プレビュー",
+  "Карточка": "カード",
+  "Мини-окно": "ミニウィンドウ",
+  "Закрыть предпросмотр": "プレビューを閉じる",
+  "Предпросмотр карточки": "カードをプレビュー",
+  "Изменить и переместить": "編集・移動",
+  "Яндекс Музыка ↗": "Yandex Music ↗",
+  "Звук ↗": "Zvuk ↗",
+  "VK Музыка ↗": "VK Music ↗",
+  "VK Музыка": "VK Music",
+  "Текст из описания автора": "アーティストが説明欄に載せた歌詞",
+  "По нажатию": "クリック時",
+  "Найти текст": "歌詞を探す",
+  "Ссылка": "リンク",
+  "Ссылка на трек SoundCloud": "SoundCloud の曲のリンク",
+  "Нажми SoundCloud в «Лирике». DRP проверит ссылку через MusicBrainz и по названию трека. Слова появятся, если автор добавил их в описание. Можно также указать ссылку вручную.": "「歌詞」で SoundCloud をクリックすると、DRP が MusicBrainz と曲名から公開リンクを探します。アーティストが説明欄に歌詞を載せていれば表示されます。リンクの手動入力もできます。",
+  "Убрать ссылку": "リンクを削除",
+  "Вставь публичную ссылку на трек SoundCloud.": "SoundCloud の曲の公開リンクを貼り付けてください。",
+  "Проверь название, исполнителя и наличие текста в описании.": "曲名とアーティストが合っているか、説明欄に歌詞があるか確認してください。",
+  "Ссылка сохранена для этого трека.": "この曲のリンクを保存しました。",
+  "К обложке": "ジャケットへ",
+  "Вернуться к обложке": "ジャケットに戻る",
+  "Загрузка клипа…": "ミュージックビデオを読み込み中…",
+  "Возврат к аудио…": "音声に切り替え中…",
+  "Клип не загрузился. Повтори попытку или включи его в Spotify.": "動画を読み込めませんでした。もう一度試すか、Spotify で動画に切り替えてください。",
+  "Обложка показана. Переключись на аудио в плеере Spotify.": "ジャケットを表示しました。Spotify プレーヤーで音声に切り替えてください。",
+  "Свернуть": "最小化",
+  "Музыка на двоих и не только": "友達と音楽を楽しもう",
+  "До 8 человек. Пригласи друзей прямо из Spotify или поделись кодом комнаты.": "最大8人まで参加できます。Spotify から直接友達を招待するか、ルームコードを共有しましょう。",
+  "Принимать приглашения": "招待を受け取る",
+  "Включи, чтобы входить в один клик. Работает до перезапуска DRP. Обоим нужна версия 0.31.0 или новее.": "オンにすると、DRP を再起動するまでワンクリックで参加できます。双方に DRP 0.31.0 以降が必要です。",
+  "Жду приглашений. Панель можно свернуть.": "招待を受け付けています。パネルを最小化しても受け取れます。",
+  "Через PeerJS и WebRTC. Приглашающий может видеть твой IP. Spotify не подтверждает личность отправителя.": "接続には PeerJS と WebRTC を使用します。招待者にあなたの IP アドレスが見える場合があります。Spotify は送信者の本人確認を行いません。",
+  "Этот адрес занят. Выключи приём на другом устройстве или используй код.": "このアドレスは使用中です。他の端末で招待の受け取りをオフにするか、コードを使ってください。",
+  "Приём недоступен. Попробуй ещё раз или используй код.": "招待を受け取れません。もう一度試すか、ルームコードを使ってください。",
+  "Приглашает слушать вместе": "「一緒に聴く」への招待",
+  "В комнате будут видны твои имя и фото. Музыка синхронизируется с ведущим. Принимай только ожидаемые приглашения.": "ルームでは名前と写真が表示され、再生がホストと同期します。心当たりのある招待だけを承認してください。",
+  "Отклонить": "辞退",
+  "Пригласить друзей": "友達を招待",
+  "Пригласить": "招待",
+  "Пригласить в комнату DRP": "DRP ルームに招待",
+  "Имя или ссылка на профиль Spotify": "名前または Spotify プロフィールのリンク",
+  "Другу нужно включить «Слушать вместе → Принимать приглашения». Приглашай только знакомых. Spotify не проверяет участников DRP.": "友達に「一緒に聴く → 招待を受け取る」をオンにしてもらってください。招待するのは信頼できる友達だけにしましょう。Spotify は DRP 参加者の本人確認を行いません。",
+  "Вставь ссылку на профиль друга или открой его профиль в Spotify.": "友達のプロフィールのリンクを貼り付けるか、Spotify でその人のプロフィールを開いてください。",
+  "Открытый профиль": "表示中のプロフィール",
+  "Загружаю друзей…": "友達を読み込み中…",
+  "Не доставлено. Проверь, включён ли приём у друга.": "招待が届きませんでした。友達が招待の受け取りをオンにしているか確認してください。",
+  "Уже есть активные приглашения. Подожди немного.": "すでに返事待ちの招待があります。少し待ってからもう一度お試しください。",
+  "Это твой профиль": "自分のプロフィールです",
+  "Доставлено · ждём ответа": "配信済み · 返事待ち",
+  "Приглашение истекло": "招待の有効期限が切れました",
+  "Отклонено": "辞退されました",
+  "Принято": "承認されました",
+  "Отправляю…": "送信中…",
+  "Твой профиль Spotify": "自分の Spotify プロフィール",
+  "Загружаю профиль…": "プロフィールを読み込み中…",
+  "Профиль недоступен": "プロフィールを取得できません",
+  "Создать комнату": "ルームを作成",
+  "Код комнаты DRP": "DRP ルームコード",
+  "Войти": "参加",
+  "Введи 6 символов кода DRP.": "6文字の DRP コードを入力してください。",
+  "В комнате видны имя и фото из Spotify. Плеер следует за ведущим, который делится треком и очередью. Для связи используются PeerJS и WebRTC. Участники могут видеть твой IP-адрес. Делись кодом только с друзьями.": "ルームには Spotify の名前と写真が表示されます。ホストの曲と再生待ちリストが共有され、再生が同期します。接続には PeerJS と WebRTC を使用します。他の参加者にあなたの IP アドレスが見える場合があります。コードは友達だけに共有してください。",
+  "Подключение…": "接続中…",
+  "Копировать": "コピー",
+  "Код скопирован": "コードをコピーしました",
+  "Выдели код и скопируй вручную.": "コードを選択し、手動でコピーしてください。",
+  "Поделись кодом с друзьями": "コードを友達と共有",
+  "Ведущий": "ホスト",
+  "Ты": "あなた",
+  "Слушатель": "リスナー",
+  "В такт с ведущим": "ホストと同期中",
+  "Могут управлять все": "全員が操作可能",
+  "Слушают": "参加者",
+  "Очередь пуста": "再生待ちの曲はありません",
+  "Правой кнопкой по треку в Spotify → В очередь DRP": "Spotify で曲を右クリック → DRP の再生待ちに追加",
+  "В очередь DRP": "DRP の再生待ちに追加",
+  "Ждём трек ведущего": "ホストの選曲を待っています",
+  "Управляет ведущий": "ホストが再生を操作",
+  "Выйти из комнаты": "ルームを退出",
+  "Завершить для всех": "全員のセッションを終了",
+  "Комната не найдена или заполнена. Проверь код DRP.": "ルームが見つからないか、満員です。DRP コードを確認してください。",
+  "Этот код уже занят. Создай комнату ещё раз.": "このコードは使用中です。もう一度ルームを作成してください。",
+  "Время подключения истекло. Проверь сеть и код комнаты.": "接続がタイムアウトしました。ネットワークとルームコードを確認してください。",
+  "Не удалось подключиться к PeerJS. Проверь сеть и доступность WebRTC.": "PeerJS に接続できませんでした。ネットワークと WebRTC が利用できるか確認してください。",
+  "Связь с комнатой потеряна. Подключись снова.": "ルームとの接続が切れました。もう一度参加してください。",
+  "Ведущий завершил сеанс или отключился.": "ホストがセッションを終了したか、接続が切れました。",
+  "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "Spotify でこの曲を開けませんでした。次の曲から同期を再開します。",
+  "Spotify не выполнил команду.": "Spotify で操作を実行できませんでした。",
+  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "ルームには WebRTC が必要です。Spotify デスクトップアプリのバージョンを確認してください。"
+}};
     const uiOriginals=new WeakMap();
     const uiAttributes=['title','aria-label','placeholder'];
     const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
-    const localized=s=>english?enUI(s):s;
-    function enUI(raw){
-      if(!raw||!/[а-яё]/i.test(raw))return raw;
-      const s=raw.trim();
-      if(Object.hasOwn(englishLabels,s))return raw.replace(s,()=>englishLabels[s]);
-      const parts=s.match(/^(Переименовать|Записать текущее оформление в|Удалить профиль|Применён стиль|Профиль) «(.*)»/);
-      if(parts){
-        const verbs={'Переименовать':'Rename','Записать текущее оформление в':'Overwrite','Удалить профиль':'Delete profile','Применён стиль':'Applied style','Профиль':'Updated profile'};
-        return verbs[parts[1]]+' “'+parts[2]+'”';
-      }
-      if(s.endsWith(' · Нажми, чтобы изменить название'))return s.replace(/Нажми, чтобы изменить название$/,'Click to rename');
-      if(s.startsWith('HEX · '))return 'HEX · '+enUI(s.slice(6));
-      if(s.includes(' Установщик запускается вручную.'))return enUI(s.split(' Установщик')[0])+' Run the installer manually.';
-      if(/^Доступна [\d.]+ /.test(s))return s.replace(/^Доступна ([\d.]+) (.*)$/,(_,v,msg)=>
-        'Available '+v+' '+(msg.startsWith('Распакуй')?'Extract the ZIP and open Install-DRP.cmd. Changes take effect next time Spotify starts.':
-        msg.startsWith('Для этого обновления')?'Save edits and reload Spotify to apply this update.':enUI(msg)));
-      if(/^Не удалось загрузить проверенную сборку/.test(s))return s.replace(/^.*Версия ([\d.]+) работает.*$/,'Could not load a verified build. Version $1 is running. Save edits before reloading.');
-      if(s.startsWith('DRP Lyrics · ошибка запуска. Восстановлена версия '))return s.replace('ошибка запуска. Восстановлена версия','launch failed. Restored version');
-      if(s.includes(' · '))return raw.split(' · ').map(enUI).join(' · ');
-      return raw.replace(/([−+\-]?\d+)(?:,(\d+))? (мс|с|мин|em)(?![а-я])/gi,(_,n,d,u)=>n+(d?'.'+d:'')+' '+({'мс':'ms','с':'s','мин':'min',em:'em'})[u])
-        .replace(/(\d+),(\d+) (em|px|%)/g,'$1.$2 $3')
-        .replace(/^(Проверено|Найдено) (\d+) из (\d+)$/,(_,k,i,n)=>enUI(k)+' '+i+' of '+n)
-        .replace(/^(\d+) из 24\..*$/,'$1 of 24. Drag buttons or use the arrow keys.')
-        .replace(/^Время строки /,'Line time ').replace('нажми «Сохранить».','click Save.')
-        .replace(/^Вес /,'Weight ').replace(/^Для этого шрифта доступен вес до /,'Maximum font weight ')
-        .replace(/^Найдено версий: /,'Versions found · ').replace(/^Через /,'Via ')
-        .replace(/^Видео · /,'Video · ').replace(/^Доступна версия /,'Version available ')
-        .replace(/^Загружаю и проверяю /,'Downloading and verifying ')
-        .replace(/^Версия ([\d.]+) ещё распространяется.*$/,'Version $1 is rolling out. Check again in a few minutes.')
-        .replace(/^DRP Lyrics обновлён до /,'DRP Lyrics updated to ');
+    // Additional phrases whose parts include names, version numbers or key hints.
+    const uiPhrases={
+      'Текущее и выбранное качество видео':['Current and selected video quality','Qualidade de vídeo atual e selecionada','現在の画質と選択した画質'],
+      'Ангел':['Angel','Anjo','Angel'],
+      'Плотность фона · Shift + клик по кнопке мини-окна в боковой панели для прозрачной карточки':[
+        'Background tint · Shift + click the mini window button in the sidebar for a see-through card',
+        'Opacidade do fundo · Shift + clique no botão da mini janela na barra lateral para um cartão transparente',
+        '背景の濃さ · サイドバーのミニウィンドウボタンを Shift キーを押しながらクリックするとカードが透過します'],
+      'Прозрачность фона':['Background transparency','Transparência do fundo','背景の透明度'],
+      'Сбросить размер и прозрачность':['Reset size and transparency','Redefinir tamanho e transparência','サイズと透明度をリセット'],
+      'Изменить размер мышью или стрелками':['Resize with the mouse or arrow keys','Redimensionar com o mouse ou as setas','マウスまたは矢印キーでサイズを変更'],
+      'Перетащи, чтобы переместить':['Drag to move','Arraste para mover','ドラッグして移動'],
+      'Перетащи, чтобы переместить окно':['Drag to move the window','Arraste para mover a janela','ドラッグしてウィンドウを移動'],
+      'Записать текущее оформление в':['Overwrite','Substituir o perfil','現在のデザインで上書き'],
+      'Удалить профиль':['Delete profile','Excluir perfil','プロフィールを削除'],
+      'Применён стиль':['Applied style','Estilo aplicado','スタイルを適用しました'],
+      'Профиль':['Updated profile','Perfil atualizado','プロフィールを更新しました'],
+      'Распакуй ZIP и открой Install-DRP.cmd. Обновление появится при следующем запуске Spotify.':[
+        'Extract the ZIP and open Install-DRP.cmd. Changes take effect next time Spotify starts.',
+        'Extraia o ZIP e abra Install-DRP.cmd. A atualização entra em vigor na próxima vez que você abrir o Spotify.',
+        'ZIP を展開し、Install-DRP.cmd を開いてください。次回 Spotify を起動すると更新が反映されます。'],
+      'Для этого обновления сохрани правки и перезагрузи интерфейс Spotify.':[
+        'Save edits and reload Spotify to apply this update.',
+        'Salve as alterações e recarregue o Spotify para aplicar a atualização.',
+        '変更を保存し、Spotify を再読み込みすると更新が反映されます。'],
+      'Перемещай кнопки мышью или стрелками.':['Drag buttons or use the arrow keys.','Arraste os botões ou use as setas.','ドラッグまたは矢印キーでボタンを移動できます。'],
+      'нажми «Сохранить».':['click Save.','clique em Salvar.','「保存」を押してください。'],
+      'Найдено версий':['Versions found','Versões encontradas','見つかったバージョン'],
+      'мин':['min','min','分'],'с':['s','s','秒']
+    };
+    const phraseIndex={en:0,pt:1,ja:2};
+    function localized(raw,code=uiLanguage){
+      if(code==='ru'||!raw||!/[а-яё]|\d,\d/i.test(raw))return raw;
+      const s=raw.trim(),labels=uiLabels[code];
+      const direct=labels[s]??uiPhrases[s]?.[phraseIndex[code]]??uiLabels.en[s];
+      if(typeof direct==='string')return raw.replace(s,()=>direct);
+      const tr=text=>localized(text,code);
+      const profile=s.match(/^(Переименовать|Записать текущее оформление в|Удалить профиль|Применён стиль|Профиль) «(.*)»/);
+      if(profile)return tr(profile[1])+' '+(code==='ja'?'「'+profile[2]+'」':'“'+profile[2]+'”');
+      if(s.endsWith(' · Нажми, чтобы изменить название'))return s.replace(/Нажми, чтобы изменить название$/,tr);
+      if(s.startsWith('HEX · '))return 'HEX · '+tr(s.slice(6));
+      if(s.endsWith(' Установщик запускается вручную.'))return tr(s.split(' Установщик')[0])+' '+tr('Установщик запускается вручную.');
+      const release=s.match(/^(Доступна|Версия|Не удалось загрузить проверенную сборку\. Версия) ([\d.]+) (.+)$/);
+      if(release)return tr(release[1])+' '+release[2]+' '+tr(release[3]);
+      const prefix=s.match(/^(Найдено версий|Время строки|Вес|Для этого шрифта доступен вес до|Через|Доступна версия|Загружаю и проверяю|DRP Lyrics обновлён до|DRP Lyrics · ошибка запуска\. Восстановлена версия):? (.+)$/);
+      if(prefix&&!prefix[2].includes(' · '))return tr(prefix[1])+' '+prefix[2];
+      if(s.includes(' · '))return raw.split(' · ').map(tr).join(' · ');
+      const count=s.match(/^(?:(Проверено|Найдено) )?(\d+) из (\d+)(?:\. (.+))?$/);
+      if(count)return (count[1]?tr(count[1])+' ':'')+count[2]+' '+tr('из')+' '+count[3]+(count[4]?'. '+tr(count[4]):'');
+      const unit=s.match(/^([−+\-]?\d+(?:,\d+)?) (мс|с|мин|em|px|%)$/);
+      if(unit)return (code==='pt'?unit[1]:unit[1].replace(',','.'))+' '+tr(unit[2]);
+      return raw;
     }
     // Update only changed text and accessible labels. Never replace elements, input values or focus.
     function translateNode(node){
@@ -5031,7 +7369,7 @@
       for(const key of element?uiAttributes:['text']){
         const value=element?node.getAttribute(key):node.data;
         if(!value)continue;
-        if(element&&key==='title'&&node.hasAttribute('data-choice')&&node.dataset.choice==='face')continue;
+        if(element&&(key==='title'&&node.dataset.choice==='face'||key==='aria-label'&&node.tagName==='SECTION'))continue;
         const cache=uiOriginals.get(node)||{};
         const prev=cache[key];
         const original=prev&&value===prev.rendered?prev.original:value;
@@ -5059,17 +7397,18 @@
     }):null;
     function setLanguage(code,save=false){
       languageObserver?.disconnect();
-      english=code==='en';
-      if(save)localWrite(languageKey,code);
-      host.setAttribute('lang',code);
+      uiLanguage=languageCode(code);
+      if(save)localWrite(languageKey,uiLanguage);
+      host.setAttribute('lang',uiLanguage);
       for(const btn of all('[data-language]')){
-        btn.setAttribute('aria-pressed',String(btn.dataset.language===code));
+        btn.setAttribute('aria-pressed',String(btn.dataset.language===uiLanguage));
         btn.onclick=()=>setLanguage(btn.dataset.language,true);
       }
-      if((english||save)&&document.createTreeWalker)translateTree(root);
-      if(english)languageObserver?.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttributes});
+      if((uiLanguage!=='ru'||save)&&document.createTreeWalker)translateTree(root);
+      if(uiLanguage!=='ru')languageObserver?.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttributes});
       if(save){
         together.language();syncReleaseLanguage();renderListening();refreshType();syncPanelIcons();
+        lastMeta='';lastControls=-Infinity;
         if(activePane!=='lyrics')setPane(activePane);
         if(editing){find.value='';selectPage('languages',false);}
       }
@@ -5087,8 +7426,8 @@
       wordSignature=signature;wordGeneration++;
       host.setAttribute('data-word-fx',quiet()?'fill':look.wordMotion);
       host.classList.toggle('no-sweep',!look.sweep);
-      host.style.setProperty('--feather',(look.wordEdge*.003)+'em');
-      host.style.setProperty('--feather-inner',(look.wordEdge*.0012)+'em');
+      host.style.setProperty('--feather',(look.wordEdge*.005)+'em');
+      host.style.setProperty('--feather-inner',(look.wordEdge*.0019)+'em');
     }
     function motionPanels(search=false){
       q('.motion-head').hidden=search;
@@ -5106,7 +7445,7 @@
       for(const b of all('[data-choice=wordMotion],[data-flag=glow],[data-flag=lift]'))b.disabled=!look.sweep;
       for(const [k,off] of Object.entries({
         speed:!look.lineMotion,motionPower:!look.lineMotion,stagger:!look.lineMotion||!motionsByName[look.motion].lag,
-        softness:!look.blur,lineGlowPower:!look.lineGlow,wordSpeed:!look.sweep,wordEdge:!look.sweep||['karaoke','typewriter'].includes(look.wordMotion),
+        softness:!look.blur,lineGlowPower:!look.lineGlow,wordSpeed:!look.sweep,wordEdge:!look.sweep||look.wordMotion==='typewriter',
         wordPower:!look.sweep,glowPower:!look.sweep||!look.glow,liftPower:!look.sweep||!look.lift
       })){
         const el=q('[data-range='+k+']');
@@ -5131,7 +7470,7 @@
       const next=btn.dataset.modeTab;
       stopPreview();stopSelection();motionPage=next;
       motionPanels();motionStatus();
-      q('.drawer-scroll').scrollTop=0;
+      jumpDesign('motion');
       if(next==='words')previewWords();else previewMotion();
       const panel=q('[data-motion-panel='+next+']');
       if(!quiet())panel.animate?.([{opacity:.4,translate:next==='words'?'8px 0':'-8px 0'},{opacity:1,translate:'0 0'}],
@@ -5172,7 +7511,7 @@
       const fx=quiet()?'fill':look.wordMotion;
       const wave=fx==='wave'&&look.lift&&elapsed>0;
       const p=clamp(Math.round(1000*elapsed/duration)/10,0,100);
-      const moving=wave||elapsed>-55&&elapsed<duration+180;
+      const moving=wave||elapsed>0&&elapsed<duration+180;
       if(w.generation===wordGeneration&&w.percent===p&&(!moving&&!w.moving||t===w.t))return;
       w.t=t;w.generation=wordGeneration;w.percent=p;w.moving=moving;
       const el=w.el,style=el.style;
@@ -5188,13 +7527,13 @@
           style.setProperty('--slice-right',100*(rtl?stops[j]:1-stops[j+1])+'%');
         }
       }
-      const sharp=fx==='typewriter'||fx==='karaoke';
+      const sharp=fx==='typewriter';
       const em=sharp?0:Number(((edge*.0075-.375)*look.wordEdge/100).toFixed(4));
-      style.setProperty('--edge','calc('+edge+'% + '+em+'em)');
+      style.setProperty('--edge',edge===0?'calc(0% - var(--feather))':'calc('+edge+'% + '+em+'em)');
       el.classList.toggle('now',now);
       const power=look.wordPower/100,rate=look.wordSpeed/100;
       const sustain=smooth(clamp((duration-140)/810,0,1));
-      const attack=smooth(clamp((elapsed+55)*rate/Math.min(290,duration*.48+65),0,1));
+      const attack=smooth(clamp(elapsed*rate/Math.min(235,duration*.48+10),0,1));
       const release=1-smooth(Math.pow(clamp((elapsed-duration*.72)/(duration*.28+180),0,1),1/rate));
       const pulse=moving?attack*release*(.48+.52*sustain):0;
       const amplitude=look.lift&&!quiet()?look.liftPower/100*power*(wide||demo?1:.58):0;
@@ -5229,6 +7568,8 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
+    const installedNotes={"ru": ["Точнее подсветка слов и синхронизация клипов. Полноэкранное видео и адаптивный плеер.", "Перевод песен, португальское и японское меню. Единый раздел «Дизайн» и новая зимняя тема."], "en": ["More precise word highlighting and video sync. Fullscreen videos and a responsive player.", "Lyrics translation, Portuguese and Japanese menus, a unified Design panel and a new winter theme."], "pt": ["Destaque de palavras e sincronização de clipes mais precisos. Vídeos em tela cheia e player adaptável.", "Tradução de letras, menus em português e japonês, painel de design unificado e novo tema de inverno."], "ja": ["歌詞のハイライトと動画の同期精度が向上。全画面動画に対応し、画面幅に合わせてレイアウトが変わります。", "歌詞の翻訳と日本語・ポルトガル語のメニューを追加。デザイン設定をまとめ、冬のテーマを一新しました。"]};
+    const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
     const modes=all('[data-release-mode]');
@@ -5266,6 +7607,7 @@
       else showAvailable();
     };
     syncUpdateMode();
+    syncReleaseLanguage();
 
     function releaseBlocker(){
       if(together.busy())return 'Выйди из комнаты перед обновлением.';
@@ -5291,12 +7633,16 @@
     function readReleaseNotes(manifest){
       const clean=lines=>Array.isArray(lines)?lines.filter(s=>typeof s==='string'&&s.trim()&&s.length<=120).slice(0,3):[];
       const legacy=clean(manifest.drpNotes),byLanguage=manifest.drpNotesByLanguage;
-      const ru=clean(byLanguage?.ru),en=clean(byLanguage?.en);
-      // Older releases only supplied Russian text. Never mix untranslated lines into English UI.
-      return {ru:ru.length?ru:legacy,en:en.length?en:legacy.map(enUI).filter(line=>!/[а-яё]/i.test(line))};
+      const notes=Object.fromEntries(Object.keys(languageNames).map(code=>[code,clean(byLanguage?.[code])]));
+      if(!notes.ru.length)notes.ru=legacy;
+      // For older releases retain localized notes only. Never label an English note as Japanese.
+      for(const code of ['en','pt','ja'])if(!notes[code].length){
+        notes[code]=notes.ru.map(line=>localized(line,code)).filter((line,i)=>
+          !/[а-яё]/i.test(line)&&(line!==notes.ru[i]||code==='en'));
+      }
+      return notes;
     }
     function syncReleaseLanguage(){
-      if(!available)return;
       notesInto(releaseNotes);
       const ui=toast?.shadowRoot;
       if(ui){
@@ -5306,12 +7652,18 @@
     }
     function notesInto(list){
       list.replaceChildren();
-      list.lang=english?'en':'ru';
+      list.lang=uiLanguage;
       list.setAttribute('data-verbatim','');
-      for(const line of available.notes[list.lang]){
+      if(list===releaseNotes){
+        const heading=noteTitles[uiLanguage][available?1:0];
+        q('.release-summary b').textContent=available?heading+' '+available.version:heading;
+      }
+      const notes=available?available.notes:installedNotes;
+      for(const line of notes[list.lang]){
         const li=document.createElement('li');li.textContent=line;list.append(li);
       }
       list.hidden=!list.childElementCount;
+      if(list===releaseNotes)q('.release-summary').hidden=list.hidden;
     }
     function toastRelease(){
       if(!available||editing||ownsFull()||document.hidden||notified===available.version||
@@ -5337,7 +7689,7 @@
       else now.textContent=available.integrity&&available.version!==failed?'Обновить':'Перезагрузить Spotify';
       now.onclick=()=>{dismissRelease();if(!windowsDownloads)installRelease(false);};
       later.onclick=()=>{postponed=available?.version||'';dismissRelease();};
-      if(english)translateTree(ui);
+      if(uiLanguage!=='ru')translateTree(ui);
       document.body.append(toast);
       const expire=()=>{
         if(toast?.matches(':hover,:focus-within'))toastTimer=setTimeout(expire,2500);
@@ -5388,6 +7740,7 @@
         releaseInstall.hidden=releaseReload.hidden=releaseNotes.hidden=true;
         dismissRelease();available=null;
         if(order<=0){
+          syncReleaseLanguage();
           releaseStatus.textContent=order===0?'Установлена актуальная версия.':'Установленная версия новее опубликованной.';
           return;
         }
@@ -5400,6 +7753,7 @@
         if(!stopped&&request===versionRequest){
           available=null;dismissRelease();
           releaseReload.hidden=releaseInstall.hidden=releaseNotes.hidden=true;
+          syncReleaseLanguage();
           releaseCheck.hidden=false;releaseCheck.textContent='Повторить';
           releaseStatus.textContent='Не удалось проверить версию. Проверь подключение к GitHub.';
         }
@@ -5553,7 +7907,7 @@
       const grade=engine.grade(currentLines);
       badge.hidden=!grade||(!selected&&!local);
       if(badge.hidden){badge.textContent='';return;}
-      let name=providers[selected];
+      let name=providerLabel(selected);
       if(local)name=imports.has(uri)?'Файл':'Свой текст';
       badge.textContent=name+' · '+['','plain','line sync','word sync'][grade];
       label(badge,badge.textContent+' · Выбрать источник текста');
@@ -5636,14 +7990,12 @@
       host.style.setProperty('--mini-alpha',String((100-value)/100));
     }
     function initMiniTools(){
-      const hint=pip?(english?'Background tint · Shift + click the mini window button in the sidebar for a see-through card':
-        'Плотность фона · Shift + клик по кнопке мини-окна в боковой панели для прозрачной карточки'):
-        (english?'Background transparency':'Прозрачность фона');
+      const hint=localized(pip?'Плотность фона · Shift + клик по кнопке мини-окна в боковой панели для прозрачной карточки':'Прозрачность фона');
       label(glass,hint);
       q('.mini-glass').title=hint;
-      label(miniReset,english?'Reset size and transparency':'Сбросить размер и прозрачность');
-      label(corner,english?'Resize with the mouse or arrow keys':'Изменить размер мышью или стрелками');
-      q('.mini-handle').title=english?'Drag to move':'Перетащи, чтобы переместить';
+      label(miniReset,localized('Сбросить размер и прозрачность'));
+      label(corner,localized('Изменить размер мышью или стрелками'));
+      q('.mini-handle').title=localized('Перетащи, чтобы переместить');
       glass.value=String(miniPrefs.transparency||0);
       applyMiniGlass();measureMini();
       // Native frame drags do not send pointer events to the document.
@@ -5784,7 +8136,7 @@
         // Keep the drag region outside the shadow tree and clear of all controls.
         const handle=win.document.createElement('div');
         handle.className='drp-window-grip';
-        handle.title=english?'Drag to move the window':'Перетащи, чтобы переместить окно';
+        handle.title=localized('Перетащи, чтобы переместить окно');
         handle.style.cssText='position:fixed;inset:0 34% auto;z-index:2147483647;display:grid;place-items:center;height:28px;cursor:grab;user-select:none;-webkit-app-region:drag;app-region:drag';
         const line=win.document.createElement('span');
         line.style.cssText='width:40px;height:4px;border-radius:4px;background:#ffffff75;pointer-events:none';
@@ -5821,13 +8173,13 @@
     const storedSources=read(()=>JSON.parse(localRead(sourceKey)),{})||{};
     const sources={spotify:storedSources.spotify!==false,lrclib:storedSources.lrclib!==false,
       order:orderedKeys(storedSources.order),mode:['word','line','any'].includes(storedSources.mode)?storedSources.mode:'word',
-      pax:storedSources.pax!==false,plus:storedSources.plus!==false,netease:storedSources.netease!==false,unison:storedSources.unison!==false,
+      plus:storedSources.plus!==false,unison:storedSources.unison!==false,
       allowSc:storedSources.allowSc!==false,soundcloud:false,
-      preferOriginal:storedSources.preferOriginal!==false};
+      preferOriginal:storedSources.preferOriginal!==false,preferMx:storedSources.preferMx===true};
     const levels=['Нет текста','Обычный текст','По строкам','По словам'];
     const statesRU={empty:'Нет совпадения',error:'Сервис недоступен',limited:'Лимит запросов',standby:'Проверить отдельно',queued:'В очереди',loading:'Идёт поиск…'};
     let searchTimer=0,abortSearch=null,session=0,preferred='',providerStates={},choicesForTrack={},displayed=null,busy=false;
-    const keys=Object.keys(providers);
+    const keys=sourceOrder;
     const retry=q('.retry-source'),autoSource=q('.auto-source'),compareAll=q('.compare-all');
     let details={},catalogQuery='';
     let resumeSearch=false,lookupTrack=null,localRows=null,comparison=false,checkedKeys=[],manualJob='',previousPreference='';
@@ -5836,9 +8188,9 @@
     function syncSoundCloud(){
       sources.soundcloud=!!lookupTrack?.scLink&&sources.allowSc;
     }
-    function sourceRequirement(k){
-      return k==='soundcloud'&&!lookupTrack?.scLink?'Нужна ссылка на трек SoundCloud':'';
-    }
+    const enabledSource=k=>k==='soundcloud'?sources.allowSc:sources[k];
+    const hasMx=()=>details.spotify?.via==='Musixmatch'&&!!choicesForTrack.spotify?.length;
+    const providerLabel=k=>k==='spotify'&&hasMx()?'Musixmatch (Spotify)':providers[k];
     scApply.onclick=()=>{
       if(!lookupTrack||!safeItem()||comparison)return;
       const link=soundcloudLink(scAddress.value);
@@ -5861,9 +8213,8 @@
         else el.removeAttribute('href');
       }
       const apple=q('.apple-link');
-      if(catalogQuery)apple.href=details.pax?.url||'https://music.apple.com/us/search?term='+catalogQuery;
+      if(catalogQuery)apple.href='https://music.apple.com/us/search?term='+catalogQuery;
       else apple.removeAttribute('href');
-      q('.apple-link small').textContent=details.pax?.url?'Открыть песню':'Найти песню';
     }
     function credit(selected){
       const author=selected==='unison'?details.unison?.credit:currentLines[0]?.unisonCredit;
@@ -5879,6 +8230,7 @@
     }
     function cancelLookup(){
       session++;
+      clipSync.stop();
       if(searchTimer)clearTimeout(searchTimer);
       searchTimer=0;
       abortSearch?.();abortSearch=null;
@@ -5887,7 +8239,16 @@
       details={};catalogQuery='';catalogLinks();credit('');
       badge.hidden=true;
     }
+    const missingLyrics='Текст не найден.';
     function sourceStatus(message,note='',selected='',local=false){
+      // Keep the diagnostic in Sources. A finished, empty search has its own
+      // presentation, distinct from loading, network errors or disabled providers.
+      const onlyArt=!currentLines.length&&message===missingLyrics;
+      if(onlyArt!==artOnly){
+        artOnly=onlyArt;
+        host.classList.toggle('art-only',onlyArt);
+        finishSlide();arrangeStage();sideLabels();layout();
+      }
       q('.provider-name').textContent=message;
       q('.provider-note').textContent=note;
       catalogLinks();credit(selected);
@@ -5895,7 +8256,7 @@
       const empty=q('.empty');
       if(empty&&!currentLines.length){
         empty.classList.toggle('searching',busy);
-        empty.textContent=message;
+        empty.textContent=onlyArt?'':message;
       }
       quickStatus(selected,local,message);
       scApply.disabled=scAddress.disabled=!catalogQuery||comparison||providerStates.soundcloud==='loading';
@@ -5907,24 +8268,26 @@
       }
       autoSource.disabled=!preferred||comparison;
       retry.disabled=local||busy||!safeItem()||!uri.startsWith('spotify:track:')||!keys.some(k=>sources[k]);
+      q('[data-pick=spotify] b').textContent=hasMx()?'Musixmatch':'Spotify';
+      q('[data-pick=spotify] small').textContent=hasMx()?'Через Spotify':sourceHints.spotify;
+      q('[data-quick=spotify] b').textContent=providerLabel('spotify');
       for(const el of all('[data-enable]')){
         const k=el.dataset.enable;
-        el.checked=sources[k];
-        const missing=sourceRequirement(k);
-        el.disabled=!!missing;
+        el.checked=enabledSource(k);
         const pick=q('[data-pick="'+k+'"]'),state=providerStates[k],grade=engine.grade(choicesForTrack[k]||[]);
         pick.disabled=!canPick(k);
         pick.setAttribute('aria-pressed',String(selected===k));
-        const via=details[k]?.via;
+        const via=k==='spotify'?'':details[k]?.via;
         const status=q('[data-state="'+k+'"]');
         status.dataset.grade=String(grade);
         status.dataset.error=String(['error','limited'].includes(state));
-        status.textContent=missing?missing:!sources[k]?'Выключен':
-          grade?levels[grade]+(via?' · '+via:'')+(details[k]?.masked?' · Есть пропуски':details[k]?.edited?' · Edited':''):statesRU[state]||(local?'Локальная версия':'Ожидание');
+        status.textContent=!el.checked?'Выключен':
+          grade?levels[grade]+(via?' · '+via:'')+(details[k]?.masked?' · Есть пропуски':details[k]?.edited?' · Edited':''):
+          statesRU[state]||(k==='soundcloud'&&!lookupTrack?.scLink?'По нажатию':local?'Локальная версия':'Ожидание');
       }
     }
     function canPick(k){
-      return !!lookupTrack&&!comparison&&!!sources[k]&&(k==='spotify'||!!catalogQuery)&&
+      return !!lookupTrack&&!comparison&&!!enabledSource(k)&&(k==='spotify'||!!catalogQuery)&&
         (!!choicesForTrack[k]?.length||providerStates[k]!=='loading');
     }
     function quickStatus(selected,local,message){
@@ -5935,23 +8298,26 @@
       for(const btn of all('[data-quick]')){
         const k=btn.dataset.quick,auto=k==='auto',active=k===selected,state=providerStates[k];
         const g=engine.grade(choicesForTrack[k]||[]);
-        const locked=sourceRequirement(k);
+        const discover=k==='soundcloud'&&!lookupTrack?.scLink;
+        // Keep manual discovery reachable. Failed or empty catalog results can be
+        // checked again from Sources, and return automatically for another track.
+        btn.hidden=!auto&&!active&&(!enabledSource(k)||!g&&!discover&&['error','limited','empty'].includes(state));
         btn.setAttribute('aria-pressed',String(auto?!preferred:preferred===k));
         btn.classList.toggle('in-use',active);
         btn.disabled=auto?(!valid||comparison):!canPick(k);
-        const status=auto?'Лучший вариант':locked?'Ссылка':!sources[k]?'Выключен':
+        const status=auto?'Лучший вариант':!enabledSource(k)?'Выключен':
           state==='loading'?'Поиск…':state==='queued'?'В очереди':active?'Выбран':
-          g?levels[g]:({empty:'Нет текста',limited:'Лимит',error:'Ошибка'})[state]||
-          (k==='spotify'?'По строкам':k==='soundcloud'?'Обычный текст':'По словам');
+          g?levels[g]:discover?'Найти текст':({empty:'Нет текста',limited:'Лимит',error:'Ошибка'})[state]||
+          (k==='spotify'?'Проверить Musixmatch':k==='soundcloud'?'Обычный текст':'По словам');
         btn.querySelector('small').textContent=status;
-        btn.title=auto?'Автоматический выбор текста':providers[k]+' · '+(locked?locked:
-          !sources[k]?'Включи в разделе «Источники»':g?levels[g]+(details[k]?.via?' · '+details[k].via:''):statesRU[state]||sourceHints[k]);
+        btn.title=auto?'Автоматический выбор текста':providers[k]+' · '+(
+          !enabledSource(k)?'Включи в разделе «Источники»':g?levels[g]+(details[k]?.via?' · '+details[k].via:''):statesRU[state]||sourceHints[k]);
       }
       compareAll.disabled=!valid||!enabled.length||comparison;
       compareAll.setAttribute('aria-busy',String(comparison));
       q('.compare-all span').textContent=comparison?'Проверено '+(checkedKeys.length-pending)+' из '+checkedKeys.length:'Проверить все источники';
       const pill=q('.track-badge');
-      pill.textContent=local?(imports.has(uri)?'Файл':'Свой текст'):providers[selected]||(busy?'Поиск…':'Нет текста');
+      pill.textContent=local?(imports.has(uri)?'Файл':'Свой текст'):providerLabel(selected)||(busy?'Поиск…':'Нет текста');
       pill.title=message;
       const via=selected==='plus'?details.plus?.via:'';
       const summary=checkedKeys.length&&!comparison?'Найдено '+found+' из '+checkedKeys.length:'';
@@ -5963,7 +8329,8 @@
       const options=order.filter(k=>choicesForTrack[k]?.length);
       const score=k=>engine.rank(choicesForTrack[k],details[k],sources.preferOriginal);
       options.sort((a,b)=>score(b)-score(a));
-      const chosen=options.includes(preferred)?preferred:options[0];
+      const mx=engine.preferredMx(choicesForTrack.spotify,details.spotify,sources);
+      const chosen=options.includes(preferred)?preferred:mx?'spotify':options[0];
       const result=choicesForTrack[chosen]||null;
       busy=keys.some(k=>['queued','loading'].includes(providerStates[k]));
       const checking=keys.find(k=>providerStates[k]==='loading');
@@ -5975,15 +8342,15 @@
       }
       if(displayed!==result){displayed=result;draw(result||[]);}
       if(result){
-        const name=chosen==='pax'?'Apple Music · Paxsenix':chosen==='plus'?providers.plus+(details.plus?.via?' · '+details.plus.via:''):
-          chosen==='spotify'&&details.spotify?.via?'Spotify · Musixmatch':providers[chosen];
+        const name=chosen==='plus'?providers.plus+(details.plus?.via?' · '+details.plus.via:''):
+          providerLabel(chosen);
         sourceStatus(name+' · '+levels[engine.grade(result)],(preferred?'Выбрано вручную':'Автовыбор')+
           (busy?' · '+(checking?providers[checking]:'Ищем другие версии')+'…':options.length>1?' · Найдено версий: '+options.length:''),chosen);
         return;
       }
       if(busy){sourceStatus('Ищем текст песни…',checking?providers[checking]:'');return;}
       const failed=keys.some(k=>['error','limited'].includes(providerStates[k]));
-      sourceStatus(failed?'Не удалось получить текст.':'Текст не найден.','Можно повторить поиск или добавить файл во вкладке «Лирика».');
+      sourceStatus(failed?'Не удалось получить текст.':missingLyrics,'Можно повторить поиск или добавить файл во вкладке «Лирика».');
     }
     function resolveLyrics(item,force=false){
       const imported=imports.get(uri), saved=imported?'':localRead(lyricKey(uri));
@@ -5991,7 +8358,10 @@
       const duration=Number(item.duration?.milliseconds||m.duration_ms||durationMs());
       const track={uri,title:clean(m.title||item.name),artist:clean(m.artist_name||item.artists?.[0]?.name),
         album:clean(m.album_title||m.album_name||item.album?.name),duration:duration>0?Math.round(duration/1000):0};
-      const key=imported||saved||JSON.stringify(track);
+      const isrc=clean(m.isrc||item.external_ids?.isrc).toUpperCase();
+      if(/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(isrc))track.isrc=isrc;
+      const catalogTrack=clipSync.catalog(track);
+      const key=imported||saved||JSON.stringify(catalogTrack);
       if(!force&&key===lastSource)return;
       cancelLookup();lastSource=key;
       if(/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){
@@ -6016,19 +8386,30 @@
       }
       const opts={...sources,fastStart:true};
       if(!track.title||!track.artist)for(const k of keys)if(k!=='spotify')opts[k]=false;
+      if(catalogTrack!==track&&enabledSource(clipSync.source()))preferred=clipSync.source();
       const ticket=session;
       const valid=()=>!stopped&&ticket===session&&uri===track.uri&&safeItem();
       busy=true;sourceStatus('Ищем текст песни…');
       // Coalesce metadata updates and rapid skips. Stale callbacks cannot replace a local edit.
-      const begin=()=>{
+      const begin=async()=>{
         searchTimer=0;
         if(!valid())return;
-        abortSearch=engine.start(track,opts,(states,answers,metadata)=>{
+        let target=catalogTrack;
+        if(catalogTrack!==track){
+          const preparing=clipSync.prepare(track);
+          if(preparing)await preparing;
+          if(!valid())return;
+          target=clipSync.catalog(track);
+          // The manual link is not part of the automatic lookup key.
+          lastSource=JSON.stringify({...target,scLink:undefined});
+          clipSync.reference(track);
+        }
+        abortSearch=engine.start(target,opts,(states,answers,metadata)=>{
           if(!valid())return;
           providerStates=states;choicesForTrack=answers;details=metadata;showResults();
         },force);
       };
-      if(!force&&engine.warm(track,opts))begin();
+      if(!force&&engine.warm(catalogTrack,opts))begin();
       else searchTimer=setTimeout(begin,force?0:55);
     }
     function persistSources(){
@@ -6089,27 +8470,41 @@
     const preferOriginal=q('.prefer-original');
     preferOriginal.checked=sources.preferOriginal;
     preferOriginal.onchange=()=>{sources.preferOriginal=preferOriginal.checked;changeSources();};
+    const preferMx=q('.prefer-mx');
+    function syncMx(){
+      preferMx.disabled=!sources.spotify;
+      preferMx.checked=sources.spotify&&sources.preferMx;
+      q('.mx-note').textContent=sources.spotify?
+        'Если у Musixmatch есть синхронизация, «Авто» выберет её даже при наличии другой версии по словам. Иначе действует обычный порядок.':
+        'Включи Spotify в списке ниже, чтобы искать тексты Musixmatch.';
+    }
+    syncMx();
+    preferMx.onchange=()=>{sources.preferMx=preferMx.checked;changeSources();};
     for(const el of all('[data-enable]'))el.onchange=()=>{
-      if(el.dataset.enable==='soundcloud')sources.allowSc=el.checked;
-      sources[el.dataset.enable]=el.checked;changeSources();
+      if(el.dataset.enable==='soundcloud'){sources.allowSc=el.checked;syncSoundCloud();}
+      else sources[el.dataset.enable]=el.checked;
+      if(el.dataset.enable==='spotify')syncMx();
+      changeSources();
     };
     // A direct choice interrupts a slow automatic lookup. Keep other completed
     // results so a miss or an unavailable service never blanks the displayed song.
     function startCheck(key='',link=''){
       if(!lookupTrack||!safeItem()||comparison)return;
-      const queue=keys.filter(k=>(!key||k===key)&&(sources[k]||k==='soundcloud'&&link)&&(k==='spotify'||catalogQuery));
+      const discoverSoundCloud=key==='soundcloud'&&!link&&!lookupTrack.scLink&&sources.allowSc;
+      const queue=keys.filter(k=>(!key||k===key)&&(sources[k]||k==='soundcloud'&&(link||discoverSoundCloud))&&(k==='spotify'||catalogQuery));
       if(!queue.length)return;
       const ticket=++session;
       clearTimeout(searchTimer);searchTimer=0;abortSearch?.();
       const oldAnswers={...choicesForTrack},oldInfo={...details};
-      const oldStates=Object.fromEntries(keys.map(k=>[k,oldAnswers[k]?.length?'ready':'standby']));
+      const oldStates=Object.fromEntries(keys.map(k=>[k,oldAnswers[k]?.length?'ready':
+        ['error','limited','empty'].includes(providerStates[k])?providerStates[k]:'standby']));
       if(!manualJob)previousPreference=preferred;
       resumeSearch=!!key&&(resumeSearch||busy&&!manualJob);
       manualJob=key;comparison=!key;checkedKeys=key?[]:queue;
       if(key)preferred=key;
-      const opts={...sources,compare:true};
+      const opts={...sources,compare:true,discoverSoundCloud};
       for(const k of keys)opts[k]=queue.includes(k);
-      abortSearch=engine.start(link?{...lookupTrack,scLink:link}:lookupTrack,opts,(states,answers,metadata)=>{
+      abortSearch=engine.start(clipSync.catalog(link?{...lookupTrack,scLink:link}:lookupTrack),opts,(states,answers,metadata)=>{
         if(ticket!==session||stopped||!safeItem()||uri!==lookupTrack?.uri)return;
         const pending=queue.some(k=>['loading','queued'].includes(states[k]));
         providerStates={...oldStates,...states};
@@ -6176,7 +8571,19 @@
     const deck=q('.deck'),palette=q('.palette'),colorTrigger=q('.color-trigger');
     const colorInputs=all('.color-picker'),colorButtons=all('[data-choice="cardTheme"]');
     const stageMoves=[],stageAnimations=[];
-    let service='',arrangement='',activePane='lyrics';
+    let service='',arrangement='',activePane='lyrics',artOnly=false;
+    // Spotify Desktop can stop shrinking at 800px, above the compact controls
+    // breakpoint. Switch the artwork independently of the transport layout.
+    const portraitTrack=window.matchMedia('(min-height:381px) and (max-width:900px), (min-height:491px) and (max-aspect-ratio:1/1)');
+    let trackTop=false;
+    function wantsTrackTop(){
+      return wide&&portraitTrack.matches&&!artOnly&&!videoSource&&look.stage!=='focus'&&
+        (look.stage!=='service'||look.skin==='drp');
+    }
+    function syncTrackTop(){
+      trackTop=wantsTrackTop();
+      host.classList.toggle('track-top',trackTop);
+    }
     const sidePreference=()=>service?sideKey+':'+service:sideKey;
     let closingStage=false,closeTimer=0;
     palette.hidden=deck.hidden=true;
@@ -6199,7 +8606,7 @@
     }
     function updateIdleControls(now){
       if(!wide||closingStage)return;
-      if(!look.hideControls||editing||panelDraft||!entry.hidden||!options.hidden||!videoMenu.hidden||grip||drag||volumeDrag||heldPointer!==null||
+      if(!look.hideControls||editing||panelDraft||!entry.hidden||!options.hidden||!videoMenu.hidden||!q('.song-rates').hidden||grip||drag||volumeDrag||heldPointer!==null||
           (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board,.stage-actions,.track-tools,.actions'))){
         idleAt=now+controlsIdleMs();
         setControlsHidden(false);
@@ -6349,7 +8756,7 @@
     }
     // Use the original controls so shortcuts, playback state and focus stay in sync.
     const actionRow=q('.stage-actions');
-    const actionItems=[q('.track-tools'),q('.video-start'),q('.video-trigger'),swap,popout,edit,full,expand];
+    const actionItems=[q('.track-tools'),q('.video-trigger'),swap,popout,edit,full,expand];
     function placeTrackOptions(){
       if(!wide||options.hidden)return;
       const r=more.getBoundingClientRect(),below=innerHeight-r.bottom>r.top;
@@ -6360,17 +8767,21 @@
     }
     // Restore every live control to its original slot before moving it to a new layout.
     function arrangeStage(){
+      syncTrackTop();
       const desktop=wide&&!compact.matches&&!!document.createComment;
-      const skin=desktop&&look.stage==='service'&&look.skin!=='drp'?look.skin:'';
-      const framed=desktop&&look.stage==='framed';
-      const cinema=desktop&&!skin&&look.stage!=='side'&&!framed;
-      const sleeve=cinema&&['poster','mono'].includes(look.stage);
-      const next=wide?'wide:'+(skin||(cinema||framed?look.stage:'inline')):'card';
-      host.classList.toggle('text-only',cinema&&look.stage==='focus');
+      // One centered sleeve uses the normal bottom controls without changing the saved layout.
+      const solo=desktop&&artOnly;
+      const skin=desktop&&!solo&&look.stage==='service'&&look.skin!=='drp'?look.skin:'';
+      const framed=desktop&&!solo&&look.stage==='framed';
+      const cinema=solo||desktop&&!skin&&look.stage!=='side'&&!framed;
+      const sleeve=cinema&&!solo&&['poster','mono'].includes(look.stage);
+      const next=wide?'wide:'+(solo?'solo':skin||(cinema||framed?look.stage:'inline')):'card';
+      host.classList.toggle('text-only',!solo&&cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
       closeVideoMenu();
       finishSlide();closeOptions();
+      restoreFilmCaption();
       for(const [el,marker] of stageMoves)marker.replaceWith(el);
       stageMoves.length=0;
       function move(el,container,before=null){
@@ -6390,13 +8801,16 @@
       deck.hidden=!cinema;
       if(skin)placeService(move);
       else if(cinema){
-        move(badge,q('.deck-info'),q('.nudge'));
+        move(badge,q('.deck-info'),q('.song-translate'));
         if(sleeve)move(q('.timeline'),panel,q('.byline'));
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
-        for(const el of [save,q('.sound'),actionRow])move(el,q('.deck-right'));
+        for(const el of [q('.song-rate'),save,q('.sound'),actionRow])move(el,q('.deck-right'));
       }
       if(wide&&document.createComment){
+        if(!cinema){
+          move(q('.song-translate'),actionRow);move(q('.song-rate'),actionRow);
+        }
         for(const el of actionItems)move(el,actionRow);
       }
       if(activePane!=='lyrics')setPane('lyrics');
@@ -6432,6 +8846,32 @@
     }
     function screenMotion(){
       return look.screenMotion&&!quiet()&&!document.hidden&&!!host.animate&&!!window.Animation;
+    }
+    // Only animate the crossing. Continuous resizing within one layout follows
+    // the viewport directly, without queuing a new transition on each pixel.
+    function captureTrackMove(){
+      if(trackTop===wantsTrackTop()||closingStage||editing||panelDraft||!screenMotion())return;
+      return cover.getBoundingClientRect();
+    }
+    function animateTrackMove(from){
+      if(!from?.width||!wide||videoSource||artOnly)return;
+      cancelStage();
+      const to=cover.getBoundingClientRect();
+      if(!to.width)return;
+      const timing={duration:390,easing:'cubic-bezier(.22,.75,.22,1)',fill:'backwards'};
+      const dx=from.left+from.width/2-to.left-to.width/2;
+      const dy=from.top+from.height/2-to.top-to.height/2;
+      // Keep the pause transform and the spinning record independent of the move.
+      stageAnimations.push(cover.animate([
+        {translate:dx+'px '+dy+'px',scale:from.width/to.width},{translate:'none',scale:1}
+      ],timing));
+      // These labels change from three lines to two. Reveal the entire caption
+      // in its new slot once the sleeve has cleared it.
+      stageAnimations.push(q('.caption').animate([
+        {opacity:0,translate:trackTop?'12px 0':'0 10px'},{opacity:1,translate:'none'}
+      ],{...timing,delay:125,duration:265}));
+      stageAnimations.push(box.animate([{opacity:.08,scale:.975},{opacity:1,scale:1}],
+        {...timing,delay:65,duration:325}));
     }
     function animateStage(kind){
       cancelStage();
@@ -6559,6 +8999,7 @@
       prop('card-size',look.cardSize+'px');prop('card-height',look.cardHeight+'px');
       prop('card-radius',look.cardRadius+'px');prop('art-radius',look.artRadius+'%');
       prop('cinema-width','min('+look.artScale*.27+'vw,'+look.artScale*.40+'vh,38vw,calc(78vh - 144px),700px)');
+      prop('thumb-scale',look.artScale/100);
       prop('art-width','min('+look.artScale*.22+'vw,'+look.artScale*.47+'vh,600px)');
       prop('bar-height',({wave:18,steps:11,tape:8,line:3,beam:5,dot:4,gradient:6,dots:7,needle:3,double:8,stripe:9,tiles:12,ruler:13,diamond:4,triple:12,horizon:7}[look.progress]*look.barSize/100)+'px');
       prop('letter-case',({upper:'uppercase',lower:'lowercase',normal:'none'})[look.letterCase]);
@@ -6769,16 +9210,56 @@
       }
       info.scrollTop=0;
     }
-    // Playback stays with Spotify. Never copy a stream, change Spotify's settings or inspect media URLs.
-    const videoStart=q('.video-start'),videoTrigger=q('.video-trigger'),videoMenu=q('.video-menu'),videoLayer=q('.video-layer');
+    // Spotify owns playback. Only the expanded clip requests a temporary video quality.
+    // Never copy a stream or inspect media URLs.
+    const videoTrigger=q('.video-trigger'),videoMenu=q('.video-menu'),videoLayer=q('.video-layer');
     const videoPicture=q('.video-picture'),videoInput=q('.video-input'),videoSpace=q('.video-space');
     const videoFiles=new Map(transfer?.videoFiles),videoModes=new Map(transfer?.videoModes),videoTabs=all('[data-video]');
     let videoSource='',videoTrack='',videoZoom=false,videoFill=false;
     let localFilm=null,filmURL='',mediaSurface=null,displayCSS=null,nativeFilm=null,failedFilm=null;
     let videoPicking='',videoPlayPending=false,videoRect='',videoMessage='',videoKey='';
     let nextVideoMeasure=0;
-    let nativeVideoIntent=null,videoButtonTrack='',videoButtonAction='';
-    const nativeMediaTracks=new WeakMap(),retiredMedia=new WeakSet();
+    // Keep the original title/artist links and actions. A marker returns them to
+    // the correct layout before the stage restores its own controls.
+    const filmSlot=q('.video-slot'),filmByline=q('.byline');
+    let filmMarker=null;
+    function measureFilmCaption(){
+      if(!filmMarker)return;
+      const height=filmByline.offsetHeight+'px';
+      if(filmSlot.style.getPropertyValue('--film-caption')!==height){
+        filmSlot.style.setProperty('--film-caption',height);
+        nextVideoMeasure=0;
+      }
+    }
+    const captionObserver=window.ResizeObserver?new window.ResizeObserver(measureFilmCaption):null;
+    function restoreFilmCaption(){
+      if(!filmMarker)return;
+      captionObserver?.disconnect();
+      filmMarker.replaceWith(filmByline);filmMarker=null;
+      filmSlot.style.removeProperty('--film-caption');
+    }
+    function dockFilmCaption(){
+      // Dedicated service footers already have a fixed title slot. Leave those
+      // and the short landscape transport intact.
+      if(!videoSource||innerHeight<=490){restoreFilmCaption();return;}
+      if(filmMarker||!view.contains(filmByline))return;
+      filmMarker=document.createComment('track details');
+      filmByline.before(filmMarker);filmSlot.append(filmByline);
+      measureFilmCaption();captionObserver?.observe(filmByline);
+    }
+    const trimInput=q('#drp-film-trim'),trimAuto=q('.video-trim button'),filmSideInput=q('#drp-film-sides');
+    // Manual adjustments belong to one clip. In particular, "Full frame" on
+    // one track must not turn off automatic detection for the rest of the album.
+    let trimKey='',clipTrim=null,clipSides=0;
+    function selectFilmTrim(key){
+      if(key===trimKey)return;
+      trimKey=key;videoFill=false;host.classList.remove('video-fill');
+      const saved=key&&read(()=>JSON.parse(localRead(key)));
+      const valid=Array.isArray(saved)&&saved.length===2&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=32);
+      clipTrim=valid?saved[0]:null;clipSides=valid?saved[1]:0;
+    }
+    let nativeVideoIntent=null;
+    const nativeMediaTracks=new WeakMap(),retiredMedia=new WeakSet(),previewMedia=new WeakSet();
     const clipTimeoutMessage='Клип не загрузился. Повтори попытку или включи его в Spotify.';
     const audioFallbackMessage='Обложка показана. Переключись на аудио в плеере Spotify.';
     const videoMode=()=>videoModes.get(uri)||'auto';
@@ -6797,22 +9278,39 @@
     }
     // Canvas is a looping cover animation. Never move it, even inside a reused video slot.
     const excludedVideo='[hidden],[aria-hidden="true"],[data-testid="ads-video-player-npv"],[data-testid="video-player-ad-wrapper"],'+
+      '[data-testid="cinema-media-canvas"],[data-testid="video-player-parking-surface"],[data-testid="video-player-ad"],'+
       '.main-nowPlayingView-canvasVisualEnhancement,.main-nowPlayingView-canvasContainer,[data-testid="canvas"]';
-    const clipSlot='[data-testid="video-player-npv"],[data-testid="video-player-npb"]';
+    // Desktop may open a cinema overlay instead of keeping video in the sidebar.
+    // Spicetify can strip the inner test ID, so recognize the cinema root as well.
+    const cinemaSlot='[data-testid="video-player-cinema"],.Root__cinema-view';
+    const clipSlot='[data-testid="video-player-npv"],[data-testid="video-player-npb"],'+cinemaSlot;
     const videoEligible=()=>wide&&videoThemes.has(look.skin)&&safeItem()&&!!window.HTMLVideoElement;
     const visibleVideoNode=node=>node.getClientRects().length&&
       (!node.checkVisibility||node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
     function inClipSlot(node){
       return node.isConnected&&node.closest(clipSlot)&&!node.loop&&!node.closest(excludedVideo);
     }
+    // A persistent Spotify video element may load its next resource while it
+    // is parked outside the visible widget. Verify the media clock as well as
+    // the new duration before rebinding a previous track's player.
+    const clipDurations=new WeakMap();
+    function isNewFilm(node){
+      const old=clipDurations.get(node),seconds=node.duration;
+      if(!Number.isFinite(old)||!Number.isFinite(seconds)||seconds<=12||Math.abs(old-seconds)<.25)return false;
+      return Math.abs(seconds*1000-durationMs())<1800&&Math.abs(node.currentTime*1000-Number(read(()=>player()?.getProgress(),-5000)))<1500;
+    }
     function locateFilm(allowRetired=false){
       if(!uri.startsWith('spotify:track:')||!document.querySelectorAll)return null;
       for(const node of document.querySelectorAll(':is('+clipSlot+') video')){
-        if(node===failedFilm||typeof node.showPopover!=='function'||node.error||node.readyState<2||!node.videoWidth||!inClipSlot(node))continue;
+        if(previewMedia.has(node)||node===failedFilm||typeof node.showPopover!=='function'||node.error||node.readyState<2||!node.videoWidth||!inClipSlot(node))continue;
+        // Ignore short preview loops even if Spotify briefly drops the Canvas class.
+        if(Number.isFinite(node.duration)&&node.duration>0&&node.duration<=12&&durationMs()>30000)continue;
         if(node!==mediaSurface&&(node.hasAttribute('popover')||!visibleVideoNode(node)))continue;
-        // Native React slots can outlive a song change. Reuse the same element only
-        // after a new resource lifecycle; never inspect a Spotify media URL.
-        if((retiredMedia.has(node)&&!allowRetired)||(nativeMediaTracks.has(node)&&nativeMediaTracks.get(node)!==uri))continue;
+        if(nativeMediaTracks.has(node)&&nativeMediaTracks.get(node)!==uri){
+          if(!isNewFilm(node))continue;
+          nativeMediaTracks.delete(node);retiredMedia.delete(node);
+        }
+        if(retiredMedia.has(node)&&!allowRetired)continue;
         return node;
       }
       return null;
@@ -6822,20 +9320,27 @@
       const audio=kind==='audio';
       const ids=audio?'[data-testid="switch-to-audio"],[data-testid="switch-to-song"]':
         '[data-testid="switch-to-video"],[data-testid="switch-to-music-video"]';
-      const area='[data-testid^="now-playing-"],.main-nowPlayingView-nowPlayingWidget,.main-nowPlayingBar-nowPlayingBar,.main-nowPlayingWidget-nowPlaying';
-      const labels=audio?['switch to audio','switch to song','switch to music','переключиться на аудио','переключиться на аудиорежим','переключиться на песню','перейти к аудио']:
-        ['переключиться на видеорежим','переключиться на видеоклип','переключиться на видео','смотреть клип','смотреть видео','перейти к видео',
+      const area='.Root__cinema-view,[data-testid="now-playing-view-cinema"],[data-testid^="now-playing-"],.main-nowPlayingView-nowPlayingWidget,.main-nowPlayingBar-nowPlayingBar,.main-nowPlayingWidget-nowPlaying,.Root__right-sidebar,.main-nowPlayingView-nowPlayingView';
+      const labels=audio?['switch to audio','switch to song','switch to music','переключиться на аудио','переключиться на аудиорежим','переключиться в аудиорежим','переключиться на песню','перейти к аудио']:
+        ['переключиться на видеорежим','переключиться в видеорежим','переключиться на видеоклип','переключиться на видео','смотреть клип','смотреть видео','перейти к видео',
          'switch to video','switch to music video','watch music video','watch video'];
       const key='npv.song-videos.switch-to-'+kind,local=read(()=>S.Locale?.get(key));
       if(typeof local==='string'&&local&&local!==key)labels.push(local.toLowerCase());
-      const unavailable=excludedVideo+',[disabled],[aria-disabled="true"],[inert]';
+      const unavailable=excludedVideo+',[disabled],[aria-disabled="true"],[inert],a[href]';
       let detected=false;
-      for(const selector of [ids,':is('+area+') :is([aria-label],[title])']){
+      // The desktop sidebar can render the switch as a caption without an aria-label.
+      // Only consider an actionable control in the player, never a track title or link.
+      const controls=':is('+area+') :is(button,[role="button"],[data-encore-id^="button"],[aria-label],[title])';
+      for(const selector of [ids,controls]){
         for(const node of document.querySelectorAll(selector)){
-          if(!node.closest(area)||node.closest(unavailable)||!visibleVideoNode(node))continue;
-          if(selector!==ids&&!['aria-label','title'].some(k=>labels.includes(node.getAttribute(k)?.trim().toLowerCase())))continue;
+          if(!node.closest(area)||node.closest(unavailable))continue;
+          const caption=node.textContent?.trim().toLowerCase();
+          const byCaption=labels.includes(caption)&&node.matches('button,[role="button"],[data-encore-id^="button"]');
+          if(selector!==ids&&!byCaption&&!['aria-label','title'].some(k=>labels.includes(node.getAttribute(k)?.trim().toLowerCase())))continue;
+          if(!visibleVideoNode(node))continue;
           detected=true;
           let button=node.closest('button,[role="button"]');
+          if(!button&&byCaption&&node.matches('div[data-encore-id^="button"]'))button=node;
           if(!button){
             // Spotify's Encore bar variant is explicitly action-rendered as a div (not role=button).
             // Verify the exact widget, the actual bar, and both matching labels; never click arbitrary text.
@@ -6863,7 +9368,7 @@
       if(!req)return;
       if(req.track!==uri||!videoEligible()){cancelNativeIntent();return;}
       // A command is not confirmation: wait for a usable frame or the player's audio state.
-      if((req.kind==='video'&&clip&&!req.waitOpposite)||
+      if((req.kind==='video'&&clip&&!on?.button&&!req.waitOpposite)||
           (req.kind==='audio'&&req.sent&&!off?.button&&(on?.button||!clip))){
         if(req.kind==='audio'&&clip)retiredMedia.add(clip);
         cancelNativeIntent();return;
@@ -6875,6 +9380,7 @@
       let forwarded=false;const button=(req.kind==='video'?on:off)?.button;
       if(!req.sent&&button){
         req.sent=true;req.waitOpposite=false;forwarded=true;
+        clipSync.begin(req.kind);
         if(req.kind==='video')holdTrackArtwork(uri,true);
         button.click(); // exactly once for this explicit intent; never a text match outside the player
       }
@@ -6889,7 +9395,7 @@
       if(pending?.kind===kind&&pending.track===uri)return;
       const clip=locateFilm(),button=spotifyVideoSwitch(kind)?.button;
       if(kind==='audio'&&!pending&&(videoSource==='file'||(!clip&&!button))){setVideoMode('art');return;}
-      if(kind==='video'&&clip&&!pending){setVideoMode('auto');return;}
+      if(kind==='video'&&clip&&!button&&!pending){setVideoMode('auto');return;}
       cancelNativeIntent();storeVideoMode(kind==='video'?'auto':'art');
       failedFilm=null;videoMessage='';
       if(!button&&!pending){
@@ -6901,12 +9407,36 @@
       syncVideo();
     }
     function mediaResourceEvent(e){
-      const node=e.target;if(!node?.matches?.('video')||!node.closest(clipSlot)||node.closest(excludedVideo))return;
-      if(e.type==='loadstart'){nativeMediaTracks.delete(node);retiredMedia.delete(node);}
-      if(e.type==='loadeddata'&&wide&&!stopped)syncVideo();
+      const node=e.target;if(!node?.matches?.('video'))return;
+      if(e.type!=='loadeddata'){
+        forgetFilmBounds(node);
+        if(node===inlineClip)releaseInlineClip();
+        previewMedia.delete(node);nativeMediaTracks.delete(node);retiredMedia.delete(node);clipDurations.delete(node);
+        return;
+      }
+      if(!node.closest(clipSlot)||node.closest(excludedVideo))return;
+      if(e.type==='loadeddata'&&!stopped){
+        if(wide)syncVideo();
+        else if(uri.startsWith('spotify:track:')&&inClipSlot(node)&&!spotifyVideoSwitch('video')?.button&&locateFilm()===node){
+          syncInlineClip(node);revealFilm(node);
+        }
+      }
     }
-    document.addEventListener('loadstart',mediaResourceEvent,true);
-    document.addEventListener('loadeddata',mediaResourceEvent,true);
+    // Pin the same artwork when the user starts a clip from Spotify itself.
+    function nativeSwitchClick(e){
+      if(!e.isTrusted||stopped||!uri.startsWith('spotify:track:')||e.composedPath().includes(host))return;
+      if(!e.target?.closest?.('button,[role="button"],[data-encore-id^="button"]'))return;
+      const sw=spotifyVideoSwitch('video')?.button;
+      if(sw&&e.composedPath().includes(sw)){
+        clipSync.begin('video');holdTrackArtwork(uri,true);
+      }else{
+        const audio=spotifyVideoSwitch('audio')?.button;
+        if(audio&&e.composedPath().includes(audio))clipSync.begin('audio');
+      }
+    }
+    document.addEventListener('click',nativeSwitchClick,true);
+    const filmEvents=['emptied','loadstart','loadedmetadata','loadeddata'];
+    for(const type of filmEvents)document.addEventListener(type,mediaResourceEvent,true);
     const clipSearch=q('.youtube-clip');
     function prepareClipSearch(){
       const item=trackInfo(),m=item?.metadata;
@@ -6921,18 +9451,64 @@
       closeOptions(true);
     };
     q('.video-local').onclick=()=>{closeOptions(true);if(videoEligible())pickVideo();};
-    // Source switches are instant. Only the incoming picture settles; never animate
-    // placement or fade the native player out while handing it back to Spotify.
-    let revealNextNative=false,surfaceReveal=null;
+    // Fade in the decoded frame over a still of the album. Never clone the video,
+    // restart the transition on timer ticks or leave styles on Spotify's player.
+    let revealNextNative=false,surfaceReveal=null,coverFade=null;
     function revealMedia(el){
       if(el&&!quiet())return read(()=>el.animate([{opacity:.82},{opacity:1}],{duration:120,easing:'ease-out'}));
+    }
+    function clearCoverFade(){
+      if(!coverFade)return;
+      const {art,animation}=coverFade;coverFade=null;
+      animation?.cancel();art.remove();
+    }
+    function revealFilm(el,origin){
+      if(quiet())return;
+      const opts={duration:560,easing:'cubic-bezier(.37,0,.18,1)'};
+      const img=q('.art');
+      if(img?.complete&&img.naturalWidth&&!img.hidden&&el===mediaSurface){
+        clearCoverFade();
+        const art=img.cloneNode(false);
+        art.className='film-cover-fade';art.alt='';art.setAttribute('aria-hidden','true');
+        videoLayer.append(art);
+        // Match the footprint of the outgoing sleeve before moving to the
+        // centre of the wider film. Both nodes use viewport coordinates.
+        const dest=el.getBoundingClientRect();
+        let from='none';
+        if(origin?.width&&origin.height&&dest.width&&dest.height){
+          const dx=origin.left+origin.width/2-dest.left-dest.width/2;
+          const dy=origin.top+origin.height/2-dest.top-dest.height/2;
+          const scale=Math.min(origin.width,origin.height)/Math.min(dest.width,dest.height);
+          from='translate('+dx+'px,'+dy+'px) scale('+scale+')';
+        }
+        const animation=read(()=>art.animate([{opacity:1,transform:from},{opacity:0,transform:'none'}],opts));
+        if(animation){
+          coverFade={art,animation};
+          animation.onfinish=animation.oncancel=()=>{art.remove();if(coverFade?.art===art)coverFade=null;};
+        }else art.remove();
+      }
+      return read(()=>el.animate([{opacity:0},{opacity:1}],opts));
     }
     function revealReturnedCover(){
       if(!quiet())for(const img of all('.art,.thumbnail,.track-cover'))if(!img.hidden)revealMedia(img);
     }
+    // The Spotify decoder lives in the top layer. Put controls above it
+    // without reserving any part of the picture for them.
+    function lowerFilmBar(){
+      const bar=q('.video-bar');
+      if(!bar?.hasAttribute('popover'))return;
+      read(()=>{if(bar.matches(':popover-open'))bar.hidePopover();});
+      bar.removeAttribute('popover');
+    }
+    function raiseFilmBar(){
+      const bar=q('.video-bar');
+      if(!bar.hasAttribute('popover'))bar.setAttribute('popover','manual');
+      if(!bar.matches(':popover-open'))read(()=>bar.showPopover());
+    }
     function releaseSurface(){
-      surfaceReveal?.cancel();surfaceReveal=null;
+      clearCoverFade();surfaceReveal?.cancel();surfaceReveal=null;
       if(mediaSurface){
+        lowerFilmBar();
         const node=mediaSurface;mediaSurface=null;
         node.removeEventListener('resize',reframeSurface);
         read(()=>{if(node.matches(':popover-open'))node.hidePopover();});
@@ -6942,7 +9518,7 @@
       displayCSS?.remove();displayCSS=null;videoRect='';nextVideoMeasure=0;
     }
     function reframeSurface(e){if(e.currentTarget===mediaSurface)positionVideo(true);}
-    function presentSurface(node,rect){
+    function presentSurface(node,rect,edges){
       // A scoped stylesheet, rather than inline overrides or a portal, leaves Spotify's
       // React parent, original inline layout, playback and native controls untouched.
       if(mediaSurface!==node){
@@ -6974,42 +9550,66 @@
       for(const [k,value] of Object.entries(rect)){
         const px=value+'px';if(rule.getPropertyValue(k)!==px)rule.setProperty(k,px,'important');
       }
-      const fit=videoFill?'cover':'contain',radius=videoZoom?'0px':'12px';
+      applyFilmCrop(rule,edges);
+      const fit=videoZoom||videoFill||edges.some(Boolean)?'cover':'contain',radius=videoZoom?'0px':'12px';
       if(rule.objectFit!==fit)rule.setProperty('object-fit',fit,'important');
       if(rule.borderRadius!==radius)rule.setProperty('border-radius',radius,'important');
       if(!node.matches(':popover-open')){
         try{
+          lowerFilmBar();
           node.showPopover();
-          if(revealNextNative){revealNextNative=false;surfaceReveal=revealMedia(node);}
+          if(revealNextNative){surfaceReveal=revealFilm(node,revealNextNative);revealNextNative=false;}
         }
         catch{
           releaseSurface();failedFilm=node;
           videoError('Не удалось показать видео в DRP. Оно осталось в плеере Spotify.');
-          syncVideo();
+          syncVideo();return;
         }
       }
+      if(videoZoom)raiseFilmBar();
     }
     function detachFilm(){
       if(localFilm){
-        const film=localFilm;localFilm=null;
+        const film=localFilm;forgetFilmBounds(film);localFilm=null;
         film.onloadedmetadata=film.onloadeddata=film.onerror=null;
         film.pause();film.removeAttribute('src');film.load();film.remove();
       }
       if(filmURL)URL.revokeObjectURL(filmURL);
       filmURL='';videoPlayPending=false;
     }
+    // During a seek Chromium can temporarily report HAVE_METADATA, or Spotify
+    // can remount its video element. Retain the layout, never a copy of the frame.
+    let filmWait=0,filmExpired=false;
+    function stopFilmWait(){
+      if(filmWait)clearTimeout(filmWait);
+      filmWait=0;filmExpired=false;
+    }
+    function waitForFilm(){
+      if(filmExpired||!nativeFilm||videoSource!=='clip'||videoTrack!==uri||videoMode()!=='auto'||
+         nativeVideoIntent||nativeFilm.error||nativeFilm.loop||nativeFilm.ended||
+         nativeFilm.isConnected&&!inClipSlot(nativeFilm))return false;
+      if(!filmWait)filmWait=setTimeout(()=>{
+        filmWait=0;filmExpired=true;
+        if(!stopped)syncVideo();
+      },3200);
+      if(!nativeFilm.isConnected&&mediaSurface)releaseSurface();
+      return true;
+    }
     function clearVideo(internal=false){
+      stopFilmWait();
+      if(videoZoom)endFilmZoom();
       if(!internal){
         cancelNativeIntent();videoPicking='';
         if(stopped){
-          document.removeEventListener('loadstart',mediaResourceEvent,true);
-          document.removeEventListener('loadeddata',mediaResourceEvent,true);
+          document.removeEventListener('click',nativeSwitchClick,true);
+          for(const type of filmEvents)document.removeEventListener(type,mediaResourceEvent,true);
         }
       }
       revealNextNative=false;host.classList.toggle('video-ready',false);
-      releaseSurface();detachFilm();
-      nativeFilm=null;videoTrack='';videoSource='';videoKey='';videoZoom=false;
-      host.classList.toggle('video-zoom',false);host.classList.toggle('has-video',false);
+      restoreFilmCaption();releaseInlineClip();releaseSurface();detachFilm();
+      nativeFilm=null;videoTrack='';videoSource='';videoKey='';
+      host.classList.toggle('has-video',false);
+      syncTrackTop();
       host.classList.toggle('video-portrait',false);
       videoLayer.hidden=true;q('.video-bar').hidden=true;
       q('.video-status').textContent='';
@@ -7024,6 +9624,7 @@
     }
     function startFilm(entry){
       detachFilm();
+      clipTrim=null;clipSides=0;videoFill=false;host.classList.remove('video-fill');
       const film=document.createElement('video');
       localFilm=film;film.muted=true;film.defaultMuted=true;film.playsInline=true;
       film.disablePictureInPicture=true;film.preload='auto';entry.blocked=false;
@@ -7040,7 +9641,9 @@
       film.onloadeddata=()=>{
         if(film!==localFilm)return;
         delete entry.rollback; // The replacement decoded its first frame; release the old file.
+        if(prepareFilmBounds(film))return;
         host.classList.add('video-ready');positionVideo(true);
+        if(!videoMenu.hidden)renderVideoMenu();
         q('.video-status').textContent='';
       };
       try{
@@ -7048,9 +9651,61 @@
         videoPicture.append(film);film.src=filmURL;
       }catch{unsupported();}
     }
+    // Spotify's in-player picker exposes tiers per clip. Use its video-only
+    // selection and keep the original preference (including Auto) for collapse.
+    const filmTiers=new Map([['ld',320],['sd',480],['hd',720],['fhd',1080],
+      ['2k',1080],['qhd',1440],['uhd',2160],['fuhd',4320]]);
+    const qualityBadge=q('.video-quality');
+    let filmQuality=null;
+    function chooseFilmQuality(api,tier){
+      try{
+        const result=api.setQuality(tier);
+        result?.catch?.(()=>{});
+        return result!==false;
+      }catch{return false;}
+    }
+    function updateFilmQuality(){
+      if(!videoZoom||videoSource!=='clip'||videoTrack!==uri||!nativeFilm||!safeItem()||
+         !inClipSlot(nativeFilm)||nativeFilm.readyState<2||nativeFilm.error||stopped)return;
+      const api=read(()=>S.Platform.VideoAPI);
+      if(!api||typeof api.getQuality!=='function'||typeof api.setQuality!=='function')return;
+      const state=read(()=>api.getQuality());
+      if(!Array.isArray(state?.available)||!state.available.length)return;
+      const best=state.available.reduce((top,tier)=>
+        (filmTiers.get(tier)||0)>(filmTiers.get(top)||0)?tier:top,null);
+      if(!best||state.selected!=='auto'&&!filmTiers.has(state.selected))return;
+      // The list can arrive after the player, or acquire a higher tier later.
+      // Never fight a manual change, a rejected request or a buffering downgrade.
+      const session=filmQuality??={api,track:uri,original:state.selected,target:null,manual:false};
+      if(session.api!==api||session.track!==uri)return;
+      let selected=state.selected;
+      if(selected!==(session.target??session.original))session.manual=true;
+      if(!session.manual&&best!==selected&&(!session.target||filmTiers.get(best)>filmTiers.get(session.target))){
+        if(chooseFilmQuality(api,best)){
+          session.target=best;
+          selected=read(()=>api.getQuality().selected,selected);
+        }else session.manual=true;
+      }
+      // Selection is immediate, but the currently decoded segment can be smaller.
+      const current=filmTiers.get(state.current),target=filmTiers.get(selected);
+      const actual=current?current+'p':'';
+      const text=target&&target!==current?(actual||'…')+' → '+target+'p':actual;
+      if(qualityBadge.textContent!==text)qualityBadge.textContent=text;
+      qualityBadge.hidden=!text;
+    }
+    function restoreFilmQuality(){
+      const session=filmQuality;
+      filmQuality=null;qualityBadge.hidden=true;qualityBadge.textContent='';
+      if(!session?.target||session.manual||session.track!==uri||!safeItem())return;
+      const {api,original,target}=session;
+      if(api===read(()=>S.Platform.VideoAPI)&&read(()=>api.getQuality().selected)===target){
+        chooseFilmQuality(api,original);
+      }
+    }
     function videoTime(ms,playing){
       if(!videoSource)return;
       if(videoZoom){
+        updateFilmQuality();
         const caption=playing?'Пауза':'Воспроизвести';
         if(q('.video-pause').textContent!==caption)q('.video-pause').textContent=caption;
       }
@@ -7080,10 +9735,154 @@
       }
       return {left:r.left+(r.width-width)/2,top:r.top+(r.height-height)/2,width,height};
     }
+    // Percentages in CSS inset order. Retain four numbers per decoder, never its frames.
+    const filmBounds=new WeakMap(),wholeFilm=[0,0,0,0];
+    function pictureEdges(data,w,h){
+      const rows=new Uint16Array(h),cols=new Uint16Array(w);
+      let bright=0;
+      for(let i=0,y=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+        const value=Math.max(data[i],data[i+1],data[i+2]);
+        if(value>24){rows[y]++;cols[x]++;}
+        if(value>52)bright++;
+      }
+      // Fade-ins, black frames and tiny bright titles are inconclusive.
+      if(bright<w*h*.055)return null;
+      function edge(lines,span,reverse){
+        const n=lines.length,step=reverse?-1:1;
+        let i=reverse?n-1:0;
+        for(let d=0;d<=n*.36;d++,i+=step){
+          // Ignore isolated compression noise, but don't treat a dim scene
+          // or a gradient fading to black as an encoded margin.
+          if(lines[i]<span*.018)continue;
+          if(d<1||Math.max(lines[i],lines[i+step])<span*.145)return 0;
+          return Math.round((d+.65)*1000/n)/10;
+        }
+        return 0;
+      }
+      const edges=[edge(rows,w,false),edge(cols,h,true),edge(rows,w,true),edge(cols,h,false)];
+      return edges[0]+edges[2]>69||edges[1]+edges[3]>69?null:edges;
+    }
+    function estimateFilmEdges(w,h){
+      // When pixels are unavailable, a bounded centre zoom covers both 4:3
+      // and scope mattes commonly embedded in a 16:9 player.
+      if(!w||!h)return wholeFilm;
+      const ratio=Math.max(w,h)/Math.min(w,h);
+      const pad=Math.max(0,Math.min(13,Math.round((1-Math.max(ratio/2.39,4/3/ratio))*500)/10));
+      return [pad,pad,pad,pad];
+    }
+    function forgetFilmBounds(node){
+      const state=filmBounds.get(node);
+      if(state?.timer)clearTimeout(state.timer);
+      filmBounds.delete(node);
+    }
+    function prepareFilmBounds(node){
+      const w=node.videoWidth,h=node.videoHeight;
+      if(!w||!h||videoFill||clipTrim!==null)return false;
+      const old=filmBounds.get(node);
+      if(old&&old.track===uri&&old.w===w&&old.h===h)return old.waiting;
+      forgetFilmBounds(node);
+      const local=node===localFilm;
+      const sameAspect=old?.track===uri&&Math.abs(old.w/old.h-w/h)<.01;
+      const state={track:uri,w,h,waiting:true,edges:sameAspect?old.edges:wholeFilm,timer:0,estimated:false};
+      filmBounds.set(node,state);
+      const samples=[];
+      let attempts=0;
+      function finish(edges,estimated=false){
+        state.waiting=false;state.edges=edges;state.estimated=estimated;nextVideoMeasure=0;
+        if(attempts>1){
+          if(local){
+            host.classList.add('video-ready');q('.video-status').textContent='';
+            positionVideo(true);if(!videoMenu.hidden)renderVideoMenu();
+          }else syncVideo();
+        }
+      }
+      function inspect(){
+        state.timer=0;
+        if(stopped||filmBounds.get(node)!==state||state.track!==uri||node.videoWidth!==w||node.videoHeight!==h||
+           (!local&&(previewMedia.has(node)||retiredMedia.has(node)||spotifyVideoSwitch('video')?.button))||
+           (local?node!==localFilm:!inClipSlot(node)||!safeItem())){
+          if(filmBounds.get(node)===state)forgetFilmBounds(node);
+          return;
+        }
+        attempts++;
+        const fallback=()=>finish(local?wholeFilm:estimateFilmEdges(w,h),!local);
+        // Respect protected media and browser read restrictions. No stream access,
+        // playback changes, storage, upload or sampling of preview videos.
+        if(node.mediaKeys)return fallback();
+        const time=node.currentTime;
+        if(node.readyState>=2&&!node.seeking&&time!==state.lastTime){
+          state.lastTime=time;
+          const canvas=document.createElement('canvas');
+          const width=canvas.width=240,height=canvas.height=144;
+          try{
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(node,0,0,width,height);
+            const edges=pictureEdges(ctx.getImageData(0,0,width,height).data,width,height);
+            if(edges)samples.push(edges);
+          }catch{return fallback();}
+          finally{canvas.width=0;}
+        }
+        const deadline=attempts>=(state.waiting?6:12);
+        if(samples.length>=3||(node.paused&&samples.length)||deadline||(!state.waiting&&!samples.length)){
+          if(!samples.length){
+            // A black intro is not evidence of borders. Limit the initial wait,
+            // then try again briefly as playback advances without hiding the picture.
+            if(state.waiting)fallback();
+            if(attempts<12)state.timer=setTimeout(inspect,750);
+            return;
+          }
+          // Require a margin across multiple frames. An outlier should not
+          // cause a jump in framing during a cut or a seek.
+          return finish(wholeFilm.map((_,i)=>{
+            const vals=samples.map(e=>e[i]).sort((a,b)=>a-b);
+            const mid=vals[Math.floor((vals.length-1)/2)];
+            return vals.length===1||vals.filter(v=>Math.abs(mid-v)<1.6).length>=2?mid:0;
+          }));
+        }
+        state.timer=setTimeout(inspect,95);
+      }
+      inspect();
+      return filmBounds.get(node)===state&&state.waiting;
+    }
+    function filmInsets(node){
+      if(!node||videoFill)return wholeFilm;
+      if(clipTrim!==null)return [clipTrim,clipSides,clipTrim,clipSides];
+      return filmBounds.get(node)?.edges||wholeFilm;
+    }
+    function filmCropCSS(edges,inline=false){
+      if(!edges.some(Boolean))return {};
+      // A native sidebar video often has only a width set. Changing its
+      // intrinsic ratio would resize Spotify's player and leave an empty strip.
+      if(inline){
+        const excess=(edges[0]+edges[2]-edges[1]-edges[3])/2;
+        edges=edges.map((v,i)=>Math.round((v+Math.max(0,i%2?excess:-excess))*1000)/1000);
+      }
+      const inset='inset('+edges.join('% ')+'%)';
+      if(CSS.supports('object-view-box',inset))return {'object-view-box':inset};
+      // Older Chromium: cover already removes excess on one axis. Clip
+      // the remaining zoom to the same viewport, including off-centre bars.
+      const [t,r,b,l]=edges.map(v=>v/100);
+      const x=1-l-r,y=1-t-b,f=inline?Math.min(x,y):Math.max(x,y);
+      const dx=(inline?1:f/x)*(l-r)/2,dy=(inline?1:f/y)*(t-b)/2;
+      const pad=(1-f)/2;
+      return {scale:String(1/f),translate:(-dx/f*100)+'% '+(-dy/f*100)+'%',
+        'transform-origin':'center','clip-path':'inset('+[pad+dy,pad-dx,pad-dy,pad+dx].map(v=>100*v+'%').join(' ')+')'};
+    }
+    function applyFilmCrop(style,edges){
+      const values=filmCropCSS(edges);
+      for(const key of ['object-view-box','scale','translate','transform-origin','clip-path']){
+        const value=values[key]||(['scale','translate'].includes(key)?'none':'');
+        if(value&&style.getPropertyValue(key)!==value)style.setProperty(key,value,'important');
+        if(!value&&style.getPropertyValue(key))style.removeProperty(key);
+      }
+    }
     function positionVideo(force=false){
       if(!wide||!videoSource)return;
-      if(nativeFilm&&!inClipSlot(nativeFilm)){syncVideo();return;}
-      const floating=!!nativeFilm,pausedSurface=floating&&(editing||!videoMenu.hidden||!options.hidden||closingStage||document.hidden);
+      if(nativeFilm&&!inClipSlot(nativeFilm)){
+        if(!nativeFilm.isConnected&&filmWait)return;
+        syncVideo();return;
+      }
+      const floating=!!nativeFilm,pausedSurface=floating&&(editing||!options.hidden||closingStage||document.hidden);
       if(pausedSurface||!options.hidden){
         if(!videoLayer.hidden)videoLayer.hidden=true;
         if(mediaSurface)releaseSurface();
@@ -7094,18 +9893,25 @@
           (!floating||(mediaSurface===nativeFilm&&nativeFilm.matches(':popover-open'))))return;
       nextVideoMeasure=now+100;
       const film=nativeFilm||localFilm,w=film?.videoWidth||0,h=film?.videoHeight||0;
-      const aspect=w&&h?String(w/h):'1.7777777777777777';
+      if(floating&&filmWait&&(!w||!h))return;
+      if(floating&&film.readyState>=2)prepareFilmBounds(film);
+      const edges=filmInsets(film),visibleHeight=h*(1-(edges[0]+edges[2])/100),visibleWidth=w*(1-(edges[1]+edges[3])/100);
+      const aspect=w&&h?String(visibleWidth/visibleHeight):'1.7777777777777777';
       if(host.style.getPropertyValue('--video-aspect')!==aspect)host.style.setProperty('--video-aspect',aspect);
-      // In expanded view a native top-layer video cannot be painted behind DOM controls:
-      // reserve only the visible control rail, then reclaim that room when it fades.
-      let space;
-      if(videoZoom){
-        const idle=host.classList.contains('controls-idle'),bar=q('.video-bar');
-        const barTop=idle||bar.hidden?innerHeight:bar.getBoundingClientRect().top;
-        space={left:0,top:0,width:innerWidth,height:Math.max(0,Math.min(innerHeight,barTop))};
-      }else space=videoSpace.getBoundingClientRect();
+      // The expanded picture occupies the entire viewport even while the bar is visible.
+      let space=videoZoom?{left:0,top:0,width:innerWidth,height:innerHeight}:videoSpace.getBoundingClientRect();
       if(space.width<2||space.height<2){videoLayer.hidden=true;if(mediaSurface)releaseSurface();return;}
-      const rect=fitVideoRect(space,w,h,videoFill);
+      // A native popover sits above all controls. Keep it visible unless the menu
+      // actually covers the film; in that case fit the image into the free area.
+      if(floating&&!videoMenu.hidden){
+        const m=videoMenu.getBoundingClientRect();
+        if(m.left<space.left+space.width&&m.right>space.left&&m.top<space.top+space.height&&m.bottom>space.top){
+          const above=m.top-space.top-8,below=space.top+space.height-m.bottom-8;
+          if(Math.max(above,below)<32){releaseSurface();videoLayer.hidden=true;return;}
+          space={left:space.left,width:space.width,top:above>=below?space.top:m.bottom+8,height:Math.max(above,below)};
+        }
+      }
+      const rect=videoZoom?space:fitVideoRect(space,visibleWidth,visibleHeight,videoFill);
       if(videoLayer.hidden)videoLayer.hidden=false;
       // The Spotify popover uses viewport CSS pixels. Its DRP sibling is absolute in
       // a possibly translated/scaled panel; viewport numbers there double the transform.
@@ -7118,78 +9924,149 @@
       }
       const px=n=>Math.round(n*1000)/1000;
       const css=Object.entries(local).map(([k,v])=>k+':'+px(v)+'px!important;').join('');
-      if(floating)presentSurface(nativeFilm,{left:px(rect.left),top:px(rect.top),width:px(rect.width),height:px(rect.height)});
+      if(floating)presentSurface(nativeFilm,{left:px(rect.left),top:px(rect.top),width:px(rect.width),height:px(rect.height)},edges);
+      else if(localFilm){
+        applyFilmCrop(localFilm.style,edges);
+        localFilm.style.objectFit=videoZoom||videoFill||edges.some(Boolean)?'cover':'contain';
+      }
       if(videoRect!==css){videoRect=css;videoLayer.style.cssText=css;}
     }
+    let filmRequestedFull=false;
+    function endFilmZoom(){
+      videoZoom=false;host.classList.remove('video-zoom');
+      restoreFilmQuality();
+      lowerFilmBar();q('.video-bar').hidden=true;
+      const exit=filmRequestedFull;
+      filmRequestedFull=false;
+      if(exit&&ownsFull())leaveFull();
+    }
     function zoomVideo(on){
-      if(on&&!videoSource)return;
-      closeVideoMenu();videoZoom=on;host.classList.toggle('video-zoom',on);
-      q('.video-bar').hidden=!on;
+      if(on===videoZoom||on&&!videoSource)return;
+      closeVideoMenu();
+      if(on){
+        clearCoverFade();surfaceReveal?.cancel();surfaceReveal=null;
+        videoZoom=true;host.classList.add('video-zoom');q('.video-bar').hidden=false;
+        // Keep an existing fullscreen Lyrics session intact on collapse. If
+        // fullscreen is unavailable, the same view fills the Spotify window.
+        if(!document.fullscreenElement&&!entering&&!leaving&&host.requestFullscreen){
+          filmRequestedFull=true;
+          toggleFull().then(()=>{
+            if(!videoZoom&&ownsFull()&&wide)leaveFull();
+            if(!ownsFull())filmRequestedFull=false;
+          });
+        }
+      }else endFilmZoom();
+      wakeControls();
       videoTime(progressMs(),!!read(()=>player()?.isPlaying()));
-      (on?q('.video-small'):videoTrigger).focus({preventScroll:true});
       positionVideo(true);
+      (on?q('.video-small'):videoTrigger).focus({preventScroll:true});
+    }
+    // Outside Lyrics, Spotify owns the video box and its controls. Zoom inside
+    // its fixed bounds only for a confirmed music video. Never touch inline
+    // styles, album animations, previews, ads or an unrelated video element.
+    let inlineClip=null,inlineCSS=null,inlineTrim=0;
+    function releaseInlineClip(){
+      if(!inlineClip)return;
+      inlineClip.removeEventListener('resize',refreshInlineClip);
+      inlineClip.removeAttribute('data-drp-clip-trim');
+      inlineCSS?.remove();inlineCSS=null;inlineClip=null;inlineTrim=0;
+    }
+    function refreshInlineClip(){
+      syncInlineClip(!wide&&safeItem()?locateFilm():null);
+    }
+    function syncInlineClip(node){
+      if(!node||wide||stopped||!safeItem()||spotifyVideoSwitch('video')?.button){
+        releaseInlineClip();return;
+      }
+      const item=trackInfo(),m=item?.metadata||{};
+      const video=[m.media_type,m['media.type'],item?.mediaType,item?.type].some(v=>/^(?:music_)?video$/i.test(v));
+      if(!video&&m.is_video!==true&&m.is_video!=='true'&&nativeMediaTracks.get(node)!==uri&&!spotifyVideoSwitch('audio')?.button){
+        releaseInlineClip();return;
+      }
+      selectFilmTrim(id+':clip-crop:'+uri);
+      const preparing=prepareFilmBounds(node),edges=filmInsets(node);
+      // An uncropped clip is still the media clock for the sidebar and mini player.
+      const uncropped=!preparing&&!edges.some(Boolean);
+      const trim=preparing?'pending':edges.join(',');
+      if(inlineClip===node&&inlineTrim===trim&&nativeMediaTracks.get(node)===uri&&(uncropped||inlineCSS?.isConnected))return;
+      releaseInlineClip();
+      nativeMediaTracks.set(node,uri);clipDurations.set(node,node.duration);
+      inlineClip=node;inlineTrim=trim;
+      node.addEventListener('resize',refreshInlineClip);
+      if(uncropped)return;
+      const target=':is('+clipSlot+') video[data-drp-clip-trim]:not([popover],[loop]):not(:is('+excludedVideo+') video)';
+      inlineCSS=document.createElement('style');
+      // The host keeps its own box and controls. Mask only the video during the initial check.
+      const rules=preparing?{'clip-path':'inset(50%)'}:{'object-fit':'cover','object-position':'center',...filmCropCSS(edges,true)};
+      inlineCSS.textContent=target+'{'+Object.entries(rules).map(([k,v])=>k+':'+v+'!important;').join('')+'}';
+      document.head.append(inlineCSS);
+      node.setAttribute('data-drp-clip-trim','');
     }
     function syncVideo(){
+      if(wide||stopped||!window.HTMLVideoElement||!safeItem())releaseInlineClip();
+      else refreshInlineClip();
       const eligible=videoEligible(),entry=fileForSong();
-      let clip=eligible?locateFilm():null;
-      const on=eligible&&(!clip||nativeVideoIntent?.kind==='audio')?spotifyVideoSwitch('video'):null;
-      const off=eligible&&(clip||!on?.button||nativeVideoIntent)?spotifyVideoSwitch('audio'):null;
+      const on=eligible?spotifyVideoSwitch('video'):null;
+      const off=eligible&&(!on?.button||nativeVideoIntent)?spotifyVideoSwitch('audio'):null;
+      // A ready frame in audio mode can still be a preview. Give the real
+      // Spotify switch priority and wait for the clip's own resource lifecycle.
+      let clip=eligible&&!on?.button?locateFilm():null;
+      if(on?.button&&nativeVideoIntent?.kind==='video'&&!nativeVideoIntent.sent){
+        for(const v of document.querySelectorAll(':is('+clipSlot+') video')){
+          if(v.readyState>=2&&!nativeMediaTracks.has(v))previewMedia.add(v);
+        }
+      }
       // Some players keep the same decoded clip when switching back from audio. Only
       // accept that retired node after this song's explicit restart and an audio-return control.
       if(!clip&&nativeVideoIntent?.kind==='video'&&nativeVideoIntent.sent&&off?.button&&!on?.button){
         clip=locateFilm(true);if(clip)retiredMedia.delete(clip);
       }
-      if(clip){nativeMediaTracks.set(clip,uri);holdTrackArtwork(uri);}
+      if(eligible&&!clip&&!on?.button&&waitForFilm())return;
+      stopFilmWait();
+      if(clip){nativeMediaTracks.set(clip,uri);clipDurations.set(clip,clip.duration);holdTrackArtwork(uri);}
       else if(off?.button)holdTrackArtwork(uri);
       // A native click can synchronously replace the DOM or fire songchange.
       // Never repaint stale clip/URI snapshots over the player's new state.
       if(advanceNativeIntent(clip,on,off))return syncVideo();
       const pending=nativeVideoIntent,mode=videoMode(),available=eligible&&!!(clip||on||off||pending);
       const showingClip=mode==='auto'&&!!clip&&!retiredMedia.has(clip)&&!pending?.waitOpposite;
-      const showingFile=mode==='file'&&!!entry;
-      const state=pending?(pending.kind==='video'?'loading':'returning'):showingClip?'clip':showingFile?'file':'ready';
-      const toggleVisible=eligible&&(pending||showingClip||showingFile||clip||on?.button);
-      const restoreFocus=wide&&!toggleVisible&&root.activeElement===videoStart;
-      videoStart.hidden=!toggleVisible;
+      // Keep the sleeve until framing is known. A decoder remount during
+      // a seek keeps the live layout and never replays the cover animation.
+      if(showingClip)selectFilmTrim(id+':clip-crop:'+uri);
+      else if(mode==='file'&&entry&&eligible)selectFilmTrim('');
+      const checking=showingClip&&prepareFilmBounds(clip)&&!(videoSource==='clip'&&videoTrack===uri);
+      const restoreFocus=wide&&(root.activeElement===videoTrigger||videoMenu.contains?.(root.activeElement));
       videoTrigger.hidden=!eligible||(!available&&!entry);
-      videoButtonTrack=uri;videoButtonAction=showingClip||showingFile?'audio':'video';
-      if(toggleVisible){
-        videoStart.setAttribute('data-state',state);
-        videoStart.setAttribute('aria-busy',String(!!pending));videoStart.setAttribute('aria-pressed',String(showingClip||showingFile));
-        const text=state==='loading'?'Загрузка клипа…':state==='returning'?'Возврат к аудио…':videoButtonAction==='audio'?'К обложке':'Включить клип';
-        const title=pending?text:videoButtonAction==='audio'?'Вернуться к обложке':'Включить клип Spotify';
-        const span=q('.video-start span');
-        if(span.textContent!==localized(text)){
-          span.textContent=text;if(english&&span.firstChild)translateNode(span.firstChild);
-        }
-        if(videoStart.title!==localized(title)){
-          label(videoStart,title);if(english)translateNode(videoStart);
-        }
-      }
-      if(restoreFocus)(videoTrigger.hidden?expand:videoTrigger).focus({preventScroll:true});
+      videoTrigger.setAttribute('aria-busy',String(!!pending||!!checking));
+      if(restoreFocus&&videoTrigger.hidden)expand.focus({preventScroll:true});
       q('.video-local').hidden=!eligible||!videoTrigger.hidden;
-      q('[data-video="auto"]').disabled=!available;
+      q('[data-video="auto"]').disabled=!eligible||!(clip||on?.button)||pending?.kind==='video';
       if(videoTrigger.hidden){
         if(videoSource){const returning=eligible&&videoTrack===uri;clearVideo(true);layout();if(returning)revealReturnedCover();}
         if(!videoMenu.hidden)closeVideoMenu();
         q('.video-file').hidden=true;
         return;
       }
-      const element=showingClip?clip:null;
+      const element=showingClip&&!checking?clip:null;
       const next=mode==='file'&&entry?'file':element?'clip':'';
       if(next!==videoSource||element!==nativeFilm||videoTrack!==uri||(next==='file'&&videoKey!==entry.file)){
         const returning=!next&&!!videoSource&&videoTrack===uri;
-        clearVideo(true);videoTrack=uri;videoSource=next;nativeFilm=element;revealNextNative=!!element;
+        const replacing=next==='clip'&&videoSource==='clip'&&videoTrack===uri;
+        const origin=element&&!videoSource&&!quiet()?q('.art')?.getBoundingClientRect():null;
+        if(replacing)releaseSurface();else clearVideo(true);
+        videoTrack=uri;videoSource=next;nativeFilm=element;
+        revealNextNative=element&&!replacing&&(origin||true);
         if(next==='file'){videoKey=entry.file;startFilm(entry);}
         if(element){
           host.classList.toggle('video-portrait',element.videoHeight>element.videoWidth);
           host.classList.toggle('video-ready',true);
         }
-        host.classList.toggle('has-video',!!videoSource);layout();if(returning)revealReturnedCover();
+        host.classList.toggle('has-video',!!videoSource);syncTrackTop();layout();if(returning)revealReturnedCover();
       }
       const labelText=videoSource==='file'?'Файл':videoSource?'Клип':'Видео';
       if(q('.video-trigger span').textContent!==labelText)q('.video-trigger span').textContent=labelText;
-      label(videoTrigger,videoSource?'Видео · '+labelText:'Видео');
+      label(videoTrigger,checking?'Загрузка клипа…':pending?(pending.kind==='video'?'Загрузка клипа…':'Возврат к аудио…'):videoSource?'Видео · '+labelText:'Видео');
+      dockFilmCaption();
       if(!videoMenu.hidden)renderVideoMenu();
       if(videoSource)positionVideo(true);
     }
@@ -7201,14 +10078,13 @@
     }
     function renderVideoMenu(){
       const entry=fileForSong(),mode=videoMode(),native=videoSource==='clip';
-      for(const button of videoTabs)button.setAttribute('aria-pressed',String(mode===button.dataset.video));
+      const choice=nativeVideoIntent?.kind==='video'||native?'auto':videoSource==='file'?'file':'art';
+      for(const button of videoTabs)button.setAttribute('aria-pressed',String(choice===button.dataset.video));
       q('.video-file').hidden=mode!=='file'||!entry;
       q('.video-actions').hidden=!videoSource;
-      q('.video-open').hidden=mode!=='auto'||native||q('[data-video="auto"]').disabled;
-      q('.video-hint').textContent=mode==='art'?'Для этого трека выбрана обложка.':
-        mode==='file'?'Пауза и перемотка следуют за треком. Сдвиг меняет только время видео.':
-        native?'Клип Spotify появится после закрытия меню.':
-        'В Spotify открой «Сейчас играет» и выбери «Переключиться на видеорежим». Затем вернись в DRP.';
+      q('.video-hint').textContent=nativeVideoIntent?.kind==='video'?'Загрузка клипа…':
+        nativeVideoIntent?'Возврат к аудио…':mode==='file'?'Пауза и перемотка следуют за треком. Сдвиг меняет только время видео.':
+        native?'Клип Spotify':q('[data-video="auto"]').disabled?'Для этого трека выбрана обложка.':'Выбери Spotify, чтобы открыть клип здесь.';
       if(entry){
         q('.video-filename').textContent=entry.file.name;
         q('.video-loop').setAttribute('aria-pressed',String(!!entry.loop));
@@ -7216,7 +10092,23 @@
         q('.video-minus').disabled=entry.offset<=-120;
         q('.video-plus').disabled=entry.offset>=120;
       }else q('.video-filename').textContent='';
-      q('.video-fit').textContent=videoFill?'Вписать':'Заполнить';
+      const film=nativeFilm||localFilm;
+      q('.video-trim').hidden=!film;
+      clipSync.render();
+      const edges=filmInsets(film);
+      if(film){
+        for(const [input,a,b] of [[trimInput,edges[0],edges[2]],[filmSideInput,edges[3],edges[1]]]){
+          const n=Math.round((a+b)/2);
+          input.value=String(n);
+          input.style.setProperty('--pos',Math.min(n/Number(input.max),1)*100+'%');
+          const output=q('.video-trim output[for="'+input.id+'"]');
+          output.textContent=Math.round(a)===Math.round(b)?n+'%':Math.round(a)+' / '+Math.round(b)+'%';
+        }
+        const auto=clipTrim===null&&!videoFill;
+        trimAuto.setAttribute('aria-pressed',String(auto));
+        q('.video-estimate').hidden=!(auto&&filmBounds.get(film)?.estimated);
+      }
+      q('.video-fit').textContent=edges.some(Boolean)?'Весь кадр':videoFill?'Вписать':'Заполнить';
       videoError(videoMessage);
       placeVideoMenu();
     }
@@ -7227,7 +10119,7 @@
     }
     function openVideoMenu(){
       if(!wide||videoTrigger.hidden||editing)return;
-      closeOptions();releaseSurface();videoMenu.hidden=false;
+      closeOptions();videoMenu.hidden=false;
       videoTrigger.setAttribute('aria-expanded','true');
       syncVideo();q('.video-close').focus({preventScroll:true});
     }
@@ -7253,7 +10145,12 @@
     for(const b of videoTabs)b.onclick=()=>{
       const mode=b.dataset.video;
       if(mode==='art'){if(uri.startsWith('spotify:track:'))requestNativeVideo('audio');else setVideoMode('art');return;}
-      if(mode==='auto'){requestNativeVideo('video');return;}
+      if(mode==='auto'){
+        if(videoMenu.hidden||!videoEligible()||nativeVideoIntent?.kind==='video')return;
+        // Revalidate the switch after any native DOM or track update.
+        if(!locateFilm()&&!spotifyVideoSwitch('video')?.button){syncVideo();return;}
+        closeVideoMenu(true);requestNativeVideo('video');return;
+      }
       if(mode==='file'){
         const entry=fileForSong();
         if(!entry){pickVideo();return;}
@@ -7275,26 +10172,410 @@
     q('.video-zero').onclick=()=>offsetVideo(0);
     q('.video-browse').onclick=pickVideo;
     q('.video-forget').onclick=()=>{videoFiles.delete(uri);setVideoMode('art');};
-    q('.video-fit').onclick=()=>{videoFill=!videoFill;host.classList.toggle('video-fill',videoFill);renderVideoMenu();};
+    function setFilmTrim(value,sides=0){
+      const film=nativeFilm||localFilm;
+      if(!film)return;
+      clipTrim=value;clipSides=sides;
+      if(trimKey)localWrite(trimKey,value===null?null:JSON.stringify([value,sides]));
+      videoFill=false;host.classList.remove('video-fill');
+      if(value===null)prepareFilmBounds(film);
+      renderVideoMenu();positionVideo(true);
+    }
+    trimInput.oninput=filmSideInput.oninput=()=>setFilmTrim(Number(trimInput.value),Number(filmSideInput.value));
+    trimAuto.onclick=()=>setFilmTrim(null);
+    q('.video-fit').onclick=()=>{
+      if(filmInsets(nativeFilm||localFilm).some(Boolean))return setFilmTrim(0);
+      videoFill=!videoFill;host.classList.toggle('video-fill',videoFill);
+      renderVideoMenu();positionVideo(true);
+    };
     q('.video-big').onclick=()=>zoomVideo(true);
     q('.video-small').onclick=()=>zoomVideo(false);
     q('.video-pause').onclick=videoSpace.onclick=()=>q('.play').click();
     videoLayer.onclick=()=>{if(videoZoom)q('.play').click();};
     q('.video-close').onclick=()=>closeVideoMenu(true);
-    q('.video-open').onclick=()=>{closeVideoMenu();setWide(false);info('Включи клип в «Сейчас играет» и снова открой DRP.');};
-    videoStart.onclick=()=>{
-      if(videoStart.hidden||nativeVideoIntent||videoButtonTrack!==uri||!videoEligible())return;
-      closeVideoMenu();
-      if(videoButtonAction==='audio'&&videoSource==='file'){setVideoMode('art');return;}
-      if(videoButtonAction==='video'&&!locateFilm()&&!spotifyVideoSwitch('video')?.button){syncVideo();return;}
-      requestNativeVideo(videoButtonAction);
-    };
     videoTrigger.onclick=()=>videoMenu.hidden?openVideoMenu():closeVideoMenu(true);
     root.addEventListener('pointerdown',e=>{
       if(videoMenu.hidden)return;
       const path=e.composedPath();
       if(!path.includes(videoMenu)&&!path.includes(videoTrigger))closeVideoMenu();
     });
+    // A Spotify music video is often a different track. Audio cue times stay
+    // immutable; only the presentation clock and its inverse for row clicks move.
+    const clipSync=(()=>{
+      const track=value=>typeof value==='string'&&/^spotify:track:[a-zA-Z0-9]{22}$/.test(value)?value:'';
+      const key=v=>id+':clip-sync:'+v;
+      const valid=n=>Number.isFinite(n)&&Math.abs(n)<=120000;
+      const control=q('.clip-delay'),slider=q('.clip-delay input'),reset=q('.clip-delay button');
+      let clip=null,pending=null,stopReference=null;
+      // Spotify Desktop's playback trait for this video has an edit list.
+      // Read only paired timestamps. No playback commands or media are needed.
+      const PLAYBACK_TRAIT=212,AUDIO_ASSOCIATIONS=98;
+      function timestamps(t){
+        if(!Number.isSafeInteger(t?.timescale)||t.timescale<=0||!Array.isArray(t.values)||
+           t.values.length<2||t.values.length>2048)return null;
+        const ms=[];
+        for(const n of t.values){
+          if(!(typeof n==='number'||typeof n==='string'&&/^\d{1,16}$/.test(n))||
+             !Number.isSafeInteger(+n)||+n<0)return null;
+          const time=Math.round(+n*1000/t.timescale);
+          if(time>86400000||time<ms.at(-1))return null;
+          ms.push(time);
+        }
+        return ms;
+      }
+      function editList(data,entry,length){
+        const links=data?.[AUDIO_ASSOCIATIONS]?.audioAssociation;
+        if(!Array.isArray(links)||!links.some(l=>l?.trackUri===entry.audio))return null;
+        const maps=data?.[PLAYBACK_TRAIT]?.transitionMaps?.transitionMaps;
+        if(!Array.isArray(maps)||maps.length!==1)return null;
+        const map=maps[0],pair=map?.timeMaps?.[0];
+        if(!pair||map.timeMaps.length!==1)return null;
+        const forward=map.fromId?.[0]?.audioId&&map.toId?.[0]?.videoId;
+        if(!forward&&!(map.fromId?.[0]?.videoId&&map.toId?.[0]?.audioId))return null;
+        const a=timestamps(forward?pair.fromT:pair.toT),v=timestamps(forward?pair.toT:pair.fromT);
+        if(!a||!v||a.length!==v.length||length>0&&v.at(-1)>length+1800||
+           entry.duration&&a.at(-1)>entry.duration*1000+1800)return null;
+        // The encoder can add a few frames at either end, followed by a
+        // repeated timestamp marking the actual intro. Extrapolate from the
+        // first/last stretch of continuous music, keeping all interior cuts.
+        let first=-1,last=-1,matched=0;
+        for(let i=1;i<a.length;i++){
+          const span=a[i]-a[i-1],videoSpan=v[i]-v[i-1];
+          if(span<1500||Math.abs(videoSpan-span)>Math.max(180,span*.05))continue;
+          if(first<0)first=i-1;
+          last=i;matched+=span;
+        }
+        if(first<0||matched<Math.max(3000,Math.min(a.at(-1),v.at(-1))*.25))return null;
+        const points=[];
+        for(let i=first;i<=last;i++){
+          if(!valid(v[i]-a[i]))return null;
+          points.push({a:a[i],v:v[i]});
+        }
+        return points;
+      }
+      // The same mapping drives painting and its inverse (clicking a row).
+      // At a repeated timestamp, choose the far side of the edit for seeks.
+      function sectionAt(points,time,field){
+        let lo=0,hi=points.length;
+        while(lo<hi){
+          const mid=(lo+hi)>>>1;
+          if(points[mid][field]<=time)lo=mid+1;else hi=mid;
+        }
+        return Math.max(0,lo-1);
+      }
+      function mappedOffset(points,time,seeking){
+        const field=seeking?'a':'v',i=sectionAt(points,time,field);
+        const left=points[i],right=points[i+1];
+        const d=left.v-left.a;
+        if(time<=left[field]||!right)return d;
+        const span=right[field]-left[field];
+        return d+Math.round((right.v-right.a-d)*(time-left[field])/span);
+      }
+      function nativePoints(){
+        return clip?.manual===null&&currentLines!==localRows&&clip.points;
+      }
+      function prepare(t){
+        const entry=clip;
+        if(!entry||entry.video!==t.uri||!safeItem())return;
+        if(entry.loading)return entry.loading;
+        const api=read(()=>S.Platform.PlaylistAPI?._metadataExtensionsAPI);
+        const gql=read(()=>S.GraphQL);
+        const alive=()=>!stopped&&entry===clip&&uri===entry.video&&safeItem();
+        const tasks=[];
+        if(api?.fetch)tasks.push((async()=>{
+          const result=await api.fetch([entry.video,PLAYBACK_TRAIT,AUDIO_ASSOCIATIONS]);
+          if(!alive())return;
+          const points=editList(result?.[entry.video],entry,t.duration*1000);
+          if(!points)return;
+          entry.points=points;
+          // Keep just the offset as an offline fallback for continuous videos.
+          // An edited clip needs the actual map; don't persist one misleading value.
+          const intro=points[0].v-points[0].a;
+          if(entry.auto===null&&points.every(p=>Math.abs(p.v-p.a-intro)<200)){
+            entry.auto=intro;save(entry);
+          }
+          if(!videoMenu.hidden)render();
+        })());
+        // The video often has different credits and a longer duration. Resolve
+        // the exact associated song before asking lyric sources for its timing.
+        if(!entry.track&&gql?.Definitions?.getTrack&&gql.Request)tasks.push((async()=>{
+          const res=await gql.Request(gql.Definitions.getTrack,{uri:entry.audio});
+          if(!alive()||entry.track)return;
+          const song=res?.data?.trackUnion;
+          const duration=Math.round(song?.duration?.totalMilliseconds/1000);
+          if(song?.uri!==entry.audio||!(duration>0&&duration<86400))return;
+          const artist=song.firstArtist?.items?.[0]?.profile?.name||song.artists?.items?.[0]?.profile?.name;
+          const info=songInfo({uri:song.uri,title:song.name,artist,album:song.albumOfTrack?.name},entry.audio,duration);
+          if(!info)return;
+          entry.track=info;entry.duration=duration;save(entry);
+        })());
+        if(!tasks.length)return;
+        // A slow or unavailable optional API must not block other sources.
+        entry.loading=new Promise(resolve=>{
+          const timer=setTimeout(resolve,700);
+          Promise.allSettled(tasks).then(()=>{clearTimeout(timer);resolve();});
+        });
+        return entry.loading;
+      }
+      // Match timestamps, never substitute the text or retime the source rows.
+      // A repeated chorus is usable only if both versions contain it equally often.
+      function sections(song,video){
+        function index(rows){
+          const byText=new Map();
+          for(const row of rows){
+            if(!Number.isFinite(row.time))continue;
+            if(typeof row.text!=='string')continue;
+            const text=row.text.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'');
+            if(text.length<4)continue;
+            if(!byText.has(text))byText.set(text,[]);
+            byText.get(text).push(row.time);
+          }
+          return byText;
+        }
+        const ref=index(video),pairs=[];
+        for(const [text,times] of index(song)){
+          const match=ref.get(text);
+          if(match?.length!==times.length)continue;
+          times.forEach((a,i)=>{
+            const v=match[i],d=v-a;
+            if(valid(d))pairs.push({a,v,d});
+          });
+        }
+        if(pairs.length<Math.max(3,Math.min(video.length,song.length)/5))return [];
+        pairs.sort((a,b)=>a.a-b.a);
+        // Require corroboration on both sides of a cut. Ignore individual bad
+        // timestamps and copied album lyrics served under a second identifier.
+        const parts=[];
+        for(let i=0;i+2<pairs.length;){
+          const first=pairs[i],prev=parts.at(-1);
+          if(prev&&(first.a<=prev.endA||first.v<=prev.endV)){i++;continue;}
+          let j=i+1;
+          while(j<pairs.length&&Math.abs(pairs[j].d-first.d)<=1300&&pairs[j].v>pairs[j-1].v)j++;
+          if(j-i<3||pairs[j-1].a-first.a<1500){i++;continue;}
+          const ds=pairs.slice(i,j).map(x=>x.d).sort((a,b)=>a-b);
+          const d=ds[Math.floor(ds.length/2)];
+          const end=pairs[j-1];
+          if(!prev||Math.abs(prev.d-d)>1500)parts.push({a:first.a,v:first.a+d,d,endA:end.a,endV:end.v});
+          else {prev.endA=end.a;prev.endV=end.v;}
+          i=j;
+        }
+        return parts.some(p=>Math.abs(p.d)>1000)?parts:[];
+      }
+      function stop(){
+        stopReference?.();stopReference=null;
+        if(clip){clip.reference=null;clip.mapped=null;clip.parts=null;}
+      }
+      function reference(t){
+        const entry=clip;
+        if(!entry||entry.video!==t.uri||!sources.spotify||entry.points)return;
+        // Only the native Spotify adapter knows the video's exact track ID.
+        // No third-party search by title, duration or artist for this reference.
+        stopReference=engine.start({uri:t.uri},{spotify:true,mode:'line'},(states,answers)=>{
+          if(stopped||clip!==entry||!safeItem()||!sources.spotify||states.spotify!=='ready')return;
+          const ref=answers.spotify;
+          if(ref?.length>=3&&Number.isFinite(ref[0].time)){
+            entry.reference=ref;entry.mapped=null;
+          }
+        });
+      }
+      function timeline(){
+        if(!clip?.reference||clip.manual!==null||currentLines===localRows||!currentLines.length)return null;
+        if(clip.mapped!==currentLines){
+          clip.mapped=currentLines;
+          clip.parts=sections(currentLines,clip.reference);
+        }
+        return clip.parts.length?clip.parts:null;
+      }
+      // When the user starts directly on the video, its artist, album and
+      // duration may select a different edition with different first cues.
+      // Only keep catalog fields of the exact paired song. Never save links.
+      function songInfo(t,audio,duration){
+        if(t?.uri!==audio||!duration||typeof t.title!=='string'||typeof t.artist!=='string'||
+           !t.title.trim()||!t.artist.trim())return null;
+        const info={uri:audio,title:t.title.slice(0,280),artist:t.artist.slice(0,280),
+          album:typeof t.album==='string'?t.album.slice(0,280):'',duration};
+        if(typeof t.isrc==='string'&&/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(t.isrc))info.isrc=t.isrc;
+        return info;
+      }
+      function load(video,audio){
+        const pref=read(()=>JSON.parse(localRead(key(video))));
+        const saved=pref?.audio===audio?pref:null;
+        const duration=Number.isInteger(saved?.duration)&&saved.duration>0&&saved.duration<86400?saved.duration:0;
+        return {video,audio,auto:valid(saved?.auto)?saved.auto:null,manual:valid(saved?.manual)?saved.manual:null,
+          track:songInfo(saved?.track,audio,duration),duration};
+      }
+      function save(entry){
+        const {video,audio,auto,manual,duration}=entry;
+        const track=songInfo(entry.track,audio,duration);
+        localWrite(key(video),manual===null&&auto===null&&!track?null:JSON.stringify({audio,auto,manual,duration,track}));
+      }
+      function begin(kind){
+        pending=null;
+        if(!safeItem()||!track(uri))return;
+        const item=trackInfo(),m=item.metadata||{},toVideo=kind==='video';
+        const to=track(toVideo?m.video_association:m.audio_association);
+        if(!to||to===uri)return;
+        // Capture before the click. Player.getProgress() can reset to zero
+        // while Spotify still reports the old URI during a rendition change.
+        pending={from:uri,to,toVideo,pos:filmTime()??progressMs(),duration:durationMs(),at:performance.now(),
+          before:delay(),playing:!!read(()=>player()?.isPlaying()),source:preferred,track:toVideo?lookupTrack:null};
+      }
+      function observe(item){
+        const next=track(item?.uri),audio=track(item?.metadata?.audio_association);
+        if(clip?.video!==next||audio&&audio!==clip?.audio)clip=null;
+        if(!clip&&next&&audio&&audio!==next)clip=load(next,audio);
+        if(!pending)return;
+        const p=pending;
+        if(performance.now()-p.at>6500||next&&next!==p.from&&next!==p.to){pending=null;return;}
+        if(next!==p.to)return;
+        if(p.arrived){measure(filmTime()??progressMs(),performance.now());return;}
+        if(p.toVideo){
+          if(audio&&audio!==p.from){pending=null;return;}
+          if(!clip)clip=load(next,p.from);
+          // 'Cover' on the previous video URI must not override this new request.
+          videoModes.delete(next);
+          clip.duration=Math.round(p.duration/1000)||clip.duration;
+          const song=songInfo(p.track,p.from,clip.duration);
+          if(song){
+            const changed=JSON.stringify(clip.track)!==JSON.stringify(song);
+            clip.track=song;
+            if(changed)save(clip);
+          }
+          clip.source=p.source;
+        }else clip=null;
+        p.arrived=true;p.arrival=performance.now();
+        p.entry=p.toVideo?clip:load(p.from,p.to);
+        measure(progressMs(),p.arrival);
+      }
+      function measure(pos,now){
+        const p=pending;
+        if(!p)return;
+        if(now-p.at>6500||now-p.arrival>3000){pending=null;return;}
+        if(!p.arrived||uri!==p.to)return;
+        const duration=durationMs();
+        if(!duration||!p.duration)return;
+        const entry=p.entry;
+        if(!entry||p.toVideo&&entry!==clip){pending=null;return;}
+        // Keep observing a provisional timestamp. A rendition switch can return
+        // the old position, then a short reset, then the actual mapped position.
+        // Elapsed playback (including double speed) is not another mapping.
+        if(!Number.isFinite(pos)||pos<0||pos>duration+500)return;
+        // On a return to the song the clock may start running from zero.
+        // Even at 2x, that entire run is a reset until Spotify jumps to a
+        // mapped position. Never save its second or third second as an intro.
+        if(p.reset&&pos<=p.reset.pos+(now-p.reset.at)*2+350)return;
+        if(p.pos>1500&&pos<Math.min(2000,p.pos/2)){
+          p.reset={pos,at:now};
+          return;
+        }
+        p.reset=null;
+        const sample=p.sample;
+        if(sample){
+          const elapsed=now-sample.at;
+          if(pos>=sample.pos-350&&pos<=sample.pos+elapsed*2+350){
+            if(sample.accepted&&(elapsed>=1500||!p.toVideo||filmTime()!==null))pending=null;
+            return;
+          }
+        }
+        // Prefer the first valid frame over time extrapolated during buffering.
+        const delta=Math.round(p.toVideo?pos-p.pos:p.pos-pos);
+        const extra=p.toVideo?duration-p.duration:p.duration-duration;
+        // Ignore a reset, a remembered paused position, or a seek unrelated
+        // to the switch. Duration is a sanity bound, never an intro estimate.
+        if(!valid(delta)||delta<Math.min(0,extra)-1250||delta>Math.max(0,extra)+1250)return;
+        p.sample={at:now,pos};
+        // A paused switch from the very beginning may simply resume an old
+        // video. Mid-song switches, in either direction, can correct stale data.
+        if(Math.min(p.pos,pos)<1500&&(!p.playing||entry.auto!==null))return;
+        if(Math.abs(delta)<450||p.pos<500&&Math.abs(delta)<1500)return;
+        if(Math.abs(extra)>5000&&Math.abs(delta)<Math.max(1500,now-p.at+350))return;
+        entry.duration=Math.round((p.toVideo?p.duration:duration)/1000);
+        p.sample.accepted=true;
+        entry.auto=delta;
+        save(entry);
+        if(!videoMenu.hidden)render();
+      }
+      function catalog(t){
+        if(!clip||clip.video!==t.uri)return t;
+        // Prefer the exact audio edition, including its album, duration and
+        // cache key. Keep UI ownership and local edits on the playing URI.
+        if(clip.track?.uri===clip.audio)return {...clip.track,scLink:t.scLink};
+        return {uri:clip.audio,title:t.title,artist:t.artist,album:'',duration:clip.duration,scLink:t.scLink};
+      }
+      function delay(songTime){
+        if(!clip||clip.video!==uri)return 0;
+        const points=nativePoints();
+        if(points)return Number.isFinite(songTime)?mappedOffset(points,songTime,true):
+          mappedOffset(points,clip.at??0,false);
+        const parts=timeline();
+        if(parts)return parts[Number.isFinite(songTime)?sectionAt(parts,songTime,'a'):sectionAt(parts,clip.at??0,'v')].d;
+        return clip.manual??(currentLines===localRows?0:clip.auto??0);
+      }
+      function filmTime(){
+        const film=nativeFilm||inlineClip;
+        if(film&&nativeMediaTracks.get(film)===uri&&film.isConnected&&!film.loop&&!film.error&&
+           Number.isFinite(film.duration)&&film.duration>12&&film.readyState>=1){
+          const at=film.currentTime*1000;
+          if(Number.isFinite(at)&&at>=0&&at<=film.duration*1000+100&&Math.abs(film.duration*1000-durationMs())<1800)
+            return at;
+        }
+        return null;
+      }
+      function position(pos,now){
+        pos=filmTime()??pos;
+        if(pending){
+          measure(pos,now);
+          if(pending&&now-pending.at<3000){
+            if(uri===pending.from)return pending.pos;
+            // A genuine start at 0:00 is not a seek. Let the cached intro
+            // run down against the film clock instead of holding the song at 0.
+            if(pending.arrived&&!pending.sample&&pending.pos>=1500&&!nativePoints())return pending.pos+(pending.toVideo?delay():-pending.before);
+          }
+        }
+        if(clip&&clip.video===uri){
+          clip.at=pos;clip.gap=false;
+          const points=nativePoints();
+          if(points){
+            const i=sectionAt(points,pos,'v'),left=points[i],right=points[i+1];
+            if(right&&pos>=left.v&&right.a-left.a<200&&right.v-left.v>=800){
+              clip.gap=true;
+              return left.a+delay()-1-Math.max(0,readingOffset);
+            }
+            return pos;
+          }
+          const parts=timeline();
+          if(parts){
+            const i=sectionAt(parts,pos,'v'),next=parts[i+1];
+            // Freeze before the next cue during a video-only interlude.
+            if(next&&pos-parts[i].d>=next.a){
+              clip.gap=true;
+              return next.a+parts[i].d-1-Math.max(0,readingOffset);
+            }
+          }
+        }
+        return pos;
+      }
+      function render(){
+        control.hidden=!clip||clip.video!==uri||videoSource!=='clip';
+        if(control.hidden)return;
+        const value=delay();
+        slider.value=String(value/1000);
+        slider.style.setProperty('--pos',((value+120000)/2400)+'%');
+        const time=(value/1000).toLocaleString(uiLanguage,{minimumFractionDigits:1,maximumFractionDigits:2});
+        const label=(value>0?'+':'')+time+({ru:' с',ja:' 秒'}[uiLanguage]||' s');
+        q('.clip-delay output').textContent=label;
+        slider.setAttribute('aria-valuetext',label);
+        reset.setAttribute('aria-pressed',String(clip.manual===null));
+      }
+      function adjust(value){
+        if(!clip||clip.video!==uri||value!==null&&!valid(value))return;
+        pending=null;clip.manual=value;save(clip);render();manual=0;layout();paint();
+      }
+      slider.oninput=()=>adjust(Math.round(Number(slider.value)*1000));
+      reset.onclick=()=>adjust(null);
+      return {begin,observe,position,delay,catalog,prepare,render,reference,stop,inGap:()=>!!clip?.gap,
+        source:()=>clip?.source||'',cancel:()=>{pending=null;}};
+    })();
     // Stored layouts contain only known actions and presentation values. The native
     // transport remains the source of truth for playback, icons and pressed states.
     function panelActions(){
@@ -7395,6 +10676,7 @@
       if(lineActions.includes(action))panelLine(action)?.b.click();
       else if(Object.hasOwn(panelJumps,action)){
         if(!safeItem()||!durationMs())return;
+        clipSync.cancel();
         const target=action==='restart'?0:progressMs()+panelJumps[action]*1000;
         drag=false;manual=0;box.classList.toggle('manual',false);
         player()?.seek(clamp(target,0,durationMs()));layout();
@@ -7724,7 +11006,7 @@
       const art=typeLibrary[key]?.[1]==='art';
       exampleBox.hidden=!art;
       if(!art)return;
-      const sample=example.value.trim()||({star222:'*222*',angelpixel:english?'#ANGEL':'#АНГЕЛ'})[key]||(english?'Angel':'Ангел');
+      const sample=example.value.trim()||({star222:'*222*',angelpixel:'#'+localized('Ангел').toUpperCase()})[key]||localized('Ангел');
       exampleBox.textContent=sample;
       exampleBox.style.fontFamily=faces[key][1];
       exampleBox.style.setProperty('--example-size',Math.min(22,122/Math.max(1,sample.length))+'cqw');
@@ -7893,23 +11175,24 @@
       if(!inSight&&!pip)endSample();
     }):null;
     sight?.observe(box);
-    const localNumber=n=>n.toLocaleString(english?'en-US':'ru-RU').replace(/\u00a0/g,' ');
+    const localNumber=n=>n.toLocaleString(uiLanguage).replace(/\u00a0/g,' ');
     function elapsedLabel(ms){
       const sec=Math.floor(ms/1000),min=Math.floor(sec/60),h=Math.floor(min/60);
-      if(english)return min>=60?h+' h'+(min%60?' '+min%60+' min':''):min?min+' min':(ms&&sec===0?'<1':sec)+' s';
+      if(uiLanguage==='ja')return min>=60?h+'時間'+(min%60?min%60+'分':''):min?min+'分':(ms&&sec===0?'<1':sec)+'秒';
+      if(uiLanguage!=='ru')return min>=60?h+' h'+(min%60?' '+min%60+' min':''):min?min+' min':(ms&&sec===0?'<1':sec)+' s';
       return min>=60?h+' ч'+(min%60?' '+min%60+' м':''):min?min+' мин':(ms&&sec===0?'<1':sec)+' с';
     }
     function ruForm(n,a,b,c){
-      if(english)return localized(n===1?a:c);
+      if(uiLanguage!=='ru')return localized(n===1?a:c);
       const last=n%10;
       return (n%100>=11&&n%100<=14?c:last===1?a:last>=2&&last<=4?b:c);
     }
-    const ruCount=(n,...forms)=>localNumber(n)+' '+ruForm(n,...forms);
+    const ruCount=(n,...forms)=>localNumber(n)+(uiLanguage==='ja'?'':' ')+ruForm(n,...forms);
     const statDay=i=>{const d=new Date();d.setDate(d.getDate()+i-13);return d;};
     let displayedDays=[],pinnedDay=13;
     function inspectDay(i){
       if(displayedDays.length!==14)return;
-      const date=i===13?'Сегодня':statDay(i).toLocaleDateString(english?'en-US':'ru-RU',{day:'numeric',month:'short'});
+      const date=i===13?localized('Сегодня'):statDay(i).toLocaleDateString(uiLanguage,{day:'numeric',month:'short'});
       q('.stat-day-label').textContent=date+' · '+elapsedLabel(displayedDays[i]);
       for(const btn of all('[data-day]'))btn.setAttribute('aria-pressed',String(+btn.dataset.day===i));
     }
@@ -7919,7 +11202,7 @@
       btn.onmouseleave=btn.onblur=()=>inspectDay(pinnedDay);
     }
     function leaderList(target,items,artists){
-      const list=q(target),signature=String(english)+JSON.stringify(items.map(s=>[s.title,s.artist,elapsedLabel(s.ms),s.lines,s.plays,s.count]));
+      const list=q(target),signature=uiLanguage+JSON.stringify(items.map(s=>[s.title,s.artist,elapsedLabel(s.ms),s.lines,s.plays,s.count]));
       if(list.lastDisplay===signature)return;
       list.lastDisplay=signature;list.replaceChildren();
       function add(parent,tag,text){
@@ -7941,7 +11224,7 @@
       const values=[elapsedLabel(metrics.ms),localNumber(metrics.count),localNumber(metrics.lines),localNumber(metrics.streak)];
       all('.stat-metrics b').forEach((el,i)=>{el.textContent=values[i];el.title=values[i];});
       const captions=['с текстом',ruForm(metrics.count,'трек','трека','треков'),
-        ruForm(metrics.lines,'строка','строки','строк'),english?'day streak':ruForm(metrics.streak,'день','дня','дней')+' подряд'];
+        ruForm(metrics.lines,'строка','строки','строк'),uiLanguage!=='ru'?localized('дней подряд'):ruForm(metrics.streak,'день','дня','дней')+' подряд'];
       all('.stat-metrics small').forEach((el,i)=>{el.textContent=captions[i];});
       displayedDays=metrics.days;
       const max=Math.max(1000,...displayedDays);
@@ -7949,7 +11232,7 @@
         const i=+el.dataset.day,date=statDay(i),amount=displayedDays[i];
         el.querySelector('i').style.height=amount?Math.max(8,amount/max*100)+'%':'4%';
         el.querySelector('span').textContent=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][date.getDay()];
-        el.title=date.toLocaleDateString(english?'en-US':'ru-RU')+' · '+elapsedLabel(amount);
+        el.title=date.toLocaleDateString(uiLanguage)+' · '+elapsedLabel(amount);
         el.setAttribute('aria-label',el.title);
       }
       inspectDay(Number(q('[data-day]:hover')?.dataset.day??q('[data-day]:focus-visible')?.dataset.day??pinnedDay));
@@ -8021,9 +11304,12 @@
     function winterUI(){
       q('.winter-options').hidden=!winter.enabled;
       q('.winter-mini').hidden=!winter.card;
-      host.classList.toggle('snow-switch',winter.enabled&&winter.buttonBank);
-      host.style.setProperty('--switch-snow-h',winter.buttonHeight*.23+'%');
-      host.style.setProperty('--switch-snow-alpha',winter.buttonOpacity/100);
+      host.classList.toggle('snow-buttons',winter.enabled&&winter.buttonBank);
+      host.style.setProperty('--button-snow-h',winter.buttonHeight*.23+'%');
+      host.style.setProperty('--button-snow-alpha',winter.buttonOpacity/100);
+      host.classList.toggle('snow-card',winter.enabled&&winter.card&&winter.cardBanks);
+      host.style.setProperty('--card-snow-h',winter.cardHeight*.16+'px');
+      host.style.setProperty('--card-snow-alpha',winter.cardOpacity/100);
       for(const el of snowInputs){
         const key=el.dataset.winter;
         if(el.type==='checkbox')el.checked=winter[key];
@@ -8055,11 +11341,65 @@
       layer.classList.toggle('polar',part('blue'));
       layer.style.setProperty('--winter-tint',part('tint')/100);
       const banks=layer===winterLayer?q('.winter .snow-banks'):layer.querySelector('.snow-banks');
-      banks.style.display=part('banks')?'':'none';
-      banks.style.setProperty('--bank-h',(stage?12:11)*part('height')/100+'%');
-      banks.style.setProperty('--bank-alpha',part('opacity')/100);
+      banks.style.display=stage&&winter.banks?'':'none';
+      banks.style.setProperty('--bank-h',12*winter.height/100+'%');
+      banks.style.setProperty('--bank-alpha',winter.opacity/100);
+    }
+    // A spill is local to the hovered button. Draw above the controls, outside
+    // clipped labels and scrollable custom panels, even with background flakes off.
+    const spills=new Set();
+    root.addEventListener('pointerover',event=>{
+      if(!wide||!winter.enabled||!winter.buttonBank||videoZoom||editing||panelDraft||quiet()||event.pointerType!=='mouse')return;
+      const key=event.target.closest('.nudge')||event.target.closest('button:not(.row)');
+      if(!key||key.contains(event.relatedTarget))return;
+      const cap=getComputedStyle(key,key.matches('.video-trigger,.repeat.one,.panel-key.single')?'::before':'::after');
+      if(!cap.getPropertyValue('--snow-cap')||!cap.getPropertyValue('--snow-scale'))return;
+      const depth=new DOMMatrixReadOnly(cap.transform).d;
+      if(depth<.08)return;
+      const box=key.getBoundingClientRect(),width=parseFloat(cap.width),fullHeight=parseFloat(cap.height),height=fullHeight*depth;
+      // A second hover during refill starts at the part already resting on the rim.
+      const origin=parseFloat(cap.transformOrigin.split(' ')[1]);
+      const top=box.top+parseFloat(cap.top)-(fullHeight-origin)*(1-depth),alpha=+cap.opacity*winter.buttonOpacity/100;
+      if(!(width>0&&height>0&&alpha>0&&Number.isFinite(top)))return;
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      const w=Math.ceil(width+96),h=Math.ceil(height+108),scale=Math.min(2,window.devicePixelRatio||1);
+      canvas.className='snow-spill';canvas.setAttribute('aria-hidden','true');
+      canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);
+      Object.assign(canvas.style,{left:(box.left+(box.width-w)/2)+'px',top:(top-height-12)+'px',width:w+'px',height:h+'px'});
+      ctx.scale(scale,scale);ctx.fillStyle='#f4fbff';
+      const count=Math.round(clamp(width*.5+height,6,30)*depth);
+      const grains=Array.from({length:count},(_,i)=>{
+        const side=(i+Math.random())/count-.5;
+        return {x:w/2+side*width,y:12+Math.random()*height,r:.7+Math.random()*Math.min(1.7,height*.3),
+          vx:Math.sign(side)*(9+Math.random()*25),vy:Math.random()*14-8,delay:Math.random()*90,life:410+Math.random()*230};
+      });
+      if(spills.size>=6)removeSpill(spills.values().next().value);
+      q('section').append(canvas);
+      spills.add({canvas,ctx,grains,alpha,start:performance.now()});
+    });
+    function removeSpill(spill){
+      spill.canvas.remove();spills.delete(spill);
+    }
+    function paintSpills(now){
+      for(const spill of spills){
+        const {canvas,ctx,grains,alpha,start}=spill,age=now-start;
+        if(age>=730||!wide||!winter.enabled||!winter.buttonBank||videoZoom||editing||panelDraft||quiet()){
+          removeSpill(spill);continue;
+        }
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        for(const g of grains){
+          const t=(age-g.delay)/g.life;
+          if(t<0||t>=1)continue;
+          ctx.globalAlpha=alpha*(1-t*t);
+          ctx.beginPath();
+          ctx.arc(g.x+g.vx*t*(1.8-.8*t),g.y+g.vy*t+76*t*t,g.r*(1-.5*t),0,2*Math.PI);
+          ctx.fill();
+        }
+      }
     }
     function paintSnow(now){
+      if(spills.size)paintSpills(now);
       if(!winter.enabled&&!winterActive)return;
       const show=winter.enabled&&(wide||winter.card)&&!videoZoom;
       const calm=quiet(),mode=show?(wide?'stage':'card')+(calm?' still':''):'off';
@@ -8724,7 +12064,7 @@ SOFTWARE.
         controlError:['Spotify не выполнил команду.','Spotify could not perform that action.'],
         unsupported:['Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.','Rooms need WebRTC. Check your Spotify Desktop version.']
       };
-      const t=k=>labels[k]?.[english?1:0]||'';
+      const t=k=>uiLanguage==='en'?labels[k]?.[1]||'':localized(labels[k]?.[0]||'');
       const get=sel=>view.querySelector(sel);
       const visible=()=>!!panel&&!panel.hidden&&!panel.dataset.peek;
       function message(key){
@@ -8832,7 +12172,7 @@ SOFTWARE.
         if(menu)read(()=>{menu.name=t('add');});
         if(inviteMenu)read(()=>{inviteMenu.name=t('inviteUser');});
         if(!view)return;
-        panel.lang=english?'en':'ru';
+        panel.lang=uiLanguage;
         for(const e of view.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);
         for(const e of view.querySelectorAll('[data-label]'))label(e,t(e.dataset.label));
         showProfile();inboxChanged();renderFriends();
@@ -9209,9 +12549,281 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       return {mountButton,install,keys,dispose,language,move,busy:()=>!!room||visible()||!!invitations.request};
     })();
+    // These preferences only affect presentation. Never replace or export the source lyrics.
+    const songTools=(()=>{
+      Object.assign(uiPhrases,{
+        'Клип Spotify':['Spotify music video','Videoclipe do Spotify','Spotify のミュージックビデオ'],
+        'Выбери Spotify, чтобы открыть клип здесь.':['Select Spotify to watch the video here.','Escolha Spotify para assistir ao clipe aqui.','Spotify を選ぶと、ここで動画を再生できます。'],
+        'Перевод песни':['Lyrics translation','Tradução da letra','歌詞の翻訳'],
+        'Язык песни':['Song language','Idioma da música','歌詞の言語'],
+        'Язык перевода':['Translate into','Traduzir para','翻訳先の言語'],
+        'Показывать оригинал':['Show original','Mostrar original','原文を表示'],
+        'Кнопка перевода в плеере':['Translation button in player','Botão de tradução no player','プレイヤーに翻訳ボタンを表示'],
+        'Для перевода строки этой песни будут отправлены в MyMemory. Лимит сервиса общий для всех переводов за день.':[
+          'Translating sends the lines of this song to MyMemory. A daily usage limit applies.',
+          'Ao traduzir, a letra desta música será enviada ao MyMemory. Há um limite diário de uso.',
+          '翻訳すると、この曲の歌詞が MyMemory に送信されます。1 日の利用上限があります。'],
+        'Перевести в MyMemory':['Translate with MyMemory','Traduzir com MyMemory','MyMemory で翻訳'],
+        'Отменить перевод':['Cancel translation','Cancelar tradução','翻訳をキャンセル'],
+        'Показать перевод':['Show translation','Mostrar tradução','翻訳を表示'],
+        'Скрыть перевод':['Hide translation','Ocultar tradução','翻訳を隠す'],
+        'Нет текста для перевода':['No lyrics to translate','Sem letra para traduzir','翻訳できる歌詞がありません'],
+        'Выбери другой язык перевода':['Choose a different target language','Escolha outro idioma de destino','別の翻訳先を選んでください'],
+        'Не удалось определить язык. Выбери его вручную.':['Choose the song language manually.','Selecione o idioma da música.','歌詞の言語を選んでください。'],
+        'Перевожу…':['Translating…','Traduzindo…','翻訳中…'],
+        'Перевод готов':['Translation ready','Tradução pronta','翻訳が完了しました'],
+        'Исчерпан лимит MyMemory. Попробуй позже.':['MyMemory limit reached. Try again later.','Limite do MyMemory atingido. Tente mais tarde.','MyMemory の利用上限に達しました。時間をおいてお試しください。'],
+        'Перевод недоступен. Оригинал сохранён.':['Translation unavailable. Original lyrics preserved.','Tradução indisponível. Letra original mantida.','翻訳できませんでした。原文を表示します。'],
+        'Скорость музыки':['Playback speed','Velocidade de reprodução','再生速度'],
+        'Плеер не поддерживает смену скорости.':['This player cannot change speed.','O player não permite alterar a velocidade.','このプレイヤーは速度変更に対応していません。']
+      });
+      const prefKey=id+':translation:v1',saved=read(()=>JSON.parse(localRead(prefKey)))||{};
+      const valid=code=>Object.hasOwn(languageNames,code);
+      const prefs={from:valid(saved.from)?saved.from:'auto',to:valid(saved.to)?saved.to:uiLanguage,
+        both:saved.both!==false,show:saved.show!==false};
+      const icon=q('.song-translate'),submit=q('.translate-submit'),state=q('.translate-state');
+      const keep=q('.translate-original'),visible=q('.translate-visible');
+      const codes=['from','to'];
+      let pending=null,result=null,showing=false,source='',problem='';
+      function detect(data){
+        const s=data.map(line=>line.text).join(' ').slice(0,12000);
+        if(/[\u3040-\u30ff]/u.test(s))return 'ja';
+        if((s.match(/[а-яё]/gi)||[]).length>(s.match(/[a-z]/gi)||[]).length*.4)return 'ru';
+        if(/[ãõç]|\b(?:você|não|eu|meu|minha|com|para|uma|que|estou|meus|seu|ela|ele|amor|obrigado)\b/i.test(s))return 'pt';
+        if(/[a-z]/i.test(s))return 'en';
+        if(/\p{Script=Han}/u.test(s))return 'ja';
+        return '';
+      }
+      function cancel(){
+        pending?.abort();pending=null;problem='';
+      }
+      function render(){
+        icon.hidden=!prefs.show;
+        icon.setAttribute('aria-pressed',String(showing));
+        icon.setAttribute('aria-busy',String(!!pending));
+        label(icon,pending?'Отменить перевод':showing?'Скрыть перевод':result?'Показать перевод':'Перевод песни');
+        keep.checked=prefs.both;visible.checked=prefs.show;
+        for(const key of codes)for(const b of all('[data-'+key+'-lang]'))
+          b.setAttribute('aria-pressed',String(b.getAttribute('data-'+key+'-lang')===prefs[key]));
+        const issue=!currentLines.length?'Нет текста для перевода':!source?'Не удалось определить язык. Выбери его вручную.':
+          source===prefs.to?'Выбери другой язык перевода':'';
+        submit.disabled=!!issue;
+        submit.textContent=pending?'Отменить перевод':showing?'Скрыть перевод':result?'Показать перевод':'Перевести в MyMemory';
+        state.textContent=issue||problem||(pending?'Перевожу…':result?'Перевод готов':'');
+        state.hidden=!state.textContent;
+      }
+      function present(on){
+        showing=!!(on&&result);
+        for(const [i,row] of rows.entries()){
+          if(!showing){
+            row.translated?.remove();row.translated=null;
+            if(row.original){row.original.replaceWith(...row.original.childNodes);row.original=null;}
+            continue;
+          }
+          if(!result[i])continue;
+          if(!row.translated){
+            row.original=document.createElement('span');row.original.className='song-original';
+            row.original.append(...row.b.childNodes);
+            row.translated=document.createElement('span');row.translated.className='song-translation';
+            row.translated.lang=prefs.to;row.translated.dir='auto';row.translated.textContent=result[i];
+            row.b.append(row.original,row.translated);
+          }
+          row.original.hidden=!prefs.both;
+        }
+        render();layout();
+      }
+      function linesChanged(data){
+        cancel();result=null;showing=false;
+        source=prefs.from==='auto'?detect(data):prefs.from;
+        render();
+      }
+      // Only the submit button sends text, for this exact snapshot of the current song.
+      // Keep repeated lines together and require one returned line per input cue.
+      async function request(group,from,to,signal){
+        signal.throwIfAborted();
+        const url=new URL('https://api.mymemory.translated.net/get');
+        url.searchParams.set('q',group.join('\n'));
+        url.searchParams.set('langpair',from+'|'+to);
+        const response=await window.fetch(url.href,{signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
+        if(response.status===429)throw Error('quota');
+        if(!response.ok)throw Error('network');
+        const data=await response.json();
+        if(Number(data.responseStatus)===429||data.quotaFinished)throw Error('quota');
+        const text=data.responseData?.translatedText;
+        if(Number(data.responseStatus)!==200||typeof text!=='string'||text.length>5000)throw Error('invalid');
+        const parts=text.trim().split(/\r?\n+/).map(s=>s.trim());
+        if(parts.length!==group.length||parts.some(v=>!v))throw Error('alignment');
+        return parts;
+      }
+      async function translate(){
+        if(!safeItem()||submit.disabled||pending)return;
+        const controller=new AbortController(),track=uri,from=source,to=prefs.to;
+        const inputs=currentLines.map(l=>l.text.trim().replace(/\s+/g,' '));
+        const unique=[...new Set(inputs.filter(s=>/\p{L}/u.test(s)))];
+        const outputs=new Map(),batches=[];
+        pending=controller;problem='';render();
+        const timer=setTimeout(()=>controller.abort(),45000);
+        try{
+          const encoder=new TextEncoder();
+          let size=0;
+          for(const text of unique){
+            const n=encoder.encode(text).length;
+            if(n>500)throw Error('length');
+            if(!batches.length||size+n>500){batches.push([]);size=0;}
+            batches.at(-1).push(text);size+=n+1;
+          }
+          if(!batches.length||batches.length>32)throw Error('length');
+          for(const batch of batches){
+            const parts=await request(batch,from,to,controller.signal);
+            if(pending!==controller||!safeItem()||uri!==track)return;
+            batch.forEach((v,i)=>outputs.set(v,parts[i]));
+          }
+          result=inputs.map(s=>outputs.get(s)||'');
+          present(true);
+        }catch(error){
+          if(pending===controller)problem=error.message==='quota'?'Исчерпан лимит MyMemory. Попробуй позже.':'Перевод недоступен. Оригинал сохранён.';
+        }finally{
+          clearTimeout(timer);
+          if(pending===controller){pending=null;render();}
+        }
+      }
+      function toggle(){
+        if(pending){cancel();render();return;}
+        if(result){present(!showing);return;}
+        showEditor(true);selectPage('languages',false);
+        q('.translate-settings').scrollIntoView?.({block:'nearest'});
+      }
+      icon.onclick=toggle;
+      submit.onclick=()=>pending||result?toggle():translate();
+      for(const key of codes)for(const b of all('[data-'+key+'-lang]'))b.onclick=()=>{
+        const next=b.getAttribute('data-'+key+'-lang');
+        if(next===prefs[key])return;
+        prefs[key]=next;localWrite(prefKey,JSON.stringify(prefs));
+        if(showing)present(false);
+        linesChanged(currentLines);
+      };
+      keep.onchange=visible.onchange=()=>{
+        prefs.both=keep.checked;prefs.show=visible.checked;
+        localWrite(prefKey,JSON.stringify(prefs));present(showing);
+      };
+
+      // Only use the actual, audible element belonging to this track. The separate
+      // muted video used for local artwork must never qualify as a speed control.
+      const speed=q('.song-rate'),menu=q('.song-rates');
+      const speeds=[.5,.75,.9,1,1.1,1.25,1.5,1.75,2];
+      let owned=null,verifiedFilm=null,verifiedAt=0;
+      const format=n=>Number(n.toFixed(2))+'×';
+      function audible(){
+        if(!wide||!safeItem()||together.busy()||!document.querySelectorAll)return null;
+        const media=nativeFilm||document.querySelector('[data-testid="now-playing-bar"] audio,.main-nowPlayingView-nowPlayingWidget audio');
+        if(!media||!media.isConnected||media.error||media.readyState<2||media.muted||media.loop||
+           media.closest(excludedVideo)||!Number.isFinite(media.duration)||media.duration<1||
+           !Number.isFinite(media.playbackRate)||!('preservesPitch' in media))return null;
+        if(media===nativeFilm&&!(media.audioTracks?.length||media.webkitAudioDecodedByteCount>0||media.mozHasAudio))return null;
+        if(Math.abs(media.duration*1000-durationMs())>1800)return null;
+        if(owned?.media!==media&&!(media===nativeFilm&&media===verifiedFilm&&videoTrack===uri)&&Math.abs(media.currentTime*1000-Number(read(()=>player()?.getProgress(),0)))>1500)return null;
+        return media;
+      }
+      function closeMenu(focus=false){
+        menu.hidden=true;speed.setAttribute('aria-expanded','false');
+        if(focus&&!speed.hidden)speed.focus({preventScroll:true});
+      }
+      function releaseRate(){
+        if(!owned)return;
+        const {media,rate,pitch,applied}=owned;
+        owned=null;
+        media.removeEventListener('ratechange',rateChanged);
+        if(media.playbackRate===applied&&rate!==applied)read(()=>{media.playbackRate=rate;});
+        read(()=>{media.preservesPitch=pitch;});
+      }
+      function resetSpeed(){
+        closeMenu();releaseRate();speed.hidden=true;verifiedFilm=null;
+      }
+      function showRate(media){
+        speed.hidden=false;
+        const text=format(media.playbackRate);
+        if(speed.textContent!==text)speed.textContent=text;
+        for(const b of menu.children)b.setAttribute('aria-pressed',String(b.textContent===text));
+      }
+      function writeRate(media,n){
+        try{
+          media.preservesPitch=true;
+          media.playbackRate=n;
+          return media.playbackRate===n;
+        }catch{return false;}
+      }
+      function rateChanged(event){
+        if(!owned||event.target!==owned.media||event.target.playbackRate===owned.applied)return;
+        syncSpeed();
+      }
+      function syncSpeed(){
+        const media=audible();
+        // Metadata and the Spotify clock can briefly lag a seek on an already
+        // verified clip. Preserve the rail and user rate until they catch up.
+        if(!media&&nativeFilm&&verifiedFilm===nativeFilm&&videoTrack===uri&&wide&&safeItem()&&
+           nativeFilm.isConnected&&!nativeFilm.error&&!nativeFilm.muted&&inClipSlot(nativeFilm)&&
+           !together.busy()&&performance.now()-verifiedAt<2400)return;
+        if(!media){if(!speed.hidden||owned)resetSpeed();return;}
+        if(owned&&(media!==owned.media||owned.track!==uri))releaseRate();
+        if(owned&&media.playbackRate!==owned.applied){
+          // A loaded clip can reset to normal speed after a seek or a buffer refill.
+          // Only restore our explicit choice on that exact clip. Yield to external
+          // changes and stop on rapid repeated resets rather than fighting the player.
+          const now=performance.now();
+          if(media===nativeFilm&&videoTrack===uri&&media.playbackRate===1&&!media.ended){
+            owned.resets=owned.resets.filter(t=>now-t<1000);
+            owned.resets.push(now);
+            if(owned.resets.length>4||!writeRate(media,owned.applied)){
+              releaseRate();info('Плеер не поддерживает смену скорости.');
+            }
+          }else releaseRate();
+        }
+        verifiedFilm=media===nativeFilm?media:null;verifiedAt=performance.now();
+        showRate(media);
+      }
+      function apply(n){
+        const media=audible();
+        if(!media){syncSpeed();return;}
+        if(owned&&owned.media!==media)releaseRate();
+        if(!owned){
+          owned={media,track:uri,rate:media.playbackRate,pitch:media.preservesPitch,applied:media.playbackRate,resets:[]};
+          media.addEventListener('ratechange',rateChanged);
+        }
+        owned.resets=[];
+        if(writeRate(media,n))owned.applied=n;
+        else{
+          releaseRate();info('Плеер не поддерживает смену скорости.');
+        }
+        closeMenu(true);syncSpeed();
+      }
+      for(const n of speeds){
+        const b=document.createElement('button');b.type='button';b.textContent=format(n);
+        b.onclick=()=>apply(n);menu.append(b);
+      }
+      speed.onclick=()=>{
+        if(!menu.hidden){closeMenu();return;}
+        syncSpeed();if(speed.hidden)return;
+        closeOptions();closeVideoMenu();menu.hidden=false;speed.setAttribute('aria-expanded','true');
+        const r=speed.getBoundingClientRect();
+        menu.style.left=clamp(r.left+r.width/2-menu.offsetWidth/2,10,innerWidth-menu.offsetWidth-10)+'px';
+        menu.style.top=clamp(r.top-menu.offsetHeight-10,10,innerHeight-menu.offsetHeight-10)+'px';
+        menu.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      };
+      function dismiss(e){if(!menu.hidden&&!e.composedPath().includes(menu)&&!e.composedPath().includes(speed))closeMenu();}
+      root.addEventListener('pointerdown',dismiss);root.addEventListener('focusin',dismiss);
+      return {linesChanged,resetSpeed,syncSpeed,
+        position:()=>owned&&owned.track===uri&&owned.media.isConnected&&!owned.media.error&&
+          owned.media.playbackRate===owned.applied&&Number.isFinite(owned.media.currentTime)?owned.media.currentTime*1000:null,
+        keys(e){
+          if(menu.hidden||e.key!=='Escape')return false;
+          closeMenu(true);e.preventDefault();e.stopImmediatePropagation();return true;
+        },
+        dispose(){cancel();resetSpeed();}
+      };
+    })();
     function sideLabels(){
       label(swap,left?'Переместить плеер вправо':'Переместить плеер влево');
-      cover.title=(lastPlayed?'Пауза':'Воспроизвести')+(compact.matches||service==='tidal'?'':left?' · Перетащи плеер вправо':' · Перетащи плеер влево');
+      cover.title=(lastPlayed?'Пауза':'Воспроизвести')+(artOnly||trackTop||compact.matches||service==='tidal'?'':left?' · Перетащи плеер вправо':' · Перетащи плеер влево');
     }
     function releaseCover(){
       if(!grip)return;
@@ -9292,15 +12904,18 @@ h3{font-size:15px;margin:19px 0 10px}
       slideFrame=requestAnimationFrame(step);
     }
     swap.onclick=()=>{
-      if(!wide||grip||compact.matches)return;
+      if(!wide||artOnly||trackTop||grip||compact.matches)return;
       closeOptions();
       moveTo(!left);
     };
     let moved=false;
-    cover.onclick=e=>{if(!e.detail||!moved)q('.play').click();};
+    cover.onclick=e=>{
+      if(!wide&&artOnly&&safeItem())player()?.togglePlay?.();
+      else if(!e.detail||!moved)q('.play').click();
+    };
     cover.onpointerdown=e=>{
       moved=false;
-      if(!wide||grip||compact.matches||service==='tidal'||e.button!==0||!e.isPrimary)return;
+      if(!wide||artOnly||trackTop||grip||compact.matches||service==='tidal'||e.button!==0||!e.isPrimary)return;
       e.preventDefault();
       closeOptions();
       if(slide&&panel.style.opacity)finishSlide();
@@ -9335,10 +12950,12 @@ h3{font-size:15px;margin:19px 0 10px}
       wakeControls();
       if(!videoMenu.hidden)closeVideoMenu();
       finishSlide();
+      const before=captureTrackMove();
       arrangeStage();
       sideLabels();
-      if(editing)syncPrefs();
+      if(editing){syncPrefs();resizeDesign();}
       resize();
+      animateTrackMove(before);
     }
     finishSlide();sideLabels();
     function settings() {
@@ -9378,11 +12995,11 @@ h3{font-size:15px;margin:19px 0 10px}
         // Browser Esc can leave fullscreen without dispatching a key event.
         const close=!leaving;
         leaving=false;
-        if(close&&wide){if(panelDraft)finishPanel(false);else if(editing)showEditor(false);else closeStage();}
+        if(close&&wide){if(videoZoom)zoomVideo(false);else if(panelDraft)finishPanel(false);else if(editing)showEditor(false);else closeStage();}
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
-      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();placeTrackOptions();animateStage('resize');}
+      if(wide&&was!==isFull&&!closingStage){wakeControls();releaseSurface();placeTrackOptions();if(videoZoom)positionVideo(true);else animateStage('resize');}
       q('.full path').setAttribute('d',isFull?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
       layout();
     }
@@ -9402,9 +13019,13 @@ h3{font-size:15px;margin:19px 0 10px}
       const ticket=revision;
       entering=ticket;
       try {await host.requestFullscreen({navigationUI:'hide'});if(ownsFull()&&entering===ticket)fullChange();}
-      catch {if(wide&&ticket===revision)info('Полный экран недоступен. Текст остаётся открытым в окне.');}
+      catch {if(wide&&ticket===revision&&!videoZoom)info('Полный экран недоступен. Текст остаётся открытым в окне.');}
       finally {if(entering===ticket)entering=false;}
     }
+    // The cinema/sidebar swap may temporarily reserve a document scrollbar.
+    // Keep Spotify's own scrollers and the Lyrics scroller untouched.
+    const viewportCSS=document.createElement('style');
+    viewportCSS.textContent='html:has(> body > #'+id+'.wide){scrollbar-gutter:auto!important;scrollbar-width:none!important}';
     function setWide(on){
       if(stopped||wide===on)return;
       cancelStage();
@@ -9415,7 +13036,7 @@ h3{font-size:15px;margin:19px 0 10px}
       finishSlide();
       closeOptions();
       volumeDrag=false;
-      if(!on){closeVideoMenu();clearVideo();}
+      if(!on){songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
       wide=on;dismissed=!on;revision++;
       heldPointer=null;keyboardNav=false;setControlsHidden(false);
       if(on)wakeControls();
@@ -9423,17 +13044,18 @@ h3{font-size:15px;margin:19px 0 10px}
       if(on){
         restoreFocus=document.activeElement===host?expand:document.activeElement;
         detachCard(document.body);
+        document.head?.append(viewportCSS);
       }else if(ownsFull())leaveFull();
       host.classList.toggle('wide',on);
       arrangeStage();
-      if(on)loadFamily('wide');
+      if(on){loadFamily('wide');openCover();}
       styleWords();
       if(playButton)playButton.active=on;
       label(expand,on?'Закрыть DRP Lyrics (Esc)':'Развернуть DRP Lyrics');
       expand.setAttribute('aria-expanded',String(on));
       manual=0;drag=false;lastControls=-Infinity;
       box.classList.toggle('manual',false);
-      if(!on)restoreCard();
+      if(!on){viewportCSS.remove();restoreCard();}
       layout();paint();
       if(on)animateStage('open');
       const target=on?expand:(restoreFocus?.isConnected&&restoreFocus!==document.body?restoreFocus:host.isConnected?expand:playButton?.element);
@@ -9499,8 +13121,23 @@ h3{font-size:15px;margin:19px 0 10px}
       return restored;
     }
     const durationMs=()=>Number(read(()=>player()?.getDuration(),0))||restoredClock().duration;
+    // The desktop wrapper extrapolates one millisecond per wall-clock
+    // millisecond even when Spotify is buffering or playing at another rate.
+    // Only correct that specific estimate, never a native media clock.
+    function spotifyPosition(p){
+      const pos=Number(read(()=>p?.getProgress(),0));
+      const state=read(()=>p?.origin?._state);
+      if(!uri||state?.item?.uri!==uri)return pos;
+      const {positionAsOfTimestamp:base,timestamp,isPaused,isBuffering,speed}=state;
+      if(!Number.isFinite(base)||base<0||base>=86400000)return pos;
+      if(isPaused||isBuffering)return base;
+      if(!Number.isFinite(speed)||speed===1||speed<0||speed>4||!Number.isFinite(timestamp))return pos;
+      const elapsed=Date.now()-timestamp;
+      if(elapsed<0||Math.abs(pos-base-elapsed)>5)return pos;
+      return base+elapsed*speed;
+    }
     function progressMs(){
-      const pos=Number(read(()=>player()?.getProgress(),0));
+      const pos=songTools.position()??spotifyPosition(player());
       if(Number.isFinite(pos)&&pos>0&&pos<86400000)return pos;
       if(read(()=>player()?.getDuration(),0)>0)return 0;
       return restoredClock().pos;
@@ -9519,10 +13156,10 @@ h3{font-size:15px;margin:19px 0 10px}
       const end=look.timeMode==='percent'?Math.round(clamp(100*t/(d||1),0,100))+'%':
         look.timeMode==='total'||(look.timeMode==='auto'&&service&&service!=='apple'&&service!=='vk')?clock(d):'−'+left;
       if(q('.duration').textContent!==end)q('.duration').textContent=end;
-      seek.setAttribute('aria-valuetext',elapsed+(english?' of ':' из ')+clock(d));
+      seek.setAttribute('aria-valuetext',elapsed+' '+localized('из')+' '+clock(d));
       if(service==='cloud'){
         slim.disabled=seek.disabled;slim.max=seek.max;slim.value=seek.value;fill(slim);
-        slim.setAttribute('aria-valuetext',elapsed+(english?' of ':' из ')+clock(d));
+        slim.setAttribute('aria-valuetext',elapsed+' '+localized('из')+' '+clock(d));
         if(q('.slim-start').textContent!==elapsed)q('.slim-start').textContent=elapsed;
         if(q('.slim-end').textContent!==end)q('.slim-end').textContent=end;
       }
@@ -9532,8 +13169,7 @@ h3{font-size:15px;margin:19px 0 10px}
       timing(t,d);
     }
     function controls(t){
-      if(!wide)return;
-      const d=durationMs(), playing=read(()=>player()?.isPlaying(),false);
+      const playing=read(()=>player()?.isPlaying(),false);
       if(playing!==lastPlayed){
         lastPlayed=playing;label(q('.play'),playing?'Пауза':'Воспроизвести');
         cover.classList.toggle('paused',!playing);
@@ -9544,6 +13180,8 @@ h3{font-size:15px;margin:19px 0 10px}
         q('.hero-play path').setAttribute('d',playing?pauseShape:playShape);
         label(q('.hero-play'),q('.play').title);
       }
+      if(!wide)return;
+      const d=durationMs();
       videoTime(t,playing);
       if(!drag)syncSeek(t,d);
       if(!volumeDrag){
@@ -9568,7 +13206,7 @@ h3{font-size:15px;margin:19px 0 10px}
     volume.onchange=volume.onpointerup=volume.onblur=volume.onpointercancel=()=>{volumeDrag=false;};
     volume.oninput=()=>{fill(volume);if(wide)player()?.setVolume(clamp(Number(volume.value),0,1));};
     seek.oninput=()=>{drag=true;timing(Number(seek.value),Number(seek.max));};
-    seek.onchange=()=>{drag=false;if(wide&&safeItem()){manual=0;layout();player()?.seek(Math.round(Number(seek.value)));}};
+    seek.onchange=()=>{drag=false;if(wide&&safeItem()){clipSync.cancel();manual=0;layout();player()?.seek(Math.round(Number(seek.value)));}};
     seek.onblur=seek.onpointercancel=()=>{drag=false;seekTip.hidden=true;};
     slim.oninput=()=>{seek.value=slim.value;seek.oninput();};
     slim.onchange=()=>{seek.value=slim.value;seek.onchange();};
@@ -9589,8 +13227,9 @@ h3{font-size:15px;margin:19px 0 10px}
     };
     function refresh() {
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
-      if (next!==uri) {endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
+      if (next!==uri) {songTools.resetSpeed();endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
+      clipSync.observe(item);
       const covers=coverSources(item,m);
       const key=JSON.stringify([next,m.title,item?.name,m.artist_name,item?.artists?.[0]?.name,covers,m.artist_uri,m.album_uri,m.album_title,m.album_name,item?.album?.name]);
       if (lastMeta!==key) {
@@ -9603,6 +13242,7 @@ h3{font-size:15px;margin:19px 0 10px}
         albumAction.disabled=!ok||!m.album_uri;
         q('.title').title=q('.title').textContent;
         q('.album-name').textContent=m.album_title||m.album_name||item?.album?.name||'';
+        q('.album-name').classList.toggle('same-title',q('.album-name').textContent===q('.title').textContent);
         q('.artist').title=q('.artist').textContent;
         if(activePane!=='lyrics')setPane(activePane);
         showArt(covers);
@@ -9673,15 +13313,17 @@ h3{font-size:15px;margin:19px 0 10px}
     // a seek target, a line in the listening log or part of an exported file.
     const pauseDots=q('.pause-dots');
     let inBreak=false,firstVoice=0;
-    function introEnd(data){
-      const first=data[0];
-      if(!Number.isFinite(first?.time))return 0;
-      let start=first.words?.[0]?.time;
-      if(!Number.isFinite(start)||start<first.time)return first.time;
-      if(Array.isArray(first.backing))for(const bg of first.backing){
-        if(Number.isFinite(bg?.time))start=Math.min(start,bg.time);
+    // Some TTML paragraph cues include silence before the first timed syllable.
+    // Keep the source intact for editing. Display and seeking use the first voice.
+    function voiceStart(data,i){
+      const line=data[i],time=line?.time;
+      let start=line?.words?.[0]?.time;
+      if(!Number.isFinite(time)||!Number.isFinite(start)||start<=time)return time;
+      if(Array.isArray(line.backing))for(const bg of line.backing){
+        if(Number.isFinite(bg?.time))start=Math.min(start,Math.max(time,bg.time));
       }
-      return Math.min(start,data[1]?.time??Infinity);
+      const next=data[i+1]?.time;
+      return Number.isFinite(next)&&start>=next?time:start;
     }
     function partFinish(part){
       const word=part.words?.at(-1);
@@ -9702,7 +13344,8 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     function hasBreak(i,t){
       if(!look.pauseDots||!Number.isFinite(rows[0]?.time))return false;
-      if(i<0)return firstVoice>=800;
+      if(clipSync.inGap())return true;
+      if(i<0)return firstVoice>=800||(t<0&&clipSync.delay()>=800);
       // The end of an incomplete line-only transcript isn't proof of an outro.
       if(!rows[i+1]&&!rows[i].last)return false;
       const until=rows[i+1]?.time??durationMs();
@@ -9711,15 +13354,18 @@ h3{font-size:15px;margin:19px 0 10px}
       const tail=rows[i+1]?0:400;
       return until-end>=3000&&t>=end+tail&&t<until;
     }
+    function pauseSpacing(expanded,height,style){
+      const size=parseFloat(style.fontSize)||20;
+      return Math.round(expanded?clamp(height*.035+size*.105,15,45):clamp(18+size*.24,22,29));
+    }
     function placeDots(b,target){
       pauseDots.hidden=!inBreak;
       box.classList.toggle('between',inBreak);
       if(!inBreak||!b)return 0;
       // Reserve equal breathing room on either side without changing timed row heights.
-      const gap=wide?clamp(box.clientHeight*.026,9,30):17;
+      const style=getComputedStyle(b),gap=pauseSpacing(wide,box.clientHeight,style);
       const before=anchorIndex()<rows.length;
       box.style.setProperty('--pause-space',gap+'px');
-      const style=getComputedStyle(b);
       pauseDots.style.left=lines.offsetLeft+'px';
       pauseDots.style.width=lines.offsetWidth+'px';
       pauseDots.style.paddingInline=style.paddingLeft;
@@ -9758,7 +13404,7 @@ h3{font-size:15px;margin:19px 0 10px}
       markPreview();
       paintPreview(performance.now(),true);
     }
-    liveOpen.onclick=()=>liveMode?closePreview():openPreview(tab==='player'?'panel':'card');
+    liveOpen.onclick=()=>liveMode?closePreview():openPreview(tab==='player'||designScroll.dataset.designPart==='controls'?'panel':'card');
     q('.live-close').onclick=()=>{closePreview();liveOpen.focus({preventScroll:true});};
     for(const el of liveModes)el.onclick=()=>openPreview(el.dataset.surface);
     for(const el of liveLinks)el.onclick=()=>liveMode===el.dataset.preview?closePreview():openPreview(el.dataset.preview);
@@ -9796,7 +13442,12 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       const dots=pauseDots.cloneNode(true);
       scroll.append(stack,dots);viewport.append(scroll);
-      section.append(bg,weather,top,viewport);liveRoot.append(section);
+      if(artOnly){
+        const summary=document.createElement('div');summary.className='meta';
+        summary.append(cover.cloneNode(true),q('.byline').cloneNode(true));
+        viewport.append(summary);
+      }
+      section.append(bg,weather,top,viewport);liveRoot.append(q('.card-snow').cloneNode(true),section);
       const words=current?[...current.querySelectorAll('.word')]:[];
       liveState={canvas,snow:{lastSnow:-Infinity,flakes:[]},words,scroll,stack,dots,glass,current,section,
         caption:identity.querySelector('strong'),source:identity.querySelector('.source-credit'),heart:top.querySelector('.like')};
@@ -9810,12 +13461,13 @@ h3{font-size:15px;margin:19px 0 10px}
       const h=current?.offsetHeight||0;
       glass.style.transform='translateY('+target+'px)';
       glass.style.height=h+'px';glass.style.opacity=current&&active>=0&&!inBreak?'1':'0';
-      scroll.classList.toggle('between',inBreak);scroll.style.setProperty('--pause-space','17px');
-      dots.hidden=!inBreak;dots.style.cssText='left:10px;top:'+(target+stack.offsetTop-(current?17:0))+'px';
+      const gap=inBreak?pauseSpacing(false,scroll.clientHeight,getComputedStyle(current||stack.lastElementChild)):0;
+      scroll.classList.toggle('between',inBreak);scroll.style.setProperty('--pause-space',gap+'px');
+      dots.hidden=!inBreak;dots.style.cssText='left:10px;top:'+(target+stack.offsetTop-(current?gap:0))+'px';
       const height=scroll.clientHeight;
-      if(inBreak&&current){scroll.scrollTop=target+stack.offsetTop-17-height*.42;return;}
+      if(inBreak&&current){scroll.scrollTop=target+stack.offsetTop-gap-height*.42;return;}
       scroll.scrollTop=Number.isFinite(rows[0]?.time)?Math.max(0,target+stack.offsetTop+
-        Math.min(h/2-height*.36,-height*.1-(inBreak&&current?17:0))):0;
+        Math.min(h/2-height*.36,-height*.1-(inBreak&&current?gap:0))):0;
     }
     function makePreviewPanel(){
       const timeline=q('.timeline').cloneNode(true),keys=(shownPanel?panelRow:transport).cloneNode(true);
@@ -9861,17 +13513,20 @@ h3{font-size:15px;margin:19px 0 10px}
       const panelMode=liveMode==='panel';
       if(force||now>=previewTime){
         previewTime=now+65;
-        const stamp=[liveMode,window.innerWidth,window.innerHeight,host.dataset.font,uri,english,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
+        const stamp=[liveMode,window.innerWidth,window.innerHeight,host.dataset.font,uri,uiLanguage,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
           panelMode?[arrangement,left,transport.offsetWidth,lastPlayed,q('.repeat').className,q('.repeat').getAttribute('aria-pressed'),
             q('.shuffle').getAttribute('aria-pressed'),like.getAttribute('aria-pressed')]:
-            [active,inBreak,badge.textContent,busy,!rows.length&&q('.empty')?.textContent]].join('|');
+            [active,inBreak,badge.textContent,busy,artOnly,artOnly&&q('.title').textContent,artOnly&&q('.artist').textContent,!rows.length&&q('.empty')?.textContent]].join('|');
         if(stamp!==liveStamp||liveState?.look!==look||liveState?.rows!==rows||liveState?.panel!==shownPanel){
           liveStamp=stamp;
           const priorSnow=liveState?.snow;
           liveSurface.className='live-surface '+(panelMode?'wide '+['showClock','showShuffle','showRepeat','custom-panel','cinema','minimalControls','side-tools','accent-set','flat','sleeve-seek'].filter(k=>host.classList.contains(k)).join(' '):
             (liveMode==='mini'?'mini ':'')+(look.cardFont?'cardFont ':'')+(look.cardLens?'cardLens':''));
+          liveSurface.classList.toggle('snow-buttons',panelMode&&host.classList.contains('snow-buttons'));
+          liveSurface.classList.toggle('snow-card',!panelMode&&host.classList.contains('snow-card'));
           liveSurface.classList.toggle('solid-track',panelMode&&host.classList.contains('solid-track'));
           for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
+          liveSurface.classList.toggle('art-only',!panelMode&&artOnly);
           liveSurface.classList.toggle('no-sweep',!look.sweep);
           liveSurface.classList.toggle('loadingLines',look.loadingLines);
           const style=liveRoot.querySelector('style')||q('style').cloneNode(true);
@@ -9916,19 +13571,19 @@ h3{font-size:15px;margin:19px 0 10px}
       lines.replaceChildren(lens);lens.style.opacity='0';
       active=-1;overlap=[];manual=0;inBreak=false;pauseDots.hidden=true;box.classList.toggle('manual',false);layout();
       const batch=document.createDocumentFragment?.()||lines;
-      firstVoice=introEnd(data);
+      firstVoice=voiceStart(data,0)??0;
       let voicesUntil=0,fallbackDuration;
       rows=data.map((line,i)=>{
-        const b=document.createElement('button');
-        b.className='row';if(Number.isFinite(line.time))b.setAttribute('data-stamp',clock(line.time));b.disabled=!Number.isFinite(line.time);
+        const b=document.createElement('button'),time=voiceStart(data,i);
+        b.className='row';if(Number.isFinite(time))b.setAttribute('data-stamp',clock(time));b.disabled=!Number.isFinite(time);
         if(['left','right','both'].includes(line.voice)){
           b.setAttribute('data-voice',line.voice);
           b.title={left:'Первый голос',right:'Второй голос',both:'Вместе'}[line.voice];
         }
         const track=uri;
         b.onclick=()=>{if(safeItem()&&track===uri&&!b.disabled){
-          manual=0;box.classList.toggle('manual',false);layout();
-          player()?.seek(clamp(Math.round(line.time-readingOffset),0,durationMs()||36000000));}};
+          clipSync.cancel();manual=0;box.classList.toggle('manual',false);layout();
+          player()?.seek(clamp(Math.round(time-readingOffset+clipSync.delay(time)),0,durationMs()||36000000));}};
         const nextTime=b.disabled?0:(data[i+1]?.time??(fallbackDuration??=durationMs()));
         const finish=Number.isFinite(line.time)?phraseFinish(line):0;
         voicesUntil=Math.max(voicesUntil,finish);
@@ -9955,15 +13610,16 @@ h3{font-size:15px;margin:19px 0 10px}
           last=Math.max(last,bg.end||bg.words?.at(-1)?.end||0);
         }
         batch.append(b);
-        return {b,time:line.time,spans,last,voicesUntil};
+        return {b,time,spans,last,voicesUntil};
       });
       cueFloors=indexCues(rows);lastSweepRow=null;lastSweepTime=NaN;lastSweepGeneration=-1;
+      songTools.linesChanged(data);
       if(batch!==lines)lines.append(batch);
       box.classList.toggle('prelude',false);
       box.classList.toggle('no-lyrics',!rows.length);
       if(!rows.length){
         const p=document.createElement('div');p.className='empty';
-        p.textContent=safeItem()?'Для этой песни пока нет текста.':'Выбери песню в Spotify.';
+        p.textContent=safeItem()?'Ищем текст песни…':'Выбери песню в Spotify.';
         lines.append(p);
       }
       paint();
@@ -10115,17 +13771,19 @@ h3{font-size:15px;margin:19px 0 10px}
       paintSnow(now);
       if(wide)updateIdleControls(now);
       if(editing){paintWordDemo(now);paintPreview(now);}
-      if(wide&&(now-lastControls>=150||playing!==lastPlayed)){controls(pos);lastControls=now;}
+      if((wide&&now-lastControls>=150)||((wide||artOnly)&&playing!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
-      if(!safeItem()||!rows.length){sampleListening(now,pos);if(dirty)align(false);return;}
-      const t=pos+readingOffset;
+      if(!safeItem()){sampleListening(now,pos);if(dirty)align(false);return;}
+      const lyricPos=clipSync.position(pos,now)-clipSync.delay();
+      if(!rows.length){sampleListening(now,pos);if(dirty)align(false);return;}
+      const t=lyricPos+readingOffset;
       let i=cueAt(cueFloors,t);
       if(i===0&&look.pauseDots&&firstVoice>=800&&t<firstVoice)i=-1;
-      if(lastPos!==null&&(Math.abs(pos-lastPos)>1200||pos<lastPos-150)){
+      if(lastPos!==null&&(Math.abs(lyricPos-lastPos)>1200||lyricPos<lastPos-150)){
         layout(); // A seek or resumed background frame is not a continuous lyric cue.
         manual=0;
       }
-      lastPos=pos;
+      lastPos=lyricPos;
       if(manual&&manual<=now){manual=0;layout();}
       if(dirty&&!manual)box.classList.toggle('manual',false);
       const resting=hasBreak(i,t),wasResting=inBreak;
@@ -10157,7 +13815,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       if(i<0){
         if(wide&&look.autoPlain&&!quiet()&&!manual&&rows.length&&!Number.isFinite(rows[0].time)&&durationMs()>0){
-          const y=Math.max(0,box.scrollHeight-box.clientHeight)*clamp(pos/durationMs(),0,1);
+          const y=Math.max(0,box.scrollHeight-box.clientHeight)*clamp(lyricPos/durationMs(),0,1);
           if(Math.abs(y-box.scrollTop)>.5)box.scrollTop=y;
         }
         return;
@@ -10165,7 +13823,7 @@ h3{font-size:15px;margin:19px 0 10px}
       if(inBreak||!look.sweep){lastSweepRow=null;return;}
       if(lastSweepRow===rows[i]&&lastSweepTime===t&&lastSweepGeneration===wordGeneration)return;
       lastSweepRow=rows[i];lastSweepTime=t;lastSweepGeneration=wordGeneration;
-      for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t+40);
+      for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t);
     }
     function animate(ts){
       frame=pip?pip.requestAnimationFrame(animate):requestAnimationFrame(animate);
@@ -10173,6 +13831,7 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     const keydown=e=>{
       if(together.keys(e))return;
+      if(songTools.keys(e))return;
       if(wide)wakeControls(e);
       if(panelDraft){panelKeys(e);return;}
       if(wide&&e.key==='Escape'&&(videoZoom||!videoMenu.hidden)){
@@ -10199,7 +13858,7 @@ h3{font-size:15px;margin:19px 0 10px}
           else {
             const d=durationMs(),targetMs=clamp(progressMs()+skip,0,d);
             // A focused slider can receive the next key before the next animation frame.
-            manual=0;player()?.seek(targetMs);syncSeek(targetMs,d);layout();
+            clipSync.cancel();manual=0;player()?.seek(targetMs);syncSeek(targetMs,d);layout();
           }
           lastControls=-Infinity;
           return;
@@ -10236,12 +13895,12 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       if(k!=='Escape'&&e.code!=='KeyF'&&k!=='f'&&k!=='F')return;
       e.preventDefault();e.stopImmediatePropagation();
-      if(!e.repeat){if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
+      if(!e.repeat){if(videoZoom)zoomVideo(false);else if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
     const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
     const update=()=>{
       if(stopped)return;
-      mount();refresh();settings();syncVideo();paint();
+      mount();refresh();settings();syncVideo();songTools.syncSpeed();paint();
     };
     function browse(){
       if(active<0&&!inBreak&&!(look.autoPlain&&rows.length))return;
@@ -10263,14 +13922,16 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     const dispose=window[id]=()=>{
       if(stopped)return;
+      songTools.dispose();
       stopped=true;together.dispose();languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
+      resetCoverDetail();
       cancelLookup();engine.clear();
       for(const parts of embeddedFonts.values())for(const face of parts.values())document.fonts.delete(face);
       embeddedFonts.clear();
       document.removeEventListener('fullscreenchange',fullChange);
       document.fonts?.removeEventListener?.('loadingdone',resize);
       if(ownsFull())leaveFull();
-      read(()=>playButton?.deregister());spacer?.remove();host.remove();
+      read(()=>playButton?.deregister());viewportCSS.remove();spacer?.remove();host.remove();
       read(()=>subscribed?.removeEventListener('songchange',update));window.removeEventListener('keydown',keydown,true);
       window.removeEventListener('resize',viewportChange);window.removeEventListener('blur',blurStage);window.removeEventListener('focus',wakeControls);
       for(const type of ['pointerup','pointercancel'])window.removeEventListener(type,releaseControls,true);
@@ -10304,7 +13965,7 @@ h3{font-size:15px;margin:19px 0 10px}
       observer?.observe(box);
       observer?.observe(transport);
       observer?.observe(actionRow);
-      setLanguage(english?'en':'ru');
+      setLanguage(uiLanguage);
       together.install();
       syncPlayer();
       timer=setInterval(()=>{syncPlayer();update();pollReleases();},900);

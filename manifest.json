@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.34.2",
+  "version": "0.35.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,20 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-KRAVNK/OzdV/DGFFCfrGX2r0PkzywjcHWNit+lgGNHPBkf8hdv+hFy/qp7WscQ03",
+  "drpIntegrity": "sha384-aEQgoGb53SbHO0qNBi4bFfSGOYqYsGIaOpfDCxIPhxBwB7mIQg9jEnkohKwZOjQa",
   "drpNotes": [
-    "DRP · Fixed bottom controls"
+    "DRP · Lyrics sync, fullscreen videos, translation and new languages"
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Кнопки закреплены внизу справа. При изменении размера окна они остаются в одном ряду.",
-      "Открой мини-окно кнопкой рядом с настройками. Shift + клик оставит карточку внутри Spotify.",
-      "Tab и Shift + Tab проходят по кнопкам в порядке их расположения."
+      "Точнее подсветка слов и синхронизация клипов. Полноэкранное видео и адаптивный плеер.",
+      "Перевод песен, португальское и японское меню. Единый раздел «Дизайн» и новая зимняя тема."
     ],
     "en": [
-      "Player actions stay together at the bottom right when you resize the window.",
-      "Open the mini window next to Settings. Shift + click keeps the floating card inside Spotify.",
-      "Tab and Shift + Tab follow the order of the buttons on the bottom bar."
+      "More precise word highlighting and video sync. Fullscreen videos and a responsive player.",
+      "Lyrics translation, Portuguese and Japanese menus, a unified Design panel and a new winter theme."
+    ],
+    "pt": [
+      "Destaque de palavras e sincronização de clipes mais precisos. Vídeos em tela cheia e player adaptável.",
+      "Tradução de letras, menus em português e japonês, painel de design unificado e novo tema de inverno."
+    ],
+    "ja": [
+      "歌詞のハイライトと動画の同期精度が向上。全画面動画に対応し、画面幅に合わせてレイアウトが変わります。",
+      "歌詞の翻訳と日本語・ポルトガル語のメニューを追加。デザイン設定をまとめ、冬のテーマを一新しました。"
     ]
   }
 }
