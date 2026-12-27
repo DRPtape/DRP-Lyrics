@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.35.0 · Spicetify extension
+// DRP Lyrics Native 0.36.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.35.0';
+  const drpVersion='0.36.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -15,20 +15,34 @@
     const m = /^(\d+):(\d{1,2})(?:[.:](\d{1,3}))?$/.exec(t);
     return m ? +m[1]*60000 + +m[2]*1000 + Number((m[3] || '').padEnd(3,'0')) : NaN;
   };
-  function lrc(text) {
+  function lrc(text, invalid=[]) {
+    if(typeof text!=='string'||text.length>512000)return invalid;
     const offset = +(text.match(/\[offset:\s*([+-]?\d+)\]/i)?.[1] || 0);
     const result = [];
+    let totalWords=0,totalChars=0;
     for (const raw of text.replace(/^\uFEFF/,'').split(/\r?\n/)) {
+      if(!raw.includes('['))continue;
       const tags = [...raw.matchAll(/\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]/g)];
-      const body = raw.replace(/\[[^\]]*\]/g,'').trim();
+      if(!tags.length)continue;
+      const body = raw.replace(/\[[^\[\]]*\]/g,'').trim();
       const plain = body.replace(/<\d+:\d{1,2}(?:[.:]\d{1,3})?>/g,'').trim();
       if (!plain) continue;
+      // One line can expand into many repetitions of the same chorus.
+      // Bound the result before copying a word array for every timestamp.
+      if(result.length+tags.length>3000||(totalChars+=plain.length*tags.length)>512000)return invalid;
       const parts = [...body.matchAll(/<(\d+:\d{1,2}(?:[.:]\d{1,3})?)>([^<]*)/g)];
+      if((totalWords+=parts.length*tags.length)>30000)return invalid;
+      const base=ms(tags[0][1]);
+      const pieces=parts.map(m=>({text:m[2],time:ms(m[1])}));
       for (const tag of tags) {
         const t = ms(tag[1]);
-        const shift = t - ms(tags[0][1]) + offset;
-        const words = parts.map((m,j) => ({text:m[2], time:ms(m[1])+shift,
-          end:parts[j+1] ? ms(parts[j+1][1])+shift : undefined})).filter(w=>w.text);
+        const shift = t - base + offset;
+        if(!Number.isFinite(t+offset))return invalid;
+        const words = [];
+        for(let j=0;j<pieces.length;j++){
+          const {text,time}=pieces[j];
+          if(text)words.push({text,time:time+shift,end:pieces[j+1]?pieces[j+1].time+shift:undefined});
+        }
         result.push({time:Math.max(0,t+offset), text:plain, words});
       }
     }
@@ -131,7 +145,7 @@
     return rows;
   }
 
-  const sourceOrder=['plus','spotify','lrclib','unison','soundcloud'];
+  const sourceOrder=['plus','spotify','lrclib','unison','soundcloud','karalyr','lyricsovh'];
   // Public track permalinks only. Never persist or forward sharing parameters or private links.
   function soundcloudLink(raw){
     if(typeof raw!=='string'||raw.length>2048)return '';
@@ -150,8 +164,38 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.35.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.36.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
+    // Budget text and timing objects, not just track count. Leave room for
+    // many small misses while bounding a session full of syllable-level TTML.
+    const cacheBudget=1024*1024;
+    let cacheCost=0;
+    function drop(mark){
+      const entry=cache.get(mark);
+      if(entry){cacheCost-=entry.cost;cache.delete(mark);}
+    }
+    function cached(mark){
+      const entry=cache.get(mark);
+      if(!entry)return;
+      if(entry.until<=Date.now()){drop(mark);return;}
+      cache.delete(mark);cache.set(mark,entry);
+      return entry;
+    }
+    function remember(mark,rows,info){
+      drop(mark);
+      const now=Date.now();
+      for(const [key,entry] of cache)if(entry.until<=now)drop(key);
+      let cost=320+mark.length*2;
+      const weigh=part=>112+2*(part?.text?.length||0)+80*(part?.words?.length||0);
+      for(const row of rows){
+        cost+=weigh(row);
+        if(row.backing)for(const part of row.backing)cost+=weigh(part);
+        if(cost>cacheBudget)return;
+      }
+      while(cache.size&&(cache.size>=72||cacheCost+cost>cacheBudget))drop(cache.keys().next().value);
+      cache.set(mark,{rows,info,cost,until:now+(rows.length?1800000:120000)});
+      cacheCost+=cost;
+    }
     const trim=s=>typeof s==='string'?s.trim():'';
     const norm=s=>trim(s).toLowerCase().replace(/ё/g,'е').normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
     // Only release labels and guest credits are optional. Keep live, remix,
@@ -387,6 +431,33 @@
       return spotifyReply(url,ctx);
     }
     const adapters={
+      // Public read-only APIs. Only send the fields needed for a single exact
+      // lookup, never share session cookies, Spotify IDs or user-edited text.
+      async karalyr(t,ctx){
+        if(!trim(t.artist)||!trim(t.title))return [];
+        const query='artist_name='+encode(t.artist)+'&track_name='+encode(t.title)+
+          (t.duration?'&duration='+Math.round(t.duration):'');
+        // The bare domain redirects. Keep redirect:'error' for every adapter.
+        const row=await web('https://www.karalyr.com/api/get?'+query,ctx);
+        if(!row||row.instrumental||match(t,row)<0)return [];
+        if(row.duration!=null&&(!number(Number(row.duration))||
+            t.duration&&Math.abs(t.duration-Number(row.duration))>2))return [];
+        const lines=normalize(parsedLrc(row.syncedLyrics),t);
+        if(grade(lines)<2)return [];
+        ctx.info.edited=edited(row.trackName||row.title);
+        return lines;
+      },
+      async lyricsovh(t,ctx){
+        // This endpoint has no matching metadata. Never simplify the title,
+        // guess a different edition, parse markup or assign invented timestamps.
+        const parts=[trim(t.artist),trim(t.title)];
+        if(parts.some(s=>!s||s==='.'||s==='..'))return [];
+        const row=await web('https://api.lyrics.ovh/v1/'+parts.map(encode).join('/'),ctx);
+        if(!row||row.error||!trim(row.lyrics)||row.lyrics.length>220000)return [];
+        const text=row.lyrics.replace(/^\uFEFF/,'').replace(/^Paroles de la chanson [^\n]*\n/i,'').trim();
+        if(/^(?:no lyrics (?:found|available)|lyrics not found)[.!]?$/i.test(text))return [];
+        return normalize(plain(text),t);
+      },
       async soundcloud(t,ctx){
         const saved=soundcloudLink(t.scLink);
         if(saved)return fromDescription(t,ctx,saved);
@@ -486,8 +557,8 @@
     const trackKey=(track,key,config)=>JSON.stringify([track.uri,track.title,track.artist,track.album,track.duration,key,!!config.preferOriginal,key==='soundcloud'?track.scLink:'']);
     function warm(track,config){
       return orderedKeys(config.order).some(key=>{
-        const hit=config[key]&&cache.get(trackKey(track,key,config));
-        return !!hit?.rows?.length&&hit.until>Date.now();
+        const hit=config[key]&&cached(trackKey(track,key,config));
+        return !!hit?.rows?.length;
       });
     }
     function start(track,config,emit,force=false){
@@ -496,7 +567,7 @@
       const discover=config.discoverSoundCloud===true&&config.compare===true&&!track.scLink;
       const available=key=>config[key]&&(key!=='soundcloud'||discover||soundcloudLink(track.scLink));
       const cacheKey=key=>trackKey(track,key,config);
-      let preview=null,earlyTimer=0,earlySpotify=null,finished=false;
+      let preview=null,earlyTimer=0,earlySpotify=null,provisionalReply=null,finished=false;
       const passed=(rows,info)=>grade(rows)>=target&&(!config.preferOriginal||!(info?.masked||info?.edited));
       function publish(){
         if(cancelled)return;
@@ -510,8 +581,8 @@
       async function run(key,manual=false,provisional=false){
         if(cancelled)return;
         const mark=cacheKey(key);
-        const prev=cache.get(mark);
-        if(!force&&!manual&&prev&&prev.until>Date.now()){
+        const prev=!force&&!manual&&cached(mark);
+        if(prev){
           answers[key]=prev.rows;details[key]=prev.info;states[key]=prev.rows.length?'ready':'empty';publish();return;
         }
         if((cooldown.get(key)||0)>Date.now()){states[key]='limited';publish();return;}
@@ -520,7 +591,7 @@
         let timer;
         const deadline=new Promise((_,reject)=>{
           controller.signal.addEventListener('abort',()=>reject(Error('Cancelled')),{once:true});
-          timer=setTimeout(()=>controller.abort(),io.timeout||(key==='soundcloud'&&discover?11000:key==='plus'?7500:6400));
+          timer=setTimeout(()=>controller.abort(),io.timeout||(key==='soundcloud'&&discover?11000:key==='lyricsovh'?9500:key==='plus'?7500:6400));
         });
         const info={};
         try{
@@ -529,14 +600,13 @@
           if(cancelled||finished&&!manual&&key==='spotify')return;
           info.masked=masked(result);
           if(provisional){
-            if(result.length)preview=[key,{rows:result,info}];
+            provisionalReply={rows:result,info};
+            if(result.length)preview=[key,provisionalReply];
           }else{
             answers[key]=result;details[key]=info;
             states[key]=result.length?'ready':'empty';
           }
-          cache.delete(mark);
-          if(key!=='soundcloud')cache.set(mark,{rows:result,info,until:Date.now()+(result.length?1800000:120000)});
-          while(cache.size>72)cache.delete(cache.keys().next().value);
+          if(key!=='soundcloud')remember(mark,result,info);
         }catch(err){
           if(cancelled||finished&&!manual&&key==='spotify')return;
           states[key]=(cooldown.get(key)||0)>Date.now()||err.message==='Rate limited'?'limited':'error';
@@ -551,8 +621,8 @@
       for(const key of queue)states[key]='queued';
       if(config.fastStart&&!force){
         for(const key of queue){
-          const hit=cache.get(cacheKey(key));
-          if(!hit||hit.until<=Date.now()||!hit.rows.length)continue;
+          const hit=cached(cacheKey(key));
+          if(!hit?.rows.length)continue;
           if(!preview||rank(hit.rows,hit.info,config.preferOriginal)>rank(preview[1].rows,preview[1].info,config.preferOriginal))preview=[key,hit];
           if(passed(hit.rows,hit.info))break;
         }
@@ -574,6 +644,10 @@
         for(const key of queue){
           if(cancelled)return;
           if(checkMx&&preferredMx(answers.spotify,details.spotify,config))break;
+          // A plain-only fallback cannot improve an unmasked synced result.
+          // Keep it available for direct picks and explicit comparisons.
+          if(key==='lyricsovh'&&Object.entries(answers).some(([k,a])=>
+            grade(a)>=2&&rank(a,details[k],config.preferOriginal)>10))continue;
           if(key==='spotify'&&checkMx){
             if(passed(answers.spotify||[],details.spotify))break;
             continue;
@@ -581,7 +655,8 @@
             await earlySpotify;
             if(cancelled)return;
             if(states.spotify==='loading'){
-              const hit=cache.get(cacheKey(key));
+              // A large valid result need not fit in the replay cache.
+              const hit=provisionalReply;
               answers.spotify=hit?.rows||[];
               details.spotify=hit?.info||{};
               states.spotify=answers.spotify.length?'ready':'empty';
@@ -594,7 +669,7 @@
           if(cancelled)return;
           if(passed(answers[key]||[],details[key]))break;
         }
-        finished=true;clearTimeout(earlyTimer);
+        finished=true;clearTimeout(earlyTimer);preview=provisionalReply=null;
         if(earlySpotify&&states.spotify==='loading')states.spotify='standby';
         for(const key of queue)if(states[key]==='queued')states[key]='standby';
         publish();
@@ -623,7 +698,7 @@
       return cancel;
     }
     return {start,warm,grade,rank,preferredMx,
-      clear:()=>cache.clear()};
+      clear:()=>{cache.clear();cacheCost=0;}};
   }
   // Guard against seek jumps, standby, source swaps and duplicated paint callbacks.
   // Store aggregates only. Never persist Spotify URIs, paths, listening events or lyrics.
@@ -848,10 +923,11 @@
     const choices={face:faces,theme:themes,weight:weights,align:aligns,motion:motionsByName,stage:layouts,buttons:buttonDesigns,progress:trackDesigns,cardTheme:cardThemes};
     const glyph=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
     const providers={plus:'Apple Music (LyricsPlus)',spotify:'Spotify',
-      lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud'};
+      lrclib:'LRCLIB',unison:'Unison',soundcloud:'SoundCloud',karalyr:'Karalyr',lyricsovh:'Lyrics.ovh'};
     const sourceHints={plus:'YouLy+ · разметка TTML',
       spotify:'Тексты Spotify, включая Musixmatch',lrclib:'Текст, строки и слова из Lyricsfile',
-      unison:'Разметка сообщества · TTML',soundcloud:'Текст из описания автора'};
+      unison:'Разметка сообщества · TTML',soundcloud:'Текст из описания автора',
+      karalyr:'Караоке по словам · LRC',lyricsovh:'Обычный текст без таймкодов'};
     // One outline for the editor button, player tab and custom copies of the button.
     const settingsGear='M10.45 2h3.1l.58 2.45 1.74.72 2.14-1.31 2.13 2.13-1.31 2.14.72 1.74L22 10.45v3.1l-2.45.58-.72 1.74 1.31 2.14-2.13 2.13-2.14-1.31-1.74.72L13.55 22h-3.1l-.58-2.45-1.74-.72-2.14 1.31-2.13-2.13 1.31-2.14-.72-1.74L2 13.55v-3.1l2.45-.58.72-1.74-1.31-2.14 2.13-2.13 2.14 1.31 1.74-.72ZM15.25 12a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 1 1 6.5 0Z';
     const languageNames={ru:'Русский',en:'English',pt:'Português',ja:'日本語'};
@@ -940,7 +1016,11 @@
     choices.wordMotion=wordEffects;
     const profileShortcut='<button type="button" class="profile-shortcut" title="Сохранить всё оформление плеера">'+
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><b>Создать свой профиль</b></button>';
-    const grid=k=>'<div class="choice-grid '+k+'">'+Object.entries(choices[k]).map(([value,o])=>{
+    const grid=k=>'<div class="choice-grid '+k+'" data-grid="'+k+'">'+
+      (['stage','artShape','rail','buttons','progress','timeMode'].includes(k)?profileShortcut:'')+'</div>';
+    // Only fixed catalog entries are interpolated. User samples and saved profiles
+    // remain text nodes, outside these replaceable swatches and diagrams.
+    const choiceSamples=k=>Object.entries(choices[k]).map(([value,o])=>{
       let sample='', name=o[0]||o.name;
       if(k==='artShape')sample=artThumb(value);
       if(k==='rail')sample=railThumb(value);
@@ -951,14 +1031,14 @@
       if(k==='face')sample='<span class="type-sample" style="font-family:'+o[1].replaceAll('"','&quot;')+'">Аа</span>';
       if(k==='motion'||k==='wordMotion')sample=diagram(k,value);
       return '<button data-choice="'+k+'" data-value="'+value+'" aria-pressed="false">'+sample+'<b>'+name+'</b>'+(o.detail?'<small>'+o.detail+'</small>':'')+'</button>';
-    }).join('')+(['stage','artShape','rail','buttons','progress','timeMode'].includes(k)?profileShortcut:'')+'</div>';
+    }).join('');
     function range(k,label){
       const [a,b,s]=ranges[k];
       return '<label class="meter"><span>'+label+'<output data-for="'+k+'"></output></span><input type="range" aria-label="'+label+'" data-range="'+k+'" min="'+a+'" max="'+b+'" step="'+s+'"></label>';
     }
     const toggle=(k,label)=>'<label class="setting-switch">'+label+'<input type="checkbox" role="switch" data-flag="'+k+'"></label>';
     const sourceRows=sourceOrder.map((k,i)=>{
-      const name=providers[k],word=!['spotify','soundcloud'].includes(k);
+      const name=providers[k],word=!['spotify','soundcloud','lyricsovh'].includes(k);
       const arrow=(dir,title,path)=>'<button data-move="'+dir+'" title="'+title+'" aria-label="'+name+' · '+title+'">'+glyph(path)+'</button>';
       return '<div class="setting-switch source-option" data-source="'+k+'"><span class="rank">'+(i+1)+'</span>'+
         '<button data-pick="'+k+'" disabled><b>'+name+(word?' <em title="Возможна синхронизация по словам">WORD</em>':'')+'</b>'+
@@ -1284,10 +1364,14 @@
         '<p>Цвет фона и времени можно выбрать в разделе «Цвета».</p>','фон кнопки стекло прозрачность радиус'),
       group('Большой плеер',toggle('loadingLines','Полоски при загрузке текста')+toggle('playerKeys','Горячие клавиши')+
         '<p>Пробел — пауза и воспроизведение. Стрелки ← и → перематывают трек на 5 секунд.</p>','клавиатура управление поиск загрузка'),
-      group('Синхронизация',range('offset','Сдвиг текста для этого трека')+'<div class="offset-fine">'+[-200,-50,50,200].map(n=>'<button data-offset="'+n+'">'+(n>0?'+':'')+n+' мс</button>').join('')+'</div><p>Плюс показывает слова раньше, минус — позже.</p><button class="reset-offset subtle">Вернуть исходный сдвиг</button>','задержка тайминг время'),
+      group('Синхронизация',range('offset','Сдвиг текста для этого трека')+'<div class="offset-fine">'+[-200,-50,50,200].map(n=>'<button data-offset="'+n+'">'+(n>0?'+':'')+n+' мс</button>').join('')+'</div><p>Плюс показывает слова раньше, минус — позже.</p>'+
+        '<p>Зажми Shift и нажми на строку в момент, когда её начинают петь. Сдвиг до 5 секунд сохранится для этого трека.</p>'+
+        '<button class="reset-offset subtle">Вернуть исходный сдвиг</button>','задержка тайминг время shift'),
       '</div><div data-page="sources">',
       group('Для этого трека','<b class="provider-name" role="status"></b><p class="provider-note"></p>'+
-        '<div class="draft-actions"><button class="auto-source subtle">Автовыбор</button><button class="retry-source primary">Найти заново</button></div>','результат поиск повторить'),
+        '<div class="draft-actions"><button class="auto-source subtle">Автовыбор</button><button class="retry-source primary">Найти заново</button></div>'+
+        '<label class="setting-switch source-option-line">Повторить поиск через 2 минуты<input type="checkbox" class="retry-missing" role="switch"></label>'+
+        '<p>Если слов пока нет, DRP проверит источники ещё раз, пока трек играет и плеер виден.</p>','результат поиск повторить релиз'),
       group('Искать до первого совпадения','<div class="sync-target" role="group" aria-label="Режим поиска">'+
         '<button data-mode="word">По словам</button><button data-mode="line">По строкам</button><button data-mode="any">Любой текст</button></div>'+
         '<p class="mode-note"></p><label class="setting-switch source-option-line">Предпочитать текст без цензуры<input type="checkbox" class="prefer-original" role="switch"></label>'+
@@ -1295,7 +1379,7 @@
       group('Источники · сверху вниз','<label class="setting-switch">Сначала Musixmatch через Spotify<input type="checkbox" class="prefer-mx" role="switch"></label>'+
         '<p class="mx-note"></p><div class="source-list">'+sourceRows+'</div>'+
         '<p class="source-help">WORD означает, что сервис поддерживает разметку по словам. Нажми на название, чтобы проверить источник отдельно или выбрать его версию.</p>'+
-        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud musixmatch spotify'),
+        '<button class="reset-order subtle">Вернуть исходный порядок</button>','провайдеры источники порядок soundcloud musixmatch spotify karalyr lyrics.ovh'),
       group('SoundCloud','<p>Нажми SoundCloud в «Лирике». DRP проверит ссылку через MusicBrainz и по названию трека. Слова появятся, если автор добавил их в описание. Можно также указать ссылку вручную.</p>'+
         '<input class="sc-address" type="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://soundcloud.com/artist/track" aria-label="Ссылка на трек SoundCloud">'+
         '<div class="draft-actions"><button class="sc-apply primary">Загрузить текст</button><button class="sc-remove subtle">Убрать ссылку</button></div>'+
@@ -1309,7 +1393,7 @@
       group('Источник текста','<div class="quick-grid" role="group" aria-label="Выбор источника">'+quickSources+'</div>'+
         '<button class="compare-all">'+glyph('M20.5 10A8.5 8.5 0 0 0 5 7L3 10M3 4v6h6M3.5 14A8.5 8.5 0 0 0 19 17l2-3m0 6v-6h-6')+'<span>Проверить все источники</span></button>'+
         '<div class="quick-info"><p class="quick-status" role="status"><span></span><a class="via-credit" href="https://lrc.red/" hidden target="_blank" rel="noopener noreferrer">lrc.red ↗</a></p><button class="manage-sources">Настроить '+glyph('M9 5l7 7-7 7')+'</button></div>'+
-        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus spotify lrclib unison soundcloud'),
+        unisonCredit,'источники авто выбор синхронизация проверка загрузка apple music lyricsplus spotify lrclib unison soundcloud karalyr lyrics.ovh'),
       group('Редактирование и импорт','<div class="draft-box"><textarea class="draft" aria-label="Текст текущей песни" spellcheck="false" maxlength="512000" placeholder="Вставь текст песни или перетащи файл сюда&#10;&#10;По строкам&#10;[00:12.30] Первая строка&#10;[00:15.10] Вторая строка&#10;&#10;По словам&#10;[00:12.30] &lt;00:12.30&gt;Первое &lt;00:12.70&gt;слово"></textarea>'+
         '<div class="draft-meta"><span class="draft-kind"></span><span class="draft-count"></span></div></div>'+
         '<div class="line-tools"><button class="stamp-minus" title="На 100 мс раньше">−100 мс</button><button class="stamp-now">Время трека</button><button class="stamp-plus" title="На 100 мс позже">+100 мс</button></div>'+
@@ -3224,8 +3308,7 @@
     .drawer [data-quick]{min-width:0;padding:9px 10px;min-height:39px;background:#ffffff0f;border-radius:10px;gap:3px 6px;
       text-align:left;justify-content:space-between;align-items:center;flex-wrap:wrap;box-shadow:inset 0 0 0 1px #ffffff05}
     .drawer [data-quick] b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
-    .drawer [data-quick] small{font-size:10.5px;line-height:1.25;color:#fffa;font-weight:600;white-space:nowrap}
-    .drawer [data-quick=spotify] small{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+    .drawer [data-quick] small{font-size:10.5px;line-height:1.25;color:#fffa;font-weight:600;white-space:normal;overflow-wrap:anywhere;max-width:100%}
     .drawer [data-quick]:disabled{opacity:.62}
     .drawer [data-quick].in-use small{color:#66e89c}
     .drawer [data-quick][aria-pressed=true]{background:#1ed7601a;box-shadow:inset 0 0 0 1px #1ed760b8}
@@ -3935,7 +4018,7 @@
     const albumAction=q('.open-album'), artistAction=q('.open-artist'), importAction=q('.import');
     const imports=new Map(transfer?.imports);
     let uri=null, active=-1, lastSource=null, rows=[], wide=false, manual=0, fileFor='', lastFrame=0;
-    let playButton=null, frame=0, lastMeta='', oldPanel=null, restoreFocus=null, spacer=null, stopped=false;
+    let playButton=null, frame=0, idleFrame=0, responsiveUntil=0, clockReady=false, lastMeta='', oldPanel=null, restoreFocus=null, spacer=null, stopped=false;
     let entering=false, leaving=false, dismissed=false, isFull=false, revision=0, dirty=true, snap=true;
     let readingOffset=0, lastSettings='', lastControls=-Infinity, drag=false, lastPlayed=null, volumeDrag=false;
     const safeItem=()=>!!uri && current()?.uri===uri && /^spotify:(track|local):/.test(uri);
@@ -3975,6 +4058,7 @@
     let editing=false,tab='gallery',draftTrack='',currentLines=[],artURL='',pageAnim=null;
     let look={...defaults}, overrides={};
     let systemQuiet=reduced.matches;
+    // User actions can arrive before the next animation frame or change event.
     const quiet=()=>reduced.matches||look.calm;
     function localWrite(key,value){
       try{
@@ -4008,11 +4092,13 @@
         for(const [unicodeRange,data] of wideFont?fontFiles():displayFiles(k)){
           // Retry only missing subsets. Keep the successful sibling in service.
           if(parts.has(unicodeRange))continue;
-          const face=new window.FontFace(family,Uint8Array.from(atob(data),c=>c.charCodeAt(0)),{weight,unicodeRange,display:'swap'});
+          const decoded=atob(data),bytes=new Uint8Array(decoded.length);
+          for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
+          const face=new window.FontFace(family,bytes,{weight,unicodeRange,display:'swap'});
           parts.set(unicodeRange,face);
           document.fonts.add(face);
           face.load().then(()=>{
-            if(stopped)return;
+            if(stopped||embeddedFonts.get(k)!==parts)return;
             const selected=k===look.face||(k==='oswald'&&look.face==='narrow');
             if(selected){wordGeneration++;resize();}
             if(selected||shownPanel)liveStamp='';
@@ -4027,6 +4113,20 @@
       const target=host.ownerDocument;
       if(target&&target!==document&&target.fonts)
         for(const face of parts.values())target.fonts.add(face);
+    }
+    // A closed picker must not keep the whole font library registered in Spotify.
+    // Include the active custom controls and the condensed fallback in the live set.
+    function trimTypeSamples(){
+      const used=new Set(['wide',look.face]);
+      if(shownPanel){
+        used.add(shownPanel.clockFace);
+        for(const item of shownPanel.items)used.add(item.face);
+      }
+      if(used.has('narrow'))used.add('oswald');
+      for(const [key,parts] of embeddedFonts)if(!used.has(key)){
+        for(const face of parts.values())document.fonts.delete(face);
+        embeddedFonts.delete(key);
+      }
     }
     // Spotify sometimes supplies a working thumbnail before the album metadata.
     // Only use a native thumbnail that belongs to the current track.
@@ -4430,8 +4530,12 @@
     }
     demoPlay.onclick=previewMotion;
     function syncPrefs(){
+      mountSamples();
       syncStudio();motionStatus();syncPanelSettings();
-      for(const el of all('[data-choice]'))el.setAttribute('aria-pressed',String(String(el.dataset.choice==='weight'?effectiveWeight():look[el.dataset.choice])===el.dataset.value));
+      for(const el of all('[data-choice]')){
+        const state=String(String(el.dataset.choice==='weight'?effectiveWeight():look[el.dataset.choice])===el.dataset.value);
+        if(el.getAttribute('aria-pressed')!==state)el.setAttribute('aria-pressed',state);
+      }
       for(const el of all('[data-flag]'))el.checked=look[el.dataset.flag];
       for(const el of all('[data-range]')){
         const key=el.dataset.range,value=key==='offset'?readingOffset:key==='weight'?effectiveWeight():look[key];
@@ -4440,11 +4544,13 @@
           el.min=String(lo);el.max=String(Math.max(lo+1,hi));
           el.closest('label').hidden=lo===hi||!typeLibrary[look.face]&&look.face!=='wide';
         }
-        el.value=String(value);
-        el.style.setProperty('--pos',(Number(el.value)-Number(el.min))/(Number(el.max)-Number(el.min))*100+'%');
+        if(el.value!==String(value))el.value=String(value);
+        const position=(Number(el.value)-Number(el.min))/(Number(el.max)-Number(el.min))*100+'%';
+        if(el.style.getPropertyValue('--pos')!==position)el.style.setProperty('--pos',position);
         const label=(key==='offset'&&value>0?'+':'')+String(value).replace('.',',')+ranges[key][3];
-        q('[data-for="'+key+'"]').textContent=label;
-        el.setAttribute('aria-valuetext',label);
+        const output=q('[data-for="'+key+'"]');
+        if(output.textContent!==label)output.textContent=label;
+        if(el.getAttribute('aria-valuetext')!==label)el.setAttribute('aria-valuetext',label);
         if(key==='offset')el.disabled=!safeItem();
       }
       q('.reset-offset').disabled=!safeItem()||localRead(offsetKey())==='';
@@ -4483,7 +4589,12 @@
       if(k==='face'||k==='weight')refreshType(find.value.trim());
       if(k==='calm'){stopSelection();cancelMotion();previewMotion();previewWords();}
     }
-    for(const btn of all('[data-choice]'))btn.onclick=()=>adjust(btn.dataset.choice,btn.dataset.choice==='weight'?+btn.dataset.value:btn.dataset.value);
+    root.addEventListener('click',event=>{
+      const btn=event.target.closest?.('button[data-choice]');
+      if(!btn||btn.disabled)return;
+      const {choice,value}=btn.dataset;
+      adjust(choice,choice==='weight'?+value:value);
+    });
     for(const el of all('[data-range]'))el.oninput=()=>adjust(el.dataset.range,Number(el.value));
     for(const el of all('[data-flag]'))el.onchange=()=>adjust(el.dataset.flag,el.checked);
     q('.reset-offset').onclick=()=>adjust('offset',null);
@@ -4562,6 +4673,7 @@
       confirmErase(false);
       if(name==='stats'||search)renderListening();
       if(design||search)refreshType(search);
+      else trimTypeSamples();
       if(uiLanguage!=='ru'&&search)translateTree(drawer);
       let found=0;
       for(const page of all('[data-page]')){
@@ -4607,6 +4719,7 @@
       closeOptions();finishSlide();
       if(on){closeVideoMenu();releaseSurface();}
       editing=on;
+      wakePaint();
       host.classList.toggle('editing',on);
       edit.setAttribute('aria-expanded',String(on));
       drawer.inert=!on;
@@ -4614,7 +4727,7 @@
         syncPrefs();syncTrack();find.value='';selectPage(tab,false);
         q('.dismiss').focus({preventScroll:true});
       }else{
-        closePreview();pageAnim?.cancel();stopPreview();stopSelection();
+        closePreview();pageAnim?.cancel();stopPreview();stopSelection();trimTypeSamples();
         edit.focus({preventScroll:true});
       }
     }
@@ -4662,9 +4775,17 @@
     }
     function parseText(raw){
       if(typeof raw!=='string'||raw.length>512000)return [];
-      const timed=lrc(raw);
+      const timed=lrc(raw,null);
+      if(!timed)return [];
       if(timed.length)return timed;
-      return raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(text=>({text,time:null,words:[]}));
+      const lines=[];
+      for(const line of raw.split(/\r?\n/)){
+        const text=line.trim();
+        if(!text)continue;
+        if(lines.length>=3000)return [];
+        lines.push({text,time:null,words:[]});
+      }
+      return lines;
     }
     function readEdit(record){
       const data=read(()=>JSON.parse(record));
@@ -4838,7 +4959,14 @@
     const languageKey=id+':language:v1';
     const languageCode=value=>Object.hasOwn(languageNames,value)?value:'ru';
     let uiLanguage=languageCode(localRead(languageKey));
-    const uiLabels={en:{
+    const labelTables={en:()=>({
+  "Караоке по словам · LRC": "Word-synced karaoke · LRC",
+  "Обычный текст без таймкодов": "Plain lyrics without timing",
+  "Повторить поиск через 2 минуты": "Try again in 2 minutes",
+  "Если слов пока нет, DRP проверит источники ещё раз, пока трек играет и плеер виден.": "If no lyrics are found, DRP checks once more while the track is playing and the player is visible.",
+  "Зажми Shift и нажми на строку в момент, когда её начинают петь. Сдвиг до 5 секунд сохранится для этого трека.": "Shift-click a line when the singer starts it. DRP saves up to 5 seconds of adjustment for this track.",
+  "Выбери строку ближе к текущему моменту.": "Choose a line closer to the current position.",
+  "Сдвиг текста сохранён для этого трека.": "Lyrics timing saved for this track.",
   "Задержка текста в клипе": "Lyrics delay in video",
   "Вернуть автоматическую синхронизацию": "Restore automatic sync",
   "Сохранить всё оформление плеера": "Save the full player design",
@@ -5618,7 +5746,14 @@
   "Возврат к аудио…": "Switching to audio…",
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
   "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
-},pt:{
+}),pt:()=>({
+  "Караоке по словам · LRC": "Karaokê por palavra · LRC",
+  "Обычный текст без таймкодов": "Letra sem marcação de tempo",
+  "Повторить поиск через 2 минуты": "Buscar de novo em 2 minutos",
+  "Если слов пока нет, DRP проверит источники ещё раз, пока трек играет и плеер виден.": "Se a letra não for encontrada, o DRP tentará mais uma vez com a faixa tocando e o player visível.",
+  "Зажми Shift и нажми на строку в момент, когда её начинают петь. Сдвиг до 5 секунд сохранится для этого трека.": "Segure Shift e clique na linha quando o canto começar. O DRP salva um ajuste de até 5 segundos para a faixa.",
+  "Выбери строку ближе к текущему моменту.": "Escolha uma linha mais próxima da posição atual.",
+  "Сдвиг текста сохранён для этого трека.": "Ajuste de tempo salvo para esta faixa.",
   "Задержка текста в клипе": "Atraso da letra no vídeo",
   "Вернуть автоматическую синхронизацию": "Restaurar sincronização automática",
   "Сохранить всё оформление плеера": "Salvar o visual completo do player",
@@ -6461,7 +6596,14 @@
   "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "O Spotify não abriu esta faixa. A sincronização será retomada na próxima música.",
   "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
   "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
-},ja:{
+}),ja:()=>({
+  "Караоке по словам · LRC": "単語同期のカラオケ · LRC",
+  "Обычный текст без таймкодов": "時間情報のない歌詞",
+  "Повторить поиск через 2 минуты": "2 分後に再検索",
+  "Если слов пока нет, DRP проверит источники ещё раз, пока трек играет и плеер виден.": "歌詞が見つからなかった場合、曲の再生中にプレーヤーが表示されていれば、もう一度だけ検索します。",
+  "Зажми Shift и нажми на строку в момент, когда её начинают петь. Сдвиг до 5 секунд сохранится для этого трека.": "歌い始めに合わせて Shift キーを押しながら行をクリックします。この曲のタイミングを最大 5 秒まで調整して保存します。",
+  "Выбери строку ближе к текущему моменту.": "現在の再生位置に近い行を選んでください。",
+  "Сдвиг текста сохранён для этого трека.": "この曲の歌詞のタイミングを保存しました。",
   "Задержка текста в клипе": "動画の歌詞の遅延",
   "Вернуть автоматическую синхронизацию": "自動同期に戻す",
   "Сохранить всё оформление плеера": "プレーヤーのデザインをまとめて保存",
@@ -7304,7 +7446,9 @@
   "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "Spotify でこの曲を開けませんでした。次の曲から同期を再開します。",
   "Spotify не выполнил команду.": "Spotify で操作を実行できませんでした。",
   "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "ルームには WebRTC が必要です。Spotify デスクトップアプリのバージョンを確認してください。"
-}};
+})};
+    const uiLabels=Object.create(null);
+    const labelsFor=code=>uiLabels[code]??=labelTables[code]();
     const uiOriginals=new WeakMap();
     const uiAttributes=['title','aria-label','placeholder'];
     const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
@@ -7341,8 +7485,8 @@
     const phraseIndex={en:0,pt:1,ja:2};
     function localized(raw,code=uiLanguage){
       if(code==='ru'||!raw||!/[а-яё]|\d,\d/i.test(raw))return raw;
-      const s=raw.trim(),labels=uiLabels[code];
-      const direct=labels[s]??uiPhrases[s]?.[phraseIndex[code]]??uiLabels.en[s];
+      const s=raw.trim(),labels=labelsFor(code);
+      const direct=labels[s]??uiPhrases[s]?.[phraseIndex[code]]??labelsFor('en')[s];
       if(typeof direct==='string')return raw.replace(s,()=>direct);
       const tr=text=>localized(text,code);
       const profile=s.match(/^(Переименовать|Записать текущее оформление в|Удалить профиль|Применён стиль|Профиль) «(.*)»/);
@@ -7462,7 +7606,8 @@
     function paintWordDemo(now,force=false){
       if(demoStart===null&&!force)return;
       const elapsed=demoStart===null?760:now-demoStart;
-      for(const w of wordDemoRows)paintWord(w,elapsed,true);
+      const calm=quiet();
+      for(const w of wordDemoRows)paintWord(w,elapsed,true,calm);
       if(elapsed>2500)demoStart=null;
     }
     wordPlay.onclick=previewWords;
@@ -7506,9 +7651,9 @@
       }
       stops.push(1);w.stopsVersion=wordGeneration;return w.stops=stops;
     }
-    function paintWord(w,t,demo=false){
+    function paintWord(w,t,demo=false,calm=quiet()){
       const duration=Math.max(1,w.end-w.start),elapsed=t-w.start;
-      const fx=quiet()?'fill':look.wordMotion;
+      const fx=calm?'fill':look.wordMotion;
       const wave=fx==='wave'&&look.lift&&elapsed>0;
       const p=clamp(Math.round(1000*elapsed/duration)/10,0,100);
       const moving=wave||elapsed>0&&elapsed<duration+180;
@@ -7536,7 +7681,7 @@
       const attack=smooth(clamp(elapsed*rate/Math.min(235,duration*.48+10),0,1));
       const release=1-smooth(Math.pow(clamp((elapsed-duration*.72)/(duration*.28+180),0,1),1/rate));
       const pulse=moving?attack*release*(.48+.52*sustain):0;
-      const amplitude=look.lift&&!quiet()?look.liftPower/100*power*(wide||demo?1:.58):0;
+      const amplitude=look.lift&&!calm?look.liftPower/100*power*(wide||demo?1:.58):0;
       const lift=amplitude*pulse;
       let y=-.092*lift,sx=1+lift*Math.min(.046,.27/el.textContent.length),sy=1+.058*lift;
       let light=look.glow?pulse*look.glowPower/100*power:0;
@@ -7568,7 +7713,7 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Точнее подсветка слов и синхронизация клипов. Полноэкранное видео и адаптивный плеер.", "Перевод песен, португальское и японское меню. Единый раздел «Дизайн» и новая зимняя тема."], "en": ["More precise word highlighting and video sync. Fullscreen videos and a responsive player.", "Lyrics translation, Portuguese and Japanese menus, a unified Design panel and a new winter theme."], "pt": ["Destaque de palavras e sincronização de clipes mais precisos. Vídeos em tela cheia e player adaptável.", "Tradução de letras, menus em português e japonês, painel de design unificado e novo tema de inverno."], "ja": ["歌詞のハイライトと動画の同期精度が向上。全画面動画に対応し、画面幅に合わせてレイアウトが変わります。", "歌詞の翻訳と日本語・ポルトガル語のメニューを追加。デザイン設定をまとめ、冬のテーマを一新しました。"]};
+    const installedNotes={"ru": ["Меньше расход памяти. Shift + клик по строке подстраивает текст под музыку.", "В «Источниках» можно включить Karalyr, Lyrics.ovh и повтор поиска через 2 минуты."], "en": ["Lower memory use. Shift-click a line to sync the lyrics to the music.", "Enable Karalyr, Lyrics.ovh and a second search after 2 minutes in Sources."], "pt": ["Menor uso de memória. Use Shift + clique em uma linha para sincronizar a letra com a música.", "Em Fontes, ative Karalyr, Lyrics.ovh e uma nova busca após 2 minutos."], "ja": ["メモリ使用量を削減。Shift キーを押しながら行をクリックすると、音楽に合わせて歌詞を調整できます。", "「取得元」で Karalyr、Lyrics.ovh、2 分後の再検索を有効にできます。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -8092,14 +8237,14 @@
       rememberMini();
       showPalette(false);
       const win=pip;
+      if(win)stopPaint();
       mini=false;pip=null;movingMini=null;
       miniAnimation?.cancel();miniAnimation=null;
       if(win){
         win.removeEventListener('pagehide',closeMini);
         win.removeEventListener('keydown',keydown,true);
-        win.cancelAnimationFrame(frame);
+        win.document.removeEventListener('visibilitychange',visibilityChanged);
         lastFrame=-Infinity;
-        if(!stopped)frame=requestAnimationFrame(animate);
       }
       host.classList.toggle('mini',false);host.classList.toggle('floating',false);
       for(const key of ['width','height','--mini-x','--mini-y','--mini-alpha'])host.style.removeProperty(key);
@@ -8129,6 +8274,7 @@
       if(stopped||wide||revision!==ticket){win?.close();return;}
       mini=true;
       if(win&&!win.closed){
+        stopPaint();
         pip=win;
         restoreDesktop(win,size);
         win.document.body.style.cssText='margin:0;background:#171620;overflow:hidden';
@@ -8145,8 +8291,8 @@
         win.document.title=cardName||'Lyrics';
         win.addEventListener('pagehide',closeMini);
         win.addEventListener('keydown',keydown,true);
-        cancelAnimationFrame(frame);lastFrame=-Infinity;
-        frame=win.requestAnimationFrame(animate);
+        win.document.addEventListener('visibilitychange',visibilityChanged);
+        lastFrame=-Infinity;
       }
       detachCard(pip?pip.document.body:document.body);
       if(pip&&look.cardFont)loadFamily(look.face);
@@ -8174,6 +8320,8 @@
     const sources={spotify:storedSources.spotify!==false,lrclib:storedSources.lrclib!==false,
       order:orderedKeys(storedSources.order),mode:['word','line','any'].includes(storedSources.mode)?storedSources.mode:'word',
       plus:storedSources.plus!==false,unison:storedSources.unison!==false,
+      karalyr:storedSources.karalyr===true,lyricsovh:storedSources.lyricsovh===true,
+      retryMissing:storedSources.retryMissing===true,
       allowSc:storedSources.allowSc!==false,soundcloud:false,
       preferOriginal:storedSources.preferOriginal!==false,preferMx:storedSources.preferMx===true};
     const levels=['Нет текста','Обычный текст','По строкам','По словам'];
@@ -8181,6 +8329,22 @@
     let searchTimer=0,abortSearch=null,session=0,preferred='',providerStates={},choicesForTrack={},displayed=null,busy=false;
     const keys=sourceOrder;
     const retry=q('.retry-source'),autoSource=q('.auto-source'),compareAll=q('.compare-all');
+    const retryMissing=q('.retry-missing');
+    let retryAt=0,retriedTrack='',backgroundRetry=false;
+    retryMissing.checked=sources.retryMissing;
+    retryMissing.onchange=()=>{
+      sources.retryMissing=retryMissing.checked;persistSources();
+      retryAt=sources.retryMissing&&artOnly&&retriedTrack!==uri?performance.now()+120000:0;
+    };
+    // One recheck per playback, using the existing housekeeping tick. No new
+    // timer, no background queries while hidden, and no retries over a local edit.
+    function checkMissing(){
+      if(!retryAt||!sources.retryMissing||performance.now()<retryAt||busy||comparison||
+          currentLines.length||!artOnly||!safeItem()||!lookupTrack||retriedTrack===uri||
+          !paintVisible()||!read(()=>player()?.isPlaying(),false))return;
+      retriedTrack=uri;retryAt=0;
+      resolveLyrics(trackInfo(),true,true);
+    }
     let details={},catalogQuery='';
     let resumeSearch=false,lookupTrack=null,localRows=null,comparison=false,checkedKeys=[],manualJob='',previousPreference='';
     const scAddress=q('.sc-address'),scApply=q('.sc-apply'),scRemove=q('.sc-remove'),scResult=q('.sc-result');
@@ -8230,6 +8394,7 @@
     }
     function cancelLookup(){
       session++;
+      retryAt=0;backgroundRetry=false;
       clipSync.stop();
       if(searchTimer)clearTimeout(searchTimer);
       searchTimer=0;
@@ -8243,7 +8408,7 @@
     function sourceStatus(message,note='',selected='',local=false){
       // Keep the diagnostic in Sources. A finished, empty search has its own
       // presentation, distinct from loading, network errors or disabled providers.
-      const onlyArt=!currentLines.length&&message===missingLyrics;
+      const onlyArt=!currentLines.length&&(message===missingLyrics||backgroundRetry&&busy);
       if(onlyArt!==artOnly){
         artOnly=onlyArt;
         host.classList.toggle('art-only',onlyArt);
@@ -8308,7 +8473,7 @@
         const status=auto?'Лучший вариант':!enabledSource(k)?'Выключен':
           state==='loading'?'Поиск…':state==='queued'?'В очереди':active?'Выбран':
           g?levels[g]:discover?'Найти текст':({empty:'Нет текста',limited:'Лимит',error:'Ошибка'})[state]||
-          (k==='spotify'?'Проверить Musixmatch':k==='soundcloud'?'Обычный текст':'По словам');
+          (k==='spotify'?'Проверить Musixmatch':k==='soundcloud'||k==='lyricsovh'?'Обычный текст':'По словам');
         btn.querySelector('small').textContent=status;
         btn.title=auto?'Автоматический выбор текста':providers[k]+' · '+(
           !enabledSource(k)?'Включи в разделе «Источники»':g?levels[g]+(details[k]?.via?' · '+details[k].via:''):statesRU[state]||sourceHints[k]);
@@ -8333,6 +8498,7 @@
       const chosen=options.includes(preferred)?preferred:mx?'spotify':options[0];
       const result=choicesForTrack[chosen]||null;
       busy=keys.some(k=>['queued','loading'].includes(providerStates[k]));
+      if(!busy)backgroundRetry=false;
       const checking=keys.find(k=>providerStates[k]==='loading');
       if(!busy&&preferred&&!options.includes(preferred))preferred='';
       if(localRows&&!preferred){
@@ -8350,9 +8516,10 @@
       }
       if(busy){sourceStatus('Ищем текст песни…',checking?providers[checking]:'');return;}
       const failed=keys.some(k=>['error','limited'].includes(providerStates[k]));
+      if(!failed&&sources.retryMissing&&retriedTrack!==uri&&!retryAt)retryAt=performance.now()+120000;
       sourceStatus(failed?'Не удалось получить текст.':missingLyrics,'Можно повторить поиск или добавить файл во вкладке «Лирика».');
     }
-    function resolveLyrics(item,force=false){
+    function resolveLyrics(item,force=false,background=false){
       const imported=imports.get(uri), saved=imported?'':localRead(lyricKey(uri));
       const m=item.metadata||{}, clean=v=>typeof v==='string'?v.trim().slice(0,280):'';
       const duration=Number(item.duration?.milliseconds||m.duration_ms||durationMs());
@@ -8364,6 +8531,7 @@
       const key=imported||saved||JSON.stringify(catalogTrack);
       if(!force&&key===lastSource)return;
       cancelLookup();lastSource=key;
+      if(retriedTrack!==uri)retriedTrack='';
       if(/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){
         lookupTrack=track;
         scAddress.value=track.scLink=soundcloudLink(localRead(scKey()));
@@ -8389,7 +8557,7 @@
       if(catalogTrack!==track&&enabledSource(clipSync.source()))preferred=clipSync.source();
       const ticket=session;
       const valid=()=>!stopped&&ticket===session&&uri===track.uri&&safeItem();
-      busy=true;sourceStatus('Ищем текст песни…');
+      backgroundRetry=background;busy=true;sourceStatus('Ищем текст песни…');
       // Coalesce metadata updates and rapid skips. Stale callbacks cannot replace a local edit.
       const begin=async()=>{
         searchTimer=0;
@@ -8493,6 +8661,7 @@
       const discoverSoundCloud=key==='soundcloud'&&!link&&!lookupTrack.scLink&&sources.allowSc;
       const queue=keys.filter(k=>(!key||k===key)&&(sources[k]||k==='soundcloud'&&(link||discoverSoundCloud))&&(k==='spotify'||catalogQuery));
       if(!queue.length)return;
+      retryAt=0;backgroundRetry=false;
       const ticket=++session;
       clearTimeout(searchTimer);searchTimer=0;abortSearch?.();
       const oldAnswers={...choicesForTrack},oldInfo={...details};
@@ -8530,7 +8699,13 @@
           lookupTrack.scLink=link;localWrite(scKey(),link);
           sources.allowSc=true;syncSoundCloud();persistSources();
         }
-        choicesForTrack={...oldAnswers,...answers};details={...oldInfo,...metadata};
+        // A temporarily empty comparison must not erase a working version of
+        // this same track. A song change invalidates the ticket above.
+        choicesForTrack={...oldAnswers};details={...oldInfo};
+        for(const k of queue){
+          if(!answers[k]?.length&&oldAnswers[k]?.length)continue;
+          choicesForTrack[k]=answers[k];details[k]=metadata[k];
+        }
         if(key&&!answers[key]?.length){
           preferred=previousPreference;
           if(resumeSearch&&!preferred&&!localRows){lastSource=null;refresh();return;}
@@ -8601,6 +8776,7 @@
       // Hover wakes the controls, but only a real click changes keyboard input mode.
       if(event?.type==='pointerdown'){heldPointer=event.pointerId;keyboardNav=false;}
       else if(event?.type==='keydown'&&event.key==='Tab')keyboardNav=true;
+      if(event?.type==='pointerdown'||event?.type==='keydown')wakePaint();
       idleAt=performance.now()+controlsIdleMs();
       setControlsHidden(false);
     }
@@ -10999,7 +11175,36 @@
       else if(reopen)edit.focus({preventScroll:true});
     }
     // Try a phrase locally. Never put it in a profile, the search index or track data.
-    const example=q('.type-example'),typeCards=all('[data-choice=face]');
+    const example=q('.type-example'),sampleGrids=all('[data-grid]');
+    let typeCards=[];
+    function mountSamples(){
+      if(typeCards.length)return;
+      for(const grid of sampleGrids)grid.insertAdjacentHTML('afterbegin',choiceSamples(grid.dataset.grid));
+      typeCards=all('[data-choice=face]');
+    }
+    function releaseSamples(){
+      if(editing||!typeCards.length)return;
+      // Reopening the editor on this song is cheap. Once the next song starts,
+      // discard just the generated previews, leaving inputs and shortcuts intact.
+      for(const grid of sampleGrids){
+        const shortcut=grid.querySelector('.profile-shortcut');
+        if(shortcut)grid.replaceChildren(shortcut);else grid.replaceChildren();
+      }
+      typeCards=[];
+    }
+    // The long design page opens at the gallery. Decode preview faces only as
+    // the font grid approaches the scrollport, before it comes into view.
+    let samplesVisible=!window.IntersectionObserver;
+    const typeGrid=q('.choice-grid.face');
+    const typeSight=window.IntersectionObserver&&typeGrid?new window.IntersectionObserver(entries=>{
+      if(stopped)return;
+      samplesVisible=entries[entries.length-1]?.isIntersecting===true;
+      if(editing&&samplesVisible)loadTypeSamples();
+    },{root:q('.drawer-scroll'),rootMargin:'240px 0px'}):null;
+    typeSight?.observe(typeGrid);
+    function loadTypeSamples(){
+      for(const btn of typeCards)if(!btn.hidden)loadFamily(btn.dataset.value);
+    }
     let fontGroup='all',comboRestore=null,density=-1;
     function showArtType(key){
       const exampleBox=q('.art-example');
@@ -11020,7 +11225,7 @@
         const key=btn.dataset.value,category=typeLibrary[key]?.[1]||'basic',sample=btn.querySelector('.type-sample');
         btn.hidden=!search&&fontGroup!=='all'&&fontGroup!==category;
         if(btn.hidden)continue;
-        loadFamily(key);
+        if(editing&&samplesVisible)loadFamily(key);
         sample.style.fontWeight=String(clamp(look.weight,...weightBounds(key)));
         const exampleText=!example.value.trim()&&key==='star222'?'*22*':phrase;
         if(sample.textContent!==exampleText)sample.textContent=exampleText;
@@ -11171,10 +11376,14 @@
     if(storedLog&&localRead(analyticsKey)!==(listen.data.enabled?'on':'off'))localWrite(analyticsKey,listen.data.enabled?'on':'off');
     let statsDirty=false,statsWrite=0,statsPaint=0,nextSample=0,inSight=!window.IntersectionObserver;
     const sight=window.IntersectionObserver?new window.IntersectionObserver(entries=>{
+      const was=inSight;
       inSight=entries[entries.length-1]?.isIntersecting===true;
       if(!inSight&&!pip)endSample();
+      if(was!==inSight&&!wide&&!mini)visibilityChanged();
     }):null;
-    sight?.observe(box);
+    // The lyrics scroller disappears in the cover-only view. Observe its stable
+    // parent so even a missing-lyrics recheck can distinguish a hidden sidebar.
+    sight?.observe(view);
     const localNumber=n=>n.toLocaleString(uiLanguage).replace(/\u00a0/g,' ');
     function elapsedLabel(ms){
       const sec=Math.floor(ms/1000),min=Math.floor(sec/60),h=Math.floor(min/60);
@@ -12981,6 +13190,7 @@ h3{font-size:15px;margin:19px 0 10px}
     function layout(){
       snap=true;dirty=true;
       box.classList.toggle('snap',true);
+      if(clockReady)requestPaint();
     }
     function fullChange(){
       const was=isFull;
@@ -13156,18 +13366,24 @@ h3{font-size:15px;margin:19px 0 10px}
       const end=look.timeMode==='percent'?Math.round(clamp(100*t/(d||1),0,100))+'%':
         look.timeMode==='total'||(look.timeMode==='auto'&&service&&service!=='apple'&&service!=='vk')?clock(d):'−'+left;
       if(q('.duration').textContent!==end)q('.duration').textContent=end;
-      seek.setAttribute('aria-valuetext',elapsed+' '+localized('из')+' '+clock(d));
+      const description=elapsed+' '+localized('из')+' '+clock(d);
+      if(seek.getAttribute('aria-valuetext')!==description)seek.setAttribute('aria-valuetext',description);
       if(service==='cloud'){
         slim.disabled=seek.disabled;slim.max=seek.max;slim.value=seek.value;fill(slim);
-        slim.setAttribute('aria-valuetext',elapsed+' '+localized('из')+' '+clock(d));
+        if(slim.getAttribute('aria-valuetext')!==description)slim.setAttribute('aria-valuetext',description);
         if(q('.slim-start').textContent!==elapsed)q('.slim-start').textContent=elapsed;
         if(q('.slim-end').textContent!==end)q('.slim-end').textContent=end;
       }
     }
     function syncSeek(t,d){
-      seek.disabled=!d;seek.max=String(d||1);seek.value=String(clamp(t,0,d||0));
+      if(seek.disabled!==!d)seek.disabled=!d;
+      if(seek.max!==String(d||1))seek.max=String(d||1);
+      const position=String(clamp(t,0,d||0));
+      if(seek.value!==position)seek.value=position;
       timing(t,d);
     }
+    const stateButtons=[['shuffle','getShuffle'],['repeat','getRepeat'],['mute','getMute']];
+    let displayedRepeat=null;
     function controls(t){
       const playing=read(()=>player()?.isPlaying(),false);
       if(playing!==lastPlayed){
@@ -13187,12 +13403,13 @@ h3{font-size:15px;margin:19px 0 10px}
       if(!volumeDrag){
         volume.value=String(read(()=>player()?.getVolume(),.5));fill(volume);
       }
-      for(const [k,fn] of [['shuffle','getShuffle'],['repeat','getRepeat'],['mute','getMute']]){
-        const state=read(()=>player()?.[fn]());
-        q('.'+k).setAttribute('aria-pressed',String(!!state));
-        if(k==='repeat'){
-          q('.repeat').classList.toggle('one',state===2);
-          label(q('.repeat'),state===2?'Повтор трека':state?'Повтор включён':'Повтор выключен');
+      for(const [k,fn] of stateButtons){
+        const state=read(()=>player()?.[fn](),false),el=q('.'+k),pressed=String(!!state);
+        if(el.getAttribute('aria-pressed')!==pressed)el.setAttribute('aria-pressed',pressed);
+        if(k==='repeat'&&displayedRepeat!==state){
+          displayedRepeat=state;
+          el.classList.toggle('one',state===2);
+          label(el,state===2?'Повтор трека':state?'Повтор включён':'Повтор выключен');
         }
       }
       syncPanelIcons();
@@ -13227,6 +13444,7 @@ h3{font-size:15px;margin:19px 0 10px}
     };
     function refresh() {
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
+      if(next!==uri)releaseSamples();
       if (next!==uri) {songTools.resetSpeed();endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
       clipSync.observe(item);
@@ -13580,37 +13798,15 @@ h3{font-size:15px;margin:19px 0 10px}
           b.setAttribute('data-voice',line.voice);
           b.title={left:'Первый голос',right:'Второй голос',both:'Вместе'}[line.voice];
         }
-        const track=uri;
-        b.onclick=()=>{if(safeItem()&&track===uri&&!b.disabled){
-          clipSync.cancel();manual=0;box.classList.toggle('manual',false);layout();
-          player()?.seek(clamp(Math.round(time-readingOffset+clipSync.delay(time)),0,durationMs()||36000000));}};
+        if(!b.disabled){b.drpCue=i;b.onclick=seekCue;}
         const nextTime=b.disabled?0:(data[i+1]?.time??(fallbackDuration??=durationMs()));
         const finish=Number.isFinite(line.time)?phraseFinish(line):0;
         voicesUntil=Math.max(voicesUntil,finish);
         const until=line.end??(data[i+1]&&nextTime-finish>=3000?finish:nextTime);
-        const spans=[];
-        function put(part,container){
-          let cursor=0;
-          if(!b.disabled)for(const {a,z,start,end} of segments(part,part.end??until)){
-            if(a>cursor)container.append(part.text.slice(cursor,a));
-            const el=document.createElement('span');
-            el.className='word';el.textContent=part.text.slice(a,z);el.setAttribute('data-ink',el.textContent);
-            container.append(el);cursor=z;
-            if(/^[^\p{L}]*[\u0590-\u08ff]/u.test(el.textContent))el.style.setProperty('--flow','270deg');
-            spans.push({el,start,end,percent:-1,pulse:0});
-          }
-          if(cursor<part.text.length)container.append(part.text.slice(cursor));
-        }
-        put(line,b);
-        let last=Math.max(line.end||0,line.words?.at(-1)?.end||0);
-        if(Array.isArray(line.backing))for(const bg of line.backing){
-          if(typeof bg?.text!=='string'||!Number.isFinite(bg.time))continue;
-          const el=document.createElement('span');el.className='backing';
-          put(bg,el);b.append(el);
-          last=Math.max(last,bg.end||bg.words?.at(-1)?.end||0);
-        }
+        const row={b,i,time,until,spans:[],last:Math.max(line.end||0,line.words?.at(-1)?.end||0),voicesUntil};
+        renderParts(row,data.length<=17&&!b.disabled);
         batch.append(b);
-        return {b,time,spans,last,voicesUntil};
+        return row;
       });
       cueFloors=indexCues(rows);lastSweepRow=null;lastSweepTime=NaN;lastSweepGeneration=-1;
       songTools.linesChanged(data);
@@ -13624,6 +13820,52 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       paint();
     }
+    function seekCue(event){
+      const row=rows[this.drpCue];
+      if(!safeItem()||row?.b!==this||this.disabled)return;
+      if(event?.shiftKey){
+        const p=clipSync.position(progressMs(),performance.now())-clipSync.delay();
+        const offset=Math.round(row.time-p);
+        if(!Number.isFinite(offset)||Math.abs(offset)>5000||clipSync.inGap()){
+          info('Выбери строку ближе к текущему моменту.');return;
+        }
+        if(!localWrite(offsetKey(),offset?String(offset):null))return;
+        lastSettings='';manual=0;settings();paint();
+        info('Сдвиг текста сохранён для этого трека.');
+        return;
+      }
+      clipSync.cancel();manual=0;box.classList.toggle('manual',false);layout();
+      const target=row.time-readingOffset;
+      player()?.seek(clamp(Math.round(target+clipSync.delay(target)),0,durationMs()||36000000));
+    }
+    // Keep every original line selectable, accessible and scrollable. Only the
+    // animation band needs a separate element and timing state for each word.
+    function renderParts(row,detailed){
+      if(row.detailed===detailed)return;
+      const line=currentLines[row.i],container=row.original||row.b;
+      if(row.detailed!==undefined)container.replaceChildren();
+      row.detailed=detailed;
+      row.spans.length=0;
+      function put(part,target){
+        let cursor=0;
+        if(detailed)for(const {a,z,start,end} of segments(part,part.end??row.until)){
+          if(a>cursor)target.append(part.text.slice(cursor,a));
+          const el=document.createElement('span');
+          el.className='word';el.textContent=part.text.slice(a,z);el.setAttribute('data-ink',el.textContent);
+          target.append(el);cursor=z;
+          if(/^[^\p{L}]*[\u0590-\u08ff]/u.test(el.textContent))el.style.setProperty('--flow','270deg');
+          row.spans.push({el,start,end,percent:-1});
+        }
+        if(cursor<part.text.length)target.append(part.text.slice(cursor));
+      }
+      put(line,container);
+      if(Array.isArray(line.backing))for(const bg of line.backing){
+        if(typeof bg?.text!=='string'||!Number.isFinite(bg.time))continue;
+        const el=document.createElement('span');el.className='backing';
+        put(bg,el);container.append(el);
+        row.last=Math.max(row.last,bg.end||bg.words?.at(-1)?.end||0);
+      }
+    }
     // Give the upcoming phrase its final geometry without faking a cue or lighting words early.
     function anchorIndex(){
       if(inBreak)return active+1;
@@ -13634,17 +13876,23 @@ h3{font-size:15px;margin:19px 0 10px}
       box.classList.toggle('prelude',active<0&&anchor===0);
       const start=Math.max(0,anchor-8),end=Math.min(rows.length,anchor+9);
       for(const r of band){
+        if(anchor>=0&&r.i>=start&&r.i<end)continue;
+        if(rows.length>17)renderParts(r,false);
         r.b.classList.toggle('past',false);
         r.b.style.removeProperty('--depth');r.b.style.removeProperty('--soft');
       }
       band=anchor>=0?rows.slice(start,end):[];
-      band.forEach(({b},j)=>{
+      band.forEach((row,j)=>{
+        const b=row.b;
+        if(!b.disabled)renderParts(row,true);
         const dist=start+j-anchor,d=Math.min(4,Math.abs(dist));
         b.classList.toggle('past',dist<0);
         if(wide){
           const strength=dist<0?look.pastOpacity:look.futureOpacity;
           b.style.setProperty('--depth',String(d?strength/100*[1,1,.67,.47,.36][d]:1));
           b.style.setProperty('--soft',(look.blur?[0,.8,1.5,2.2,2.8][d]*look.softness/100:0)+'px');
+        }else{
+          b.style.removeProperty('--depth');b.style.removeProperty('--soft');
         }
       });
     }
@@ -13673,7 +13921,8 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     function align(animate,frameBefore){
       const h=box.clientHeight;
-      if(!h)return;
+      // ResizeObserver requests a new layout when a hidden list reappears.
+      if(!h){dirty=false;return;}
       const anchor=anchorIndex(),outro=inBreak&&anchor===rows.length;
       const b=rows[outro?anchor-1:anchor]?.b;
       const focus=wide?look.focus/100:.36;
@@ -13696,8 +13945,14 @@ h3{font-size:15px;margin:19px 0 10px}
         if(until>start)follow={top,travel:height-h*.72,start,span:until-start};
       }
       if(!outro&&Number.isFinite(rows[anchor]?.time)&&look.pauseDots){
-        // Keep the dots inside the visible part of the mask even for tall verses.
-        top=Math.min(top,Math.max(0,target+lines.offsetTop-h*.10-dotGap));
+        // The dots sit above the row, inside its top margin. Reserve the same
+        // margin before and after the first syllable so a wrapped line stays put.
+        // Keep normal lines centred in a shallow window. Reserve extra space
+        // only for a phrase following an intro or an instrumental gap.
+        const afterPause=anchor===0?firstVoice>=800:rows[anchor].time-rows[anchor-1].voicesUntil>=3000;
+        const inset=wide&&(inBreak||afterPause)?Math.max(h*.10,Math.min(48,h*.22)):h*.10+dotGap;
+        top=Math.min(top,Math.max(0,target+lines.offsetTop-inset));
+        if(follow)follow.top=top;
       }
       if(!wide&&inBreak&&!outro)top=Math.max(0,target+lines.offsetTop-dotGap-h*.42);
       const motion=animate&&look.lineMotion&&b&&!quiet()&&!!b.animate&&!manual;
@@ -13793,17 +14048,20 @@ h3{font-size:15px;margin:19px 0 10px}
       inBreak=resting;
       if(inBreak)pauseDots.classList.toggle('paused',!read(()=>player()?.isPlaying(),false));
       if(changed){
+        lastSweepRow=null;
         rows[active]?.b.removeAttribute('aria-current');
         active=i;if(!inBreak)rows[i]?.b.setAttribute('aria-current','true');
         dirty=true;
       }
       sampleListening(now,pos);
       // Keep simultaneous phrases lit when the second singer enters.
-      const live=[];
-      for(let j=i-1;j>=0&&j>=i-4;j--)if(rows[j].last>t)live.push(rows[j]);
-      for(const row of overlap)if(row!==rows[i]&&!live.includes(row))row.b.removeAttribute('aria-current');
-      for(const row of live)if(!overlap.includes(row)||changed)row.b.setAttribute('aria-current','true');
-      overlap=live;
+      let live;
+      for(let j=i-1;j>=0&&j>=i-4;j--)if(rows[j].last>t)(live??=[]).push(rows[j]);
+      if(live||overlap.length){
+        for(const row of overlap)if(row!==rows[i]&&!live?.includes(row))row.b.removeAttribute('aria-current');
+        if(live)for(const row of live)if(!overlap.includes(row)||changed)row.b.setAttribute('aria-current','true');
+        overlap=live||[];
+      }
       if(dirty){
         depths();align(moving,before);
       }
@@ -13823,11 +14081,56 @@ h3{font-size:15px;margin:19px 0 10px}
       if(inBreak||!look.sweep){lastSweepRow=null;return;}
       if(lastSweepRow===rows[i]&&lastSweepTime===t&&lastSweepGeneration===wordGeneration)return;
       lastSweepRow=rows[i];lastSweepTime=t;lastSweepGeneration=wordGeneration;
-      for(const row of [rows[i],...overlap])for(const w of row.spans)paintWord(w,t);
+      // No media-query reads between writes to individual word styles.
+      const calm=quiet();
+      for(const w of rows[i].spans)paintWord(w,t,false,calm);
+      for(const row of overlap)for(const w of row.spans)paintWord(w,t,false,calm);
     }
     function animate(ts){
+      frame=0;
+      if(!paintVisible())return;
+      // Bound high-refresh displays and headless webviews while keeping
+      // the real playback position authoritative, including after a seek.
+      // Preserve the sidebar's usual one draw per 60 Hz frame. A 13 ms
+      // interval over-polls the player on high-refresh displays.
+      if(dirty||editing||ts<responsiveUntil||ts-lastFrame>=(wide?6:15)){
+        const previous=lastPos,layoutPending=dirty;
+        lastFrame=ts;paint();
+        // Spotify can send several positions during a paused scrub without
+        // a play/pause event. Keep sampling through that burst and its handoff.
+        if(!signalOn&&(layoutPending||previous!==lastPos))responsiveUntil=ts+360;
+      }
+      if(frame||stopped)return;
+      if(ts>=responsiveUntil&&(!signalOn||!wide&&!rows.length)&&!dirty&&!editing&&!videoSource&&!manual&&!winter.enabled&&
+          !spills.size&&!drag&&!volumeDrag&&typeof setTimeout==='function'){
+        // onplaypause, layout and user input can wake us immediately.
+        idleFrame=setTimeout(()=>{idleFrame=0;requestPaint();},150);
+      }else requestPaint();
+    }
+    function paintVisible(){
+      return !stopped&&host.isConnected&&(pip?!pip.document.hidden:!document.hidden)&&
+        (wide||mini||inSight);
+    }
+    function stopPaint(){
+      if(idleFrame)clearTimeout(idleFrame);
+      if(frame){if(pip)pip.cancelAnimationFrame(frame);else cancelAnimationFrame(frame);}
+      frame=idleFrame=responsiveUntil=0;
+    }
+    function requestPaint(){
+      if(!clockReady||frame||!paintVisible())return;
+      if(idleFrame){clearTimeout(idleFrame);idleFrame=0;}
       frame=pip?pip.requestAnimationFrame(animate):requestAnimationFrame(animate);
-      if((pip||!document.hidden)&&(dirty||wide||ts-lastFrame>=15)){lastFrame=ts;paint();}
+    }
+    function wakePaint(){
+      // UI actions can replace the current position without a Spotify event.
+      // The second document has its own animation timestamp origin.
+      lastFrame=-Infinity;
+      responsiveUntil=(pip?.performance||performance).now()+360;
+      requestPaint();
+    }
+    function visibilityChanged(){
+      if(!paintVisible()){stopPaint();return;}
+      lastFrame=-Infinity;layout();
     }
     const keydown=e=>{
       if(together.keys(e))return;
@@ -13898,9 +14201,14 @@ h3{font-size:15px;margin:19px 0 10px}
       if(!e.repeat){if(videoZoom)zoomVideo(false);else if(k==='Escape')closeStage();else {closeOptions();toggleFull();}}
     };
     const resize=()=>{if(stopped)return;nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
-    const update=()=>{
+    const update=event=>{
       if(stopped)return;
-      mount();refresh();settings();syncVideo();songTools.syncSpeed();paint();
+      if(event?.type==='onplaypause'){
+        lastControls=-Infinity;wakePaint();return;
+      }
+      mount();refresh();settings();syncVideo();songTools.syncSpeed();
+      checkMissing();
+      if(paintVisible()){paint();if(!idleFrame)requestPaint();}
     };
     function browse(){
       if(active<0&&!inBreak&&!(look.autoPlain&&rows.length))return;
@@ -13916,23 +14224,29 @@ h3{font-size:15px;margin:19px 0 10px}
       const p=player();
       if(p===subscribed)return;
       // Do not mutate Spicetify's listener list inside a songchange dispatch.
-      if(subscribed)read(()=>subscribed.removeEventListener('songchange',update));
+      if(subscribed)for(const type of ['onplaypause','songchange'])read(()=>subscribed.removeEventListener(type,update));
       subscribed=null;
-      if(p?.addEventListener&&read(()=>{p.addEventListener('songchange',update);return true;},false))subscribed=p;
+      if(p?.addEventListener){
+        read(()=>p.addEventListener('onplaypause',update));
+        if(read(()=>{p.addEventListener('songchange',update);return true;},false))subscribed=p;
+        else read(()=>p.removeEventListener('onplaypause',update));
+      }
     }
     const dispose=window[id]=()=>{
       if(stopped)return;
       songTools.dispose();
-      stopped=true;together.dispose();languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelAnimationFrame(frame);cancelMotion();finishSlide();observer?.disconnect();
+      stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
       resetCoverDetail();
       cancelLookup();engine.clear();
       for(const parts of embeddedFonts.values())for(const face of parts.values())document.fonts.delete(face);
-      embeddedFonts.clear();
+      embeddedFonts.clear();typeSight?.disconnect();
       document.removeEventListener('fullscreenchange',fullChange);
+      document.removeEventListener('visibilitychange',visibilityChanged);
       document.fonts?.removeEventListener?.('loadingdone',resize);
       if(ownsFull())leaveFull();
       read(()=>playButton?.deregister());viewportCSS.remove();spacer?.remove();host.remove();
-      read(()=>subscribed?.removeEventListener('songchange',update));window.removeEventListener('keydown',keydown,true);
+      for(const type of ['onplaypause','songchange'])read(()=>subscribed?.removeEventListener(type,update));
+      window.removeEventListener('keydown',keydown,true);
       window.removeEventListener('resize',viewportChange);window.removeEventListener('blur',blurStage);window.removeEventListener('focus',wakeControls);
       for(const type of ['pointerup','pointercancel'])window.removeEventListener(type,releaseControls,true);
       if(window[id]===dispose)delete window[id];
@@ -13960,6 +14274,7 @@ h3{font-size:15px;margin:19px 0 10px}
       window.addEventListener('focus',wakeControls);
       for(const type of ['pointerup','pointercancel'])window.addEventListener(type,releaseControls,true);
       document.addEventListener('fullscreenchange',fullChange);
+      document.addEventListener('visibilitychange',visibilityChanged);
       document.fonts?.addEventListener?.('loadingdone',resize);
       observer=window.ResizeObserver?new window.ResizeObserver(resize):null;
       observer?.observe(box);
@@ -13972,7 +14287,7 @@ h3{font-size:15px;margin:19px 0 10px}
       update();
       if(transfer?.wide)setWide(true);
       if(transfer?.editing){tab=transfer.tab;showEditor(true);}
-      frame=requestAnimationFrame(animate);
+      clockReady=true;requestPaint();
       dispose.ready=true;
     }catch(error){dispose();throw error;}
   }
