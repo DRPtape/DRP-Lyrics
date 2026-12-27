@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-KM7TgTHv3LYjJYExKqVVUdh1iqHVWahde2g/uLcg/11Z09nRb7WcGBLAtSMs4L3m",
+  "drpIntegrity": "sha384-F9CWYF8sTZVyp5XDgd8oGtyEr8gadDs4xLnQy0+ED2fqryZvjOB505SEqaLMJVSr",
   "drpNotes": [
-    "DRP · Lower memory use, timing by Shift-click, Karalyr and Lyrics.ovh"
+    "DRP · Switch between Original and blou in Design."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Меньше расход памяти. Shift + клик по строке подстраивает текст под музыку.",
-      "В «Источниках» можно включить Karalyr, Lyrics.ovh и повтор поиска через 2 минуты."
+      "В «Дизайне» появилась тема blou с плавными переходами.",
+      "В узкой карточке название и источник текста остаются в одной строке."
     ],
     "en": [
-      "Lower memory use. Shift-click a line to sync the lyrics to the music.",
-      "Enable Karalyr, Lyrics.ovh and a second search after 2 minutes in Sources."
+      "Try blou in Design for a centered settings window and smooth transitions.",
+      "The card title and lyrics source stay on one line even in a narrow sidebar."
     ],
     "pt": [
-      "Menor uso de memória. Use Shift + clique em uma linha para sincronizar a letra com a música.",
-      "Em Fontes, ative Karalyr, Lyrics.ovh e uma nova busca após 2 minutos."
+      "Experimente o tema blou em Design, com janela centralizada e transições suaves.",
+      "O título do cartão e a fonte da letra ficam na mesma linha mesmo na barra lateral estreita."
     ],
     "ja": [
-      "メモリ使用量を削減。Shift キーを押しながら行をクリックすると、音楽に合わせて歌詞を調整できます。",
-      "「取得元」で Karalyr、Lyrics.ovh、2 分後の再検索を有効にできます。"
+      "「デザイン」に、中央に開く設定画面と滑らかなアニメーションが特徴のテーマ「blou」を追加しました。",
+      "サイドバーを狭くしても、カード名と歌詞の提供元が同じ行に表示されます。"
     ]
   }
 }

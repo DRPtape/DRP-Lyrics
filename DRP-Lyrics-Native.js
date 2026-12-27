@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.36.0 · Spicetify extension
+// DRP Lyrics Native 0.37.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.36.0';
+  const drpVersion='0.37.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -164,7 +164,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.36.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.37.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -1184,6 +1184,12 @@
       '<p class="winter-quiet" hidden>Движение отключено. Снег останется неподвижным.</p></div>'+
       '<p>Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.</p>','новогодняя тема снег зима снежинки сугробы новый год оформление');
     const galleryHTML='<div data-page="gallery">'+
+      group('Оформление расширения','<div class="interface-themes" role="group" aria-label="Оформление расширения">'+
+        [['default','Основное','Боковая панель'],['blou','blou','Окно по центру']].map(([key,label,detail])=>
+          '<button type="button" data-interface-theme="'+key+'" aria-pressed="false">'+
+          '<span class="interface-swatches" aria-hidden="true"><i></i><i></i><i></i></span><b>'+label+'</b>'+
+          '<small>'+detail+'</small>'+glyph('M5 12l4 4L19 6')+'</button>').join('')+'</div>',
+        'интерфейс тема меню настройки blou blow obsidian mono interface theme menu')+
       group('Профили плеера','<div class="design-grid">'+
         '<button type="button" class="theme-tile" data-design="drp" aria-pressed="false" style="--sample:#b9b0ff">'+
         '<span class="mini-scene" aria-hidden="true">'+preview('drp',gallery.drp)+'</span><b>DRP Lyrics'+videoMark+'</b></button>'+
@@ -1273,7 +1279,7 @@
     const drawerHTML=[
       '<div class="scrim"></div><aside class="drawer" id="drp-editor" role="dialog" aria-modal="true" aria-labelledby="drp-heading" inert>',
       '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).filter(([k])=>k==='gallery'||!Object.hasOwn(designParts,k)).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
-      '<div class="drawer-main"><div class="drawer-head"><button class="dismiss" aria-label="Закрыть редактор" title="Закрыть редактор (Esc)">'+glyph('M6 6l12 12M6 18 18 6')+'</button>',
+      '<div class="drawer-main"><div class="drawer-head"><button class="dismiss" aria-label="Закрыть редактор" title="Закрыть редактор (Esc)">'+glyph('M6 6l12 12M6 18 18 6')+'<span>Закрыть</span></button>',
       '<h2 id="drp-heading"></h2><p></p><div class="live-search"><label class="find">'+glyph('M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0')+'<input type="search" placeholder="Поиск настроек" aria-label="Поиск настроек"></label>'+
       '<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+'</div>',previewDock,
       '<div class="drawer-scroll">',
@@ -3244,14 +3250,16 @@
     .progress :is([data-value=dots],[data-value=double],[data-value=gradient]) .track-sample{height:7px;margin:12px auto 15px}
     /* A single header row, with the full source available on focus or hover. */
     :host(:not(.wide)) section{padding:11px 12px 9px}
-    :host(:not(.wide)) header{gap:8px;margin:0 2px 6px}
+    :host(:not(.wide)) header{gap:clamp(3px,10% - 14px,8px);margin:0 2px 6px}
     :host(:not(.wide)) header>.like svg{width:16px;height:16px}
     :host(:not(.wide)) header>.popout svg,:host(:not(.wide)) header>.expand svg{width:15px;height:15px}
     :host(:not(.wide)) header>button{
       background:linear-gradient(165deg,#ffffff22,#ffffff0b);
       box-shadow:inset 0 1px 0 #ffffff35,inset 0 0 0 1px #ffffff18
     }
-    :host(:not(.wide)) .identity{flex-wrap:nowrap;gap:7px;min-height:26px}
+    /* Reserve the whole colour button's hit area. The name and credit can
+       ellipsize independently, but never change the row height while resizing. */
+    :host(:not(.wide)) .identity{flex-wrap:nowrap;gap:7px;min-height:26px;padding-left:15px}
     :host(:not(.wide)) .rename{flex:0 0 auto;min-width:0;max-width:46%}
     :host(:not(.wide)) .rename:has(~.source-credit[hidden]){max-width:100%}
     :host(:not(.wide)) .source-credit{
@@ -3281,9 +3289,8 @@
       :host(:not(.wide)) .rename strong{font-size:13px}
     }
     @container (max-width:221px){
-      :host(:not(.wide)) .identity{flex-wrap:wrap;gap:1px}
-      :host(:not(.wide)) .rename{max-width:100%}
-      :host(:not(.wide)) .source-credit{max-width:100%}
+      :host(:not(.wide)) .identity{gap:4px}
+      :host(:not(.wide)) .source-credit{padding-inline:4px}
     }
     /* Current song. Scope the warmer tint to the track editor. */
     .drawer:has([data-tab=text][aria-pressed=true]){
@@ -3832,6 +3839,273 @@
       .drawer .live-search{float:right;clear:none;margin:-34px 40px 0 0}
       .live-dock{padding-block:3px}
     }
+    /* Theme choices stay separate from the portable player profiles below. */
+    .drawer .dismiss span{display:none}
+    .interface-themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .drawer .interface-themes button{
+      position:relative;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;min-width:0;
+      padding:12px 13px;border-radius:13px;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff0b;
+      transition:transform .26s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,background .16s
+    }
+    .interface-themes b{font-size:13px;font-weight:650}
+    .interface-themes small{color:#b7b7c1;font-size:11.5px;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+    .interface-themes svg{position:absolute;top:12px;right:11px;width:17px;height:17px;color:var(--green);stroke-width:2.6;opacity:0}
+    .interface-themes [aria-pressed=true] svg{opacity:1}
+    .drawer .interface-themes button[aria-pressed=true]{background:#1ed76018;box-shadow:inset 0 0 0 1px var(--green)}
+    .interface-swatches{display:flex;gap:6px;margin-bottom:10px}
+    .interface-swatches i{width:18px;height:18px;border-radius:6px;background:#202126;box-shadow:inset 0 0 0 1px #ffffff22}
+    .interface-swatches i:nth-child(2){background:#515257}
+    .interface-swatches i:last-child{background:#1ed760}
+    [data-interface-theme=blou] i:first-child{background:#000}
+    [data-interface-theme=blou] i:nth-child(2){background:#26262c}
+    [data-interface-theme=blou] i:last-child{background:white}
+
+    /* blou · Obsidian Mono. Only UI surfaces inherit these colours, never artwork,
+       lyrics, user palettes or the transport styles saved by a profile. */
+    :host([data-interface=blou]){
+      --mono-panel:#08080a;--mono-card:#111114;--mono-hover:#19191e;--mono-muted:#a1a1aa;
+      --mono-text:#fafafa;--mono-font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      --mono-spring:cubic-bezier(.34,1.56,.64,1);--mono-ease:cubic-bezier(.22,1,.36,1)
+    }
+    /* The entire player, including the optional cinema controls, sits below the modal. */
+    :host(.wide[data-interface=blou]) .scrim{z-index:14;background:#000b;backdrop-filter:blur(12px);transition:opacity .26s ease}
+    :host(.wide[data-interface=blou]) .drawer{
+      --green:#fff;--body:var(--mono-font);--gutter:24px;--rail-width:clamp(162px,24.35%,224px);
+      z-index:15;inset:48px 16px 16px;margin:auto;width:min(920px,100% - 32px);height:min(660px,100% - 64px);
+      border-radius:26px;background:var(--mono-panel);color:var(--mono-text);backdrop-filter:none;
+      box-shadow:0 32px 90px #000b;transform-origin:center;transform:translateY(12px) scale(.975);
+      transition:opacity .16s,transform .2s ease,visibility 0s .2s
+    }
+    :host(.wide[data-interface=blou]:fullscreen) .drawer{top:16px;height:min(660px,100% - 32px)}
+    :host(.wide.editing[data-interface=blou]) .drawer{transform:none;transition:none;animation:blouOpen .42s cubic-bezier(.16,1,.3,1) backwards}
+    :host([data-interface=blou]) .drawer nav{
+      --nav-y:60px;--nav-x:12px;--row-h:38px;position:relative;isolation:isolate;width:var(--rail-width);
+      background:#000;padding:var(--nav-y) var(--nav-x) 16px;border:0
+    }
+    :host([data-interface=blou]) .drawer nav:before{
+      content:"DRP LYRICS";position:absolute;top:25px;left:24px;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#898991
+    }
+    /* One moving surface like the chat selector. Difference keeps the labels
+       legible while the white highlight passes under neighbouring buttons. */
+    :host([data-interface=blou]) .drawer nav:after{
+      content:"";position:absolute;pointer-events:none;z-index:-1;inset:var(--nav-y) var(--nav-x) auto;
+      height:var(--row-h);border-radius:14px;background:#fff;opacity:0;
+      transform:translateY(calc(var(--active-tab,0) * (var(--row-h) + 4px)));
+      transition:transform .42s cubic-bezier(.22,1.25,.36,1),height .32s var(--mono-ease),opacity .2s ease
+    }
+    :host([data-interface=blou]) .drawer nav:has([aria-pressed=true]):after{opacity:1}
+    :host([data-interface=blou]) .drawer nav button{
+      height:var(--row-h);flex-direction:row;justify-content:flex-start;gap:10px;padding:0 13px;
+      font:500 13px/1.25 var(--mono-font);color:var(--mono-muted);mix-blend-mode:difference;
+      transition:transform .22s var(--mono-spring),background .16s,color .16s
+    }
+    :host([data-interface=blou]) .drawer nav svg{width:16px;height:16px;flex:none}
+    :host([data-interface=blou]) .drawer nav button:enabled:hover{color:white;background:var(--mono-card);transform:translateX(4px)}
+    :host([data-interface=blou]) .drawer nav button[aria-pressed=true]:enabled{color:white;background:none;font-weight:600}
+    :host([data-interface=blou]) .drawer nav button[aria-pressed=true]:before{display:none}
+    :host([data-interface=blou]) .drawer nav button:enabled:active{transform:scale(.96)}
+    :host([data-interface=blou]) .drawer-head{padding:20px var(--gutter) 12px;border:0}
+    :host([data-interface=blou]) .drawer h2{font:650 17px/1.3 var(--body);letter-spacing:-.02em}
+    :host([data-interface=blou]) .drawer-head p{color:var(--mono-muted);margin-top:3px}
+    :host([data-interface=blou]) .drawer :is(.dismiss,.live-open){
+      width:auto;height:32px;min-width:32px;padding:0 13px;gap:7px;font-size:12px;font-weight:600;
+      background:var(--mono-hover);box-shadow:none;border-radius:999px;transition:transform .22s var(--mono-spring),background .15s
+    }
+    :host([data-interface=blou]) .drawer .dismiss span{display:inline}
+    :host([data-interface=blou]) .drawer .dismiss svg{width:14px;height:14px}
+    :host([data-interface=blou]) .drawer .live-search{align-items:center}
+    :host([data-interface=blou]) .drawer .find{height:34px;background:black;box-shadow:none}
+    :host([data-interface=blou]) .drawer .find:focus-within{box-shadow:inset 0 0 0 1px #fffb}
+    :host([data-interface=blou]) .drawer .find input{min-width:0}
+    :host([data-interface=blou]) .drawer .find input::placeholder{color:#92929b}
+    :host([data-interface=blou]) .drawer :is(.design-links>div,.type-filter,.release-modes,.sync-target,.motion-switch,.weight,.align){background:black}
+    :host([data-interface=blou]) .drawer :is(.design-links button[aria-current],.live-open[aria-expanded=true],.live-tabs [aria-pressed=true],
+      .release-modes [aria-pressed=true],.sync-target [aria-pressed=true],.type-filter [aria-pressed=true],.weight [aria-pressed=true],
+      .align [aria-pressed=true],.languages [aria-pressed=true],.primary,.release-install,.release-reload,.profile-save){
+      background:white;color:#09090a;box-shadow:none
+    }
+    :host([data-interface=blou]) .drawer .languages button[aria-pressed=true]:before{display:none}
+    :host([data-interface=blou]) .drawer .motion-switch [aria-pressed=true] svg{color:inherit}
+    :host([data-interface=blou]) .drawer :is(button,input):focus-visible{outline:2px solid white;outline-offset:2px}
+    :host([data-interface=blou]) .drawer nav button:focus-visible{outline-offset:-3px;outline-style:dashed}
+    :host([data-interface=blou]) .drawer-scroll{padding:0 var(--gutter) var(--gutter);scrollbar-color:#3b3b43 transparent}
+    :host([data-interface=blou]) .drawer .setting{
+      background:var(--mono-card);border-radius:18px;padding:16px 18px;margin-bottom:12px;
+      transition:translate .24s var(--mono-spring),background .18s
+    }
+    :host([data-interface=blou]) .drawer .setting h3{
+      color:var(--mono-text);font-size:13.5px;font-weight:650;letter-spacing:-.01em;text-transform:none;margin:0 0 14px
+    }
+    :host([data-interface=blou]) .drawer .sheet{background:none;box-shadow:none;padding:0}
+    :host([data-interface=blou]) .drawer .setting-switch{font-weight:550}
+    :host([data-interface=blou]) .drawer .setting-switch input{
+      width:42px;height:24px;background:#000;transition:background .24s ease,transform .16s ease
+    }
+    :host([data-interface=blou]) .drawer .setting-switch input:before{
+      width:18px;height:18px;background:#64646f;transition:transform .32s var(--mono-spring),width .16s,background .2s
+    }
+    :host([data-interface=blou]) .drawer .setting-switch input:checked{background:white}
+    :host([data-interface=blou]) .drawer .setting-switch input:checked:before{background:#09090a;transform:translateX(18px)}
+    :host([data-interface=blou]) .drawer .setting-switch input:enabled:active{transform:scale(.92)}
+    :host([data-interface=blou]) .drawer .setting-switch input:enabled:active:before{width:22px}
+    :host([data-interface=blou]) .drawer .setting-switch input:checked:active:before{transform:translateX(14px)}
+    :host([data-interface=blou]) .drawer :is(.draft,.profile-name,.sc-address,.profile-transfer textarea,.hex,.type-example){background:black;border:0;border-radius:12px}
+    :host([data-interface=blou]) .drawer :is(.track-summary,.stat-metrics){margin-top:0}
+    :host([data-interface=blou]) .drawer .track-summary{padding:0;background:none;box-shadow:none}
+    :host([data-interface=blou]) .drawer :is(.stat-metrics>div,.translation-langs button,[data-quick]){border:0;background:#000;box-shadow:none}
+    :host([data-interface=blou]) .drawer :is(.translation-langs button,[data-quick]):enabled:hover{background:var(--mono-hover)}
+    :host([data-interface=blou]) .drawer :is(.translation-langs button,[data-quick])[aria-pressed=true],
+    :host([data-interface=blou]) .drawer .order-preview .order-target{background:#26262c;box-shadow:inset 0 0 0 1.5px #fff}
+    :host([data-interface=blou]) .drawer .draft-box:is(:focus-within,:has(.dropping)){box-shadow:0 0 0 1px white}
+    :host([data-interface=blou]) .drawer .draft.dropping{background:#26262c}
+    :host([data-interface=blou]) .drawer :is(.choice-grid:not(.align,.weight) button,.interface-themes button,.source-option,.combo-grid button,.theme-tile,.languages button:not([aria-pressed=true])){
+      background:black;box-shadow:none;border-radius:14px
+    }
+    :host([data-interface=blou]) .drawer :is(.choice-grid:not(.selecting,.align,.weight) button,.interface-themes button,.combo-grid button,.theme-tile)[aria-pressed=true]{
+      box-shadow:inset 0 0 0 2px white
+    }
+    :host([data-interface=blou]) .drawer .interface-themes button{border-radius:16px;padding:13px}
+    :host([data-interface=blou]) .drawer .interface-themes small{color:var(--mono-muted)}
+    :host([data-interface=blou]) .drawer .source-option:has([aria-pressed=true]){background:#26262c;box-shadow:inset 0 0 0 1px #ffffff36}
+    :host([data-interface=blou]) .drawer .source-option :is([aria-pressed=true],[data-grade="3"]){color:white}
+    :host([data-interface=blou]) .drawer .source-option em{color:#d6d6e4;background:#ffffff19}
+    :host([data-interface=blou]) .drawer .motion-head{background:var(--mono-panel);padding-top:0;border:0}
+    :host([data-interface=blou]) .drawer [data-motion-panel]{--choice-accent:#fff}
+    :host([data-interface=blou]) .drawer :is(.live-edit,[data-preview][aria-pressed=true],.new-profile[aria-expanded=true]){background:#26262c;color:white}
+    :host([data-interface=blou]) .drawer .live-dock{background:var(--mono-card);box-shadow:0 15px 50px #0008}
+    :host([data-interface=blou]) .drawer .live-dock:not([hidden]){animation:blouSide .38s var(--mono-ease) backwards}
+    :host([data-interface=blou]) .drawer :is(.dismiss,.live-open,.primary,.profile-save,.release-line button):enabled:hover{background:#e9e9ee;color:black;transform:translateY(-1px) scale(1.03)}
+    :host([data-interface=blou]) .drawer :is(.dismiss,.live-open,.primary,.profile-save,.release-line button):enabled:active{transform:scale(.94)}
+    :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.choice-grid:not(.align,.weight) button,.combo-grid button):enabled:hover{background:var(--mono-hover)}
+    :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.new-profile):enabled:hover{transform:translateY(-3px) scale(1.02)}
+    :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.new-profile):enabled:active{transform:scale(.96)}
+    :host([data-interface=blou]) .drawer :is(.theme-tile,.new-profile){transition:transform .26s var(--mono-spring),box-shadow .2s,background .16s}
+    @media(prefers-reduced-motion:no-preference) and (hover:hover){
+      :host([data-interface=blou]:not(.calm)) .drawer .setting:hover{translate:0 -1px}
+      /* Only the settings glyph turns. The anchor and snow cap stay fixed. */
+      :host(.wide[data-interface=blou]:not(.calm)) :is(.edit,.panel-key[data-action=edit]) svg{
+        transition:rotate .35s var(--mono-spring),scale .35s var(--mono-spring)
+      }
+      :host(.wide[data-interface=blou]:not(.calm)) :is(.edit,.panel-key[data-action=edit]):hover svg{rotate:90deg;scale:1.12}
+      :host(.wide[data-interface=blou]:not(.calm)) :is(.edit,.panel-key[data-action=edit]):active svg{rotate:180deg;scale:.92}
+    }
+
+    /* Keep identical edges on the card, the mini window and the full player's menus. */
+    :host([data-interface=blou]:not(.wide)) section{border-radius:20px}
+    :host([data-interface=blou]:not(.wide)) header>button,
+    :host([data-interface=blou]) :is(.identity,.deck-info) .source-credit,
+    :host(.wide[data-interface=blou]) .deck-info .nudge{
+      background:#08080acc;box-shadow:none;border-radius:999px;font-family:var(--mono-font)
+    }
+    :host([data-interface=blou]:not(.wide)) header>button:enabled:hover,
+    :host([data-interface=blou]) :is(.identity,.deck-info) .source-credit:hover{background:#26262c}
+    :host([data-interface=blou]:not(.wide)) .lens{border-radius:14px;background:#26262caf}
+    :host([data-interface=blou]) :is(.options,.song-rates,.palette,.video-menu){
+      background:var(--mono-panel);border:0;box-shadow:0 18px 50px #0008;border-radius:20px;
+      --body:var(--mono-font);font-family:var(--mono-font);animation:blouPop .46s var(--mono-ease) backwards
+    }
+    :host([data-interface=blou]) :is(.options,.song-rates,.palette,.video-menu) button{
+      transition:transform .22s var(--mono-spring),background .16s,color .16s
+    }
+    :host([data-interface=blou]) :is(.options,.song-rates,.palette,.video-menu) button:enabled:active{transform:scale(.96)}
+    :host([data-interface=blou]) .options :is(a,button):hover{background:var(--mono-hover);transform:translateX(3px)}
+    :host([data-interface=blou]) .options a{transition:transform .22s var(--mono-spring),background .16s}
+    :host([data-interface=blou]) .song-translate[aria-pressed=true]{background:white;color:black}
+    :host([data-interface=blou]) .panel-tools{
+      --body:var(--mono-font);background:var(--mono-panel);border:0;border-radius:22px;box-shadow:0 24px 65px #0009;
+      font-family:var(--body);animation:blouSide .38s var(--mono-ease) backwards
+    }
+    :host([data-interface=blou]) .panel-tools :is(.panel-add,.panel-contrast){color:var(--mono-text)}
+    :host([data-interface=blou]) .panel-tools :is(button,input,select){accent-color:white}
+    :host([data-interface=blou]) .panel-tools .panel-end .panel-apply{color:black;background:white}
+    :host([data-interface=blou]) .panel-tools .panel-end .panel-apply:enabled:hover{background:#e9e9ef}
+
+    /* The source list uses the chat list's stagger. The editor cancels all motion
+       when the OS or the player's reduced motion preference is active. */
+    :host(.editing[data-interface=blou]) [data-page=sources]:not([hidden]) .source-option{
+      animation:blouList .42s var(--mono-ease) backwards;animation-delay:var(--entry-delay,180ms);
+      transition:transform .26s var(--mono-spring),background .18s
+    }
+    :host([data-interface=blou]) .source-option:nth-child(1){--entry-delay:0ms}
+    :host([data-interface=blou]) .source-option:nth-child(2){--entry-delay:45ms}
+    :host([data-interface=blou]) .source-option:nth-child(3){--entry-delay:90ms}
+    :host([data-interface=blou]) .source-option:nth-child(4){--entry-delay:135ms}
+    :host([data-interface=blou]) .source-option:hover{transform:translateX(6px)}
+    @keyframes blouOpen{
+      from{opacity:0;transform:translateY(28px) scale(.92);filter:blur(6px)}
+      to{opacity:1;transform:none;filter:blur(0)}
+    }
+    @keyframes blouList{from{opacity:0;transform:translateX(-16px) scale(.96)}to{opacity:1;transform:none}}
+    @keyframes blouSide{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+    @keyframes blouPop{
+      0%{opacity:0;transform:translate3d(-18px,18px,0) scale(.9);filter:blur(4px)}
+      65%{opacity:1;transform:translate3d(2px,-2px,0) scale(1.015);filter:blur(0)}
+      100%{opacity:1;transform:none;filter:blur(0)}
+    }
+    :host(.calm) .drawer nav:after,:host(.calm) .drawer .setting-switch input:before{transition:none!important}
+    @media(prefers-reduced-motion:reduce){
+      .drawer nav:after,.drawer .setting-switch input:before{transition:none!important}
+    }
+    @media(min-width:920px){
+      /* The stock preview occupies the free space left of the side panel. Reserve
+         that same space explicitly when blou is centred. */
+      :host(.wide.editing[data-interface=blou]) .drawer:has(.live-dock:not([hidden])){
+        --dock-w:clamp(280px,31vw,420px);left:calc(30px + var(--dock-w));width:min(920px,100% - var(--dock-w) - 46px)
+      }
+      :host([data-interface=blou]) .drawer .live-dock{width:var(--dock-w)}
+      :host([data-interface=blou]) .drawer-main{border-radius:0 26px 26px 0}
+    }
+    @media(max-width:719px){
+      :host(.wide[data-interface=blou]) .drawer{
+        --rail-width:74px;--gutter:12px;left:8px;right:8px;width:calc(100% - 16px);border-radius:19px
+      }
+      :host([data-interface=blou]) .drawer nav{--nav-y:12px;--nav-x:6px;--row-h:55px}
+      :host([data-interface=blou]) .drawer nav:before{display:none}
+      :host([data-interface=blou]) .drawer nav button{flex-direction:column;justify-content:center;gap:5px;text-align:center;font-size:9.5px;padding:0 2px}
+      :host([data-interface=blou]) .drawer nav button:enabled:hover{transform:scale(1.02)}
+      :host([data-interface=blou]) .drawer-head{padding-block:12px 9px}
+      :host([data-interface=blou]) .drawer .setting{padding:12px;margin-bottom:10px;border-radius:15px}
+      :host([data-interface=blou]) .drawer .setting h3{margin-bottom:10px}
+      :host([data-interface=blou]) .drawer .interface-themes button{padding:10px}
+      :host([data-interface=blou]) .source-option:hover{transform:translateX(2px)}
+    }
+    @media(max-width:540px),(max-height:540px){
+      :host([data-interface=blou]) .drawer :is(.dismiss,.live-open){padding:0;width:30px;min-width:30px;height:30px}
+      :host([data-interface=blou]) .drawer .dismiss span{display:none}
+      :host([data-interface=blou]) .drawer-head p{display:none}
+      :host([data-interface=blou]) .drawer h2{font-size:16px;line-height:30px}
+      :host([data-interface=blou]) .drawer .find{height:30px}
+      :host([data-interface=blou]) .drawer-head{padding-block:9px}
+    }
+    @media(max-width:440px){
+      :host(.wide[data-interface=blou]) .drawer{--rail-width:62px;--gutter:8px;left:5px;right:5px;width:calc(100% - 10px)}
+      :host([data-interface=blou]) .drawer nav{--nav-x:3px}
+      :host([data-interface=blou]) .drawer nav button{font-size:9px;overflow-wrap:anywhere}
+      :host([data-interface=blou]) .drawer .setting{padding:10px 8px}
+      :host([data-interface=blou]) .drawer .setting-switch input{zoom:.85}
+      .interface-themes{gap:6px}
+      .drawer .interface-themes button,:host([data-interface=blou]) .drawer .interface-themes button{padding:9px 7px}
+      .interface-swatches{gap:4px;margin-bottom:7px}
+      .interface-swatches i{width:13px;height:13px;border-radius:4px}
+      .interface-themes svg{width:13px;height:13px;right:6px;top:9px}
+      .interface-themes b{font-size:12px}
+      .interface-themes small{font-size:10px}
+      :host([data-interface=blou]) .drawer .languages button{padding-inline:5px}
+    }
+    @media(max-height:450px){
+      :host(.wide[data-interface=blou]) .drawer{bottom:6px;height:calc(100% - 54px)}
+      :host([data-interface=blou]) .drawer nav{--nav-y:8px;--row-h:34px}
+      :host([data-interface=blou]) .drawer nav:before{display:none}
+    }
+    @media(max-height:450px) and (max-width:719px){
+      :host([data-interface=blou]) .drawer nav{--row-h:44px}
+    }
+    @media(max-height:740px) and (max-width:919px){
+      :host([data-interface=blou]) .live-dock:not([hidden])+.drawer-scroll .motion-head{position:static}
+    }
+    @media(max-height:400px){
+      :host([data-interface=blou]) .drawer .live-search{margin-top:-30px}
+    }
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
     <svg class="card-snow" aria-hidden="true" viewBox="0 0 400 20" preserveAspectRatio="none">
@@ -4033,7 +4307,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -4055,7 +4329,12 @@
     });
     const localRead=key=>read(()=>window.localStorage.getItem(key)??(preferenceKey(key)?window.localStorage.getItem(savedKey(key)):null),'');
     const embeddedFonts=new Map(),drafts=new Map();
-    let editing=false,tab='gallery',draftTrack='',currentLines=[],artURL='',pageAnim=null;
+    let editing=false,tab='gallery',draftTrack='',currentLines=[],artURL='';
+    const pageEffects=[];
+    function stopPageEffects(){
+      for(const effect of pageEffects)effect.cancel();
+      pageEffects.length=0;
+    }
     let look={...defaults}, overrides={};
     let systemQuiet=reduced.matches;
     // User actions can arrive before the next animation frame or change event.
@@ -4078,6 +4357,26 @@
         return false;
       }
     }
+    // The interface belongs to this installation. Switching a song profile, importing
+    // one or resetting its colours must not silently replace the editor theme.
+    const interfaceKey=id+':interface:v1',interfaceOptions=all('[data-interface-theme]');
+    let interfaceTheme=localRead(interfaceKey)==='blou'?'blou':'default';
+    function paintInterface(){
+      host.setAttribute('data-interface',interfaceTheme);
+      for(const option of interfaceOptions)option.setAttribute('aria-pressed',String(option.dataset.interfaceTheme===interfaceTheme));
+    }
+    paintInterface();
+    for(const option of interfaceOptions)option.onclick=()=>{
+      const name=option.dataset.interfaceTheme;
+      if(name===interfaceTheme)return;
+      stopPageEffects();stopSelection();
+      interfaceTheme=name;paintInterface();
+      localWrite(interfaceKey,name);
+      together.syncTheme();
+      if(toast)toast.setAttribute('data-interface',name);
+      if(!designBar.hidden)jumpDesign('gallery');
+      if(liveMode)paintPreview(performance.now(),true);
+    };
     function loadFamily(k){
       if(!window.FontFace||!document.fonts)return;
       // Use the existing offline condensed face where Arial Narrow is missing.
@@ -4463,6 +4762,7 @@
       styleStage();
       applyStudio(prop);styleWords();
       for(const [cls,value] of Object.entries({flat:!look.backdrop,breathe:look.breathe,calm:look.calm,'no-sweep':!look.sweep}))host.classList.toggle(cls,value);
+      if(quiet())stopPageEffects();
       if(editing)syncPrefs();
       layout();
     }
@@ -4524,6 +4824,7 @@
     function syncMotionPreference(){
       if(systemQuiet===reduced.matches)return;
       systemQuiet=reduced.matches;styleWords();
+      if(systemQuiet)stopPageEffects();
       stopPreview();stopSelection();cancelMotion();
       if(editing){motionStatus();previewWords();}
       layout();
@@ -4587,7 +4888,7 @@
       }
       applyLook();
       if(k==='face'||k==='weight')refreshType(find.value.trim());
-      if(k==='calm'){stopSelection();cancelMotion();previewMotion();previewWords();}
+      if(k==='calm'){stopSelection();cancelMotion();previewMotion();previewWords();together.syncTheme();}
     }
     root.addEventListener('click',event=>{
       const btn=event.target.closest?.('button[data-choice]');
@@ -4666,7 +4967,11 @@
       if(name==='player'&&!search&&updateMode!=='manual'&&Date.now()-lastVersionCheck>=releasePeriod)checkRelease(false);
       q('.drawer-head h2').textContent=search?'Поиск':tabs[tab][1];
       q('.drawer-head p').textContent=search?'Результаты по всем разделам':tabs[tab][2];
-      for(const btn of all('nav [data-tab]'))btn.setAttribute('aria-pressed',String(!search&&btn.dataset.tab===tab));
+      for(const [index,btn] of all('nav [data-tab]').entries()){
+        const selected=!search&&btn.dataset.tab===tab;
+        btn.setAttribute('aria-pressed',String(selected));
+        if(selected)drawer.style.setProperty('--active-tab',index);
+      }
       designBar.hidden=!design||!!search;
       designTargets=[];delete designScroll.dataset.designPart;
       motionPanels(!!search);
@@ -4700,7 +5005,7 @@
       q('.no-results').hidden=!!found;
       const scroller=q('.drawer-scroll');
       scroller.scrollTop=0;
-      pageAnim?.cancel();
+      stopPageEffects();
       if(!designBar.hidden){
         designTargets=designAnchors.map(btn=>{
           const key=btn.dataset.jump;
@@ -4710,9 +5015,26 @@
         });
         jumpDesign(name);
       }
-      if(animate&&!quiet()&&scroller.animate)pageAnim=scroller.animate(
-        [{opacity:.22,filter:'blur(5px)',transform:'translateY(9px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],
-        {duration:310,easing:'cubic-bezier(.2,.8,.25,1)'});
+      if(animate)revealPage(true);
+    }
+    function revealPage(changedTab=false){
+      if(quiet()||!designScroll.animate)return;
+      const mono=interfaceTheme==='blou';
+      pageEffects.push(designScroll.animate(
+        mono?[{opacity:0,transform:'translateY(12px) scale(.985)'},{opacity:1,transform:'none'}]:
+          [{opacity:.22,filter:'blur(5px)',transform:'translateY(9px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],
+        mono?{duration:340,easing:'cubic-bezier(.22,1,.36,1)'}:{duration:310,easing:'cubic-bezier(.2,.8,.25,1)'}));
+      if(!mono||!changedTab)return;
+      pageEffects.push(q('.drawer-head h2').animate(
+        [{opacity:0,transform:'translateY(-10px) scale(.95)',filter:'blur(8px)'},{opacity:1,transform:'none',filter:'blur(0px)'}],
+        {duration:420,easing:'cubic-bezier(.16,1,.3,1)'}));
+      // Match blou's drawer stagger only on the first cards of this tab.
+      // Animating the entire Design catalogue would affect scrolling and timing.
+      const cards=q('[data-page='+tab+']').querySelectorAll(':scope > .setting:not([hidden])');
+      for(const [i,card] of Array.from(cards).slice(0,3).entries()){
+        pageEffects.push(card.animate([{opacity:0,transform:'translateX(min(18px, var(--gutter)))'},{opacity:1,transform:'none'}],
+          {duration:380,delay:i*50,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'}));
+      }
     }
     function showEditor(on){
       if(!wide||on===editing)return;
@@ -4727,14 +5049,17 @@
         syncPrefs();syncTrack();find.value='';selectPage(tab,false);
         q('.dismiss').focus({preventScroll:true});
       }else{
-        closePreview();pageAnim?.cancel();stopPreview();stopSelection();trimTypeSamples();
+        closePreview();stopPageEffects();stopPreview();stopSelection();trimTypeSamples();
         edit.focus({preventScroll:true});
       }
     }
     for(const btn of all('nav [data-tab]'))btn.onclick=()=>{find.value='';selectPage(btn.dataset.tab);};
     for(const btn of designAnchors)btn.onclick=()=>{
       if(designBar.hidden){find.value='';selectPage(btn.dataset.jump);return;}
+      const reveal=interfaceTheme==='blou'&&btn.dataset.jump!==designScroll.dataset.designPart;
+      if(reveal)stopPageEffects();
       jumpDesign(btn.dataset.jump);
+      if(reveal)revealPage();
     };
     edit.onclick=()=>showEditor(true);
     q('.dismiss').onclick=q('.scrim').onclick=()=>showEditor(false);
@@ -4960,6 +5285,11 @@
     const languageCode=value=>Object.hasOwn(languageNames,value)?value:'ru';
     let uiLanguage=languageCode(localRead(languageKey));
     const labelTables={en:()=>({
+  "Оформление расширения": "Extension theme",
+  "Основное": "Original",
+  "Боковая панель": "Side panel",
+  "Окно по центру": "Centered window",
+  "Закрыть": "Close",
   "Караоке по словам · LRC": "Word-synced karaoke · LRC",
   "Обычный текст без таймкодов": "Plain lyrics without timing",
   "Повторить поиск через 2 минуты": "Try again in 2 minutes",
@@ -5747,6 +6077,11 @@
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
   "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
 }),pt:()=>({
+  "Оформление расширения": "Tema da extensão",
+  "Основное": "Padrão",
+  "Боковая панель": "Painel lateral",
+  "Окно по центру": "Janela centralizada",
+  "Закрыть": "Fechar",
   "Караоке по словам · LRC": "Karaokê por palavra · LRC",
   "Обычный текст без таймкодов": "Letra sem marcação de tempo",
   "Повторить поиск через 2 минуты": "Buscar de novo em 2 minutos",
@@ -6597,6 +6932,11 @@
   "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
   "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
 }),ja:()=>({
+  "Оформление расширения": "拡張機能のテーマ",
+  "Основное": "標準",
+  "Боковая панель": "サイドパネル",
+  "Окно по центру": "中央のウィンドウ",
+  "Закрыть": "閉じる",
   "Караоке по словам · LRC": "単語同期のカラオケ · LRC",
   "Обычный текст без таймкодов": "時間情報のない歌詞",
   "Повторить поиск через 2 минуты": "2 分後に再検索",
@@ -7713,7 +8053,7 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Меньше расход памяти. Shift + клик по строке подстраивает текст под музыку.", "В «Источниках» можно включить Karalyr, Lyrics.ovh и повтор поиска через 2 минуты."], "en": ["Lower memory use. Shift-click a line to sync the lyrics to the music.", "Enable Karalyr, Lyrics.ovh and a second search after 2 minutes in Sources."], "pt": ["Menor uso de memória. Use Shift + clique em uma linha para sincronizar a letra com a música.", "Em Fontes, ative Karalyr, Lyrics.ovh e uma nova busca após 2 minutos."], "ja": ["メモリ使用量を削減。Shift キーを押しながら行をクリックすると、音楽に合わせて歌詞を調整できます。", "「取得元」で Karalyr、Lyrics.ovh、2 分後の再検索を有効にできます。"]};
+    const installedNotes={"ru": ["В «Дизайне» появилась тема blou с плавными переходами.", "В узкой карточке название и источник текста остаются в одной строке."], "en": ["Try blou in Design for a centered settings window and smooth transitions.", "The card title and lyrics source stay on one line even in a narrow sidebar."], "pt": ["Experimente o tema blou em Design, com janela centralizada e transições suaves.", "O título do cartão e a fonte da letra ficam na mesma linha mesmo na barra lateral estreita."], "ja": ["「デザイン」に、中央に開く設定画面と滑らかなアニメーションが特徴のテーマ「blou」を追加しました。", "サイドバーを狭くしても、カード名と歌詞の提供元が同じ行に表示されます。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -7815,6 +8155,8 @@
          postponed===available.version||updateMode==='manual'||(!windowsDownloads&&releaseReload.hidden))return;
       dismissRelease();notified=available.version;
       toast=document.createElement('div');toast.id=id+'-update';
+      toast.setAttribute('data-interface',interfaceTheme);
+      toast.classList.toggle('calm',!!look.calm);
       const ui=toast.attachShadow({mode:'open'});
       ui.innerHTML='<style>'+
         ':host{all:initial;position:fixed;z-index:2147483646;right:18px;bottom:108px;max-width:calc(100vw - 36px);width:340px;-webkit-app-region:no-drag}'+
@@ -7823,7 +8165,10 @@
         'strong{display:block;font-size:19px;letter-spacing:-.4px;margin:6px 0}ul{padding-left:17px;margin:8px 0 0;color:#fffc;overflow-wrap:anywhere}li+li{margin-top:3px}'+
         'footer{margin-top:15px}button,a{font:inherit;font-weight:700;color:white;border:0;background:#ffffff12;border-radius:40px;padding:8px 15px;cursor:pointer;text-decoration:none}'+
         'footer>:first-child{color:#082416;background:#1ed760}button:hover,a:hover{filter:brightness(1.13)}:focus-visible{outline:2px solid white;outline-offset:3px}'+
-        '@media(prefers-reduced-motion:no-preference){aside{animation:appear .24s ease-out}@keyframes appear{from{opacity:0;transform:translateY(8px)}}}</style>'+
+        ':host([data-interface=blou]) aside{background:#111114;border:0;border-radius:20px;font-family:Inter,"Segoe UI",sans-serif}'+
+        ':host([data-interface=blou]) header{color:#a1a1aa}:host([data-interface=blou]) header:before,:host([data-interface=blou]) footer>:first-child{background:#fff;color:#000}'+
+        '@media(prefers-reduced-motion:no-preference){:host(:not(.calm)) aside{animation:appear .24s ease-out}:host([data-interface=blou]:not(.calm)) aside{animation:blouToast .42s cubic-bezier(.34,1.56,.64,1)}'+
+        '@keyframes appear{from{opacity:0;transform:translateY(8px)}}@keyframes blouToast{from{opacity:0;transform:translateY(18px) scale(.93)}}}</style>'+
         '<aside aria-label="Обновление DRP Lyrics"><header>DRP Lyrics</header><strong role="status"></strong><ul></ul><footer>'+
         (windowsDownloads?'<a target="_blank" rel="noopener noreferrer">Скачать ↗</a>':'<button>Обновить</button>')+
         '<button>Позже</button></footer></aside>';
@@ -12508,6 +12853,11 @@ SOFTWARE.
           if(room===currentRoom)toast(t('copied'));
         }catch{if(room===currentRoom)message('copyError');}
       }
+      function syncTheme(){
+        if(!panel)return;
+        panel.setAttribute('data-interface',interfaceTheme);
+        panel.classList.toggle('calm',!!look.calm);
+      }
       function build(){
         panel=document.createElement('div');panel.id='drp-together';panel.hidden=true;
         view=panel.attachShadow({mode:'open'});
@@ -12606,7 +12956,28 @@ h3{font-size:15px;margin:19px 0 10px}
 .exit{margin-top:22px;background:none;border:1px solid #ffffff36}
 @media(max-height:530px){:host{top:8px}[role=dialog]{max-height:calc(100dvh - 16px)}}
 @media(max-width:365px){.body{padding:12px}.invite{padding:10px}.invite b{font-size:18px}.copy{font-size:12px;padding:9px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style>
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* The room runs in a separate shadow root, but follows the same local UI choice. */
+:host([data-interface=blou]){--green:white;--quiet:#a1a1aa;font-family:Inter,"Segoe UI",sans-serif}
+:host([data-interface=blou]) [role=dialog]{background:#08080a;border-radius:24px;box-shadow:0 20px 64px #000b;border:0}
+:host([data-interface=blou]) .top{background:#000;border:0}
+:host([data-interface=blou]) :is(.hero,.invite,.offer,.friends-toggle){background:#111114;border:0;color:#fafafa;border-radius:18px}
+:host([data-interface=blou]) :is(.hero p,.offer p,.receive[aria-checked=true]+.receive-help,.friend .result){color:#b9b9c5}
+:host([data-interface=blou]) .wave i{background:#fff}
+:host([data-interface=blou]) .avatar{background:#26262c;color:white}
+:host([data-interface=blou]) .status.on{box-shadow:0 0 10px #ffffff44}
+:host([data-interface=blou]) .primary{color:black}
+:host([data-interface=blou]) .primary:enabled:hover{background:#e2e2e9}
+:host([data-interface=blou]) [role=switch][aria-checked=true] i:before{background:#08080a}
+@media(prefers-reduced-motion:no-preference){
+  :host([data-interface=blou]:not(.calm)) [role=dialog]{animation:blouRoom .38s cubic-bezier(.22,1,.36,1)}
+  :host([data-interface=blou]:not(.calm)) button{transition:transform .22s cubic-bezier(.34,1.56,.64,1),background .15s}
+  :host([data-interface=blou]:not(.calm)) button:enabled:active{transform:scale(.94)}
+  :host([data-interface=blou]:not(.calm)) [role=switch] i:before{transition:transform .32s cubic-bezier(.34,1.56,.64,1)}
+}
+@keyframes blouRoom{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+:host([data-interface=blou].calm) *,:host([data-interface=blou].calm) *:before{transition:none!important}</style>
           <div role="dialog">
             <div class="top"><i class="status"></i><strong data-t="title"></strong><small>DRP</small>
               <button class="close" data-label="close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
@@ -12692,6 +13063,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(stopped)return;
         if(visible()){hide();return;}
         if(!panel)build();
+        syncTheme();
         returnTo=wide?more:document.activeElement;
         delete panel.dataset.peek;panel.hidden=false;
         (ownsFull()?root:document.body).append(panel);
@@ -12756,7 +13128,7 @@ h3{font-size:15px;margin:19px 0 10px}
         const anchor=playButton?.element,button=listenButton?.element;
         if(button&&anchor?.parentElement&&anchor.previousElementSibling!==button)anchor.before(button);
       }
-      return {mountButton,install,keys,dispose,language,move,busy:()=>!!room||visible()||!!invitations.request};
+      return {mountButton,install,keys,dispose,language,move,syncTheme,busy:()=>!!room||visible()||!!invitations.request};
     })();
     // These preferences only affect presentation. Never replace or export the source lyrics.
     const songTools=(()=>{
@@ -13720,7 +14092,8 @@ h3{font-size:15px;margin:19px 0 10px}
       liveSurface.style.width=w+'px';
       liveSurface.style.height=liveMode==='mini'?'300px':'auto';
       const h=Math.max(1,liveSurface.offsetHeight);
-      const available=window.innerWidth>=920?drawer.clientHeight-58:Math.min(window.innerHeight*.29,drawer.clientHeight*.42);
+      const available=window.innerWidth>=920?drawer.clientHeight-58:Math.min(window.innerHeight*.29,drawer.clientHeight*.42,
+        interfaceTheme==='blou'?drawer.clientHeight-q('.drawer-head').offsetHeight-172:Infinity);
       const scale=Math.min(1,liveBounds.clientWidth/w,Math.max(48,available)/h);
       liveBounds.style.height=Math.ceil(h*scale)+'px';
       liveSurface.style.transform='scale('+scale+') translateX(-50%)';
@@ -13731,7 +14104,7 @@ h3{font-size:15px;margin:19px 0 10px}
       const panelMode=liveMode==='panel';
       if(force||now>=previewTime){
         previewTime=now+65;
-        const stamp=[liveMode,window.innerWidth,window.innerHeight,host.dataset.font,uri,uiLanguage,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
+        const stamp=[liveMode,window.innerWidth,window.innerHeight,interfaceTheme,host.dataset.font,uri,uiLanguage,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
           panelMode?[arrangement,left,transport.offsetWidth,lastPlayed,q('.repeat').className,q('.repeat').getAttribute('aria-pressed'),
             q('.shuffle').getAttribute('aria-pressed'),like.getAttribute('aria-pressed')]:
             [active,inBreak,badge.textContent,busy,artOnly,artOnly&&q('.title').textContent,artOnly&&q('.artist').textContent,!rows.length&&q('.empty')?.textContent]].join('|');
@@ -13743,7 +14116,7 @@ h3{font-size:15px;margin:19px 0 10px}
           liveSurface.classList.toggle('snow-buttons',panelMode&&host.classList.contains('snow-buttons'));
           liveSurface.classList.toggle('snow-card',!panelMode&&host.classList.contains('snow-card'));
           liveSurface.classList.toggle('solid-track',panelMode&&host.classList.contains('solid-track'));
-          for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
+          for(const key of ['interface','card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
           liveSurface.classList.toggle('art-only',!panelMode&&artOnly);
           liveSurface.classList.toggle('no-sweep',!look.sweep);
           liveSurface.classList.toggle('loadingLines',look.loadingLines);
@@ -14235,7 +14608,7 @@ h3{font-size:15px;margin:19px 0 10px}
     const dispose=window[id]=()=>{
       if(stopped)return;
       songTools.dispose();
-      stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
+      stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPageEffects();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
       resetCoverDetail();
       cancelLookup();engine.clear();
       for(const parts of embeddedFonts.values())for(const face of parts.values())document.fonts.delete(face);
