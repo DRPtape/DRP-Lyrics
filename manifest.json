@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-F9CWYF8sTZVyp5XDgd8oGtyEr8gadDs4xLnQy0+ED2fqryZvjOB505SEqaLMJVSr",
+  "drpIntegrity": "sha384-0fTNUyE9ilfZ9cxylM/W7e+1w9Ma2TvF8AjPDkG++xdNXNVDmZWsivBu4ArMz20p",
   "drpNotes": [
-    "DRP · Switch between Original and blou in Design."
+    "DRP · Apple theme, independent layouts and lyric cards."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "В «Дизайне» появилась тема blou с плавными переходами.",
-      "В узкой карточке название и источник текста остаются в одной строке."
+      "Новая тема Apple. Выбирай оформление каждого экрана и положение настроек.",
+      "Делись строками песни в виде картинки или текста."
     ],
     "en": [
-      "Try blou in Design for a centered settings window and smooth transitions.",
-      "The card title and lyrics source stay on one line even in a narrow sidebar."
+      "New Apple theme. Choose a theme for each view and where settings open.",
+      "Share selected lyrics as an image or text."
     ],
     "pt": [
-      "Experimente o tema blou em Design, com janela centralizada e transições suaves.",
-      "O título do cartão e a fonte da letra ficam na mesma linha mesmo na barra lateral estreita."
+      "Novo tema Apple. Escolha o tema de cada tela e a posição das configurações.",
+      "Compartilhe trechos da letra como imagem ou texto."
     ],
     "ja": [
-      "「デザイン」に、中央に開く設定画面と滑らかなアニメーションが特徴のテーマ「blou」を追加しました。",
-      "サイドバーを狭くしても、カード名と歌詞の提供元が同じ行に表示されます。"
+      "Apple テーマが登場。画面ごとのテーマと設定ウィンドウの位置を選べます。",
+      "選んだ歌詞を画像やテキストでシェアできます。"
     ]
   }
 }
