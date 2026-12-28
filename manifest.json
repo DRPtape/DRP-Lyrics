@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-0fTNUyE9ilfZ9cxylM/W7e+1w9Ma2TvF8AjPDkG++xdNXNVDmZWsivBu4ArMz20p",
+  "drpIntegrity": "sha384-t1W/FKI83JaAwL3Wak44X2whardYeUu+dqAI6UzEj7x/pHiYR/kx4ZBm9dYbKOPt",
   "drpNotes": [
-    "DRP · Apple theme, independent layouts and lyric cards."
+    "DRP · Separate Apple and blou palettes, three animated blou backgrounds and softly glowing lyric cards."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Новая тема Apple. Выбирай оформление каждого экрана и положение настроек.",
-      "Делись строками песни в виде картинки или текста."
+      "Отдельные цвета фона Apple и blou. В blou теперь есть волны, вихрь и цифры.",
+      "Меньше пустого места над первой строкой и мягкое свечение на карточках с текстом."
     ],
     "en": [
-      "New Apple theme. Choose a theme for each view and where settings open.",
-      "Share selected lyrics as an image or text."
+      "Separate Apple and blou colors. Try Waves, Vortex or Digits in blou.",
+      "Less space above the first line and a soft glow on shared lyrics."
     ],
     "pt": [
-      "Novo tema Apple. Escolha o tema de cada tela e a posição das configurações.",
-      "Compartilhe trechos da letra como imagem ou texto."
+      "Cores separadas para Apple e blou. Experimente ondas, vórtice ou números no blou.",
+      "Menos espaço acima da primeira linha e um brilho suave nas letras compartilhadas."
     ],
     "ja": [
-      "Apple テーマが登場。画面ごとのテーマと設定ウィンドウの位置を選べます。",
-      "選んだ歌詞を画像やテキストでシェアできます。"
+      "Apple と blou の背景色を個別に設定できます。blou には波、渦、数字の3種類の背景があります。",
+      "歌詞の先頭の余白を縮め、共有する歌詞に柔らかな光を加えました。"
     ]
   }
 }

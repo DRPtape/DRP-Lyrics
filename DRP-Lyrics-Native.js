@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.38.0 · Spicetify extension
+// DRP Lyrics Native 0.39.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.38.0';
+  const drpVersion='0.39.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -164,7 +164,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.37.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.39.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -911,7 +911,8 @@
     const buttonDesigns={disc:['Круг'],glass:['Стекло'],classic:['Классика'],outline:['Контур'],color:['Акцент'],square:['Квадрат'],dark:['Тушь'],halo:['Неон'],pearl:['Перламутр'],orbit:['Орбита'],sunset:['Закат'],keycap:['Клавиша'],mint:['Мята'],outlineBox:['Скоба'],chrome:['Хром']};
     const trackDesigns={dot:['Точка'],line:['Линия'],steps:['Штрихи'],beam:['Сияние'],wave:['Волна'],tape:['Кассета'],gradient:['Градиент'],dots:['Бусины'],needle:['Курсор'],double:['Две линии'],stripe:['Диагональ'],tiles:['Плитки'],ruler:['Линейка'],diamond:['Ромб'],triple:['Три линии'],horizon:['Спектр']};
     const palettes=()=>'<div class="swatches">'+Object.entries(cardThemes).map(([v,[name,color,base]])=>
-      '<button type="button" data-choice="cardTheme" data-value="'+v+'" aria-label="'+name+'" title="'+name+'" style="--sample:'+color+';--base:'+base+'"></button>').join('')+
+      '<button type="button" data-choice="cardTheme" data-value="'+v+'" aria-label="'+name+'" title="'+name+'" style="--sample:'+color+';--base:'+base+'">'+
+      (v==='album'?glyph('M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 8.5h.1'):'')+'</button>').join('')+
       '</div><label class="custom-color">Свой цвет<input type="color" class="color-picker" aria-label="Свой цвет карточки"></label>';
     const skipSingle='M5 5h3v22H5zM27 5.5q0-2-2-.8L10 14.6q-2 1.4 0 2.8l15 9.9q2 1.2 2-.8Z';
     function buttonSample(value){
@@ -1184,6 +1185,35 @@
       '<p class="winter-quiet" hidden>Движение отключено. Снег останется неподвижным.</p></div>'+
       '<p>Отключи голубой фон, чтобы видеть цвета обложки сквозь снег. Настройки сохранятся.</p>','новогодняя тема снег зима снежинки сугробы новый год оформление');
     const interfaceNames=[['default','Основное'],['blou','blou'],['apple','Apple']];
+    const flowDefaults={apple:'white',blou:'silver'};
+    const blouPatterns={
+      waves:['Волны','M2 8q5-6 10 0t10 0M2 13q5-6 10 0t10 0M2 18q5-6 10 0t10 0'],
+      vortex:['Вихрь','M12 12c1-3 5-1 4 2-2 5-9 3-10-2C5 5 14 2 19 7c5 6 0 15-8 14C5 21 1 15 3 8'],
+      digits:['Цифры','M4 4h4v6H4ZM14 4v6m6-6v6M4 14v6m6-6h4v6h-4Zm10 0v6']
+    };
+    const patternControls='<div class="blou-pattern"><b id="blou-style">Эффект blou</b>'+
+      '<div class="pattern-options" role="group" aria-labelledby="blou-style">'+
+      Object.entries(blouPatterns).map(([key,[name,icon]])=>
+        '<button type="button" data-blou-pattern="'+key+'" aria-pressed="false">'+glyph(icon)+name+'</button>').join('')+'</div></div>';
+    // Surface colour and the brighter thread of light above it. A black
+    // background still has a graphite contour, even with dark lyrics artwork.
+    const flowTones={
+      white:['Белый','#ffffff','#ffffff'],silver:['Серебристый','#a4b0c0','#d4deed'],
+      black:['Чёрный','#000000','#787b84'],ice:['Лёд','#62c5ff','#8edbff'],
+      lilac:['Лаванда','#ae93fe','#c7b1ff'],album:['По обложке','#edeff5','#ffffff']
+    };
+    const toneControls='<div class="flow-colors">'+Object.keys(flowDefaults).map(name=>
+      '<div class="flow-row" data-flow-row="'+name+'"><div class="flow-caption">'+
+        '<b id="flow-'+name+'">'+(name==='apple'?'Фон Apple':'Фон blou')+'</b><span class="flow-current" aria-live="polite"></span></div>'+
+        '<div class="flow-options" role="group" aria-labelledby="flow-'+name+'">'+
+        Object.entries(flowTones).filter(([key])=>key!=='album').map(([key,[label,color]])=>
+          '<button type="button" data-flow-theme="'+name+'" data-flow-tone="'+key+'" style="--sample:'+color+'" '+
+          'title="'+label+'" aria-label="'+label+'" aria-pressed="false"></button>').join('')+
+        '<label class="flow-custom" title="Свой цвет"><input type="color" data-flow-custom="'+name+'" aria-label="Свой цвет">'+
+        glyph('M12 6v12M6 12h12')+'</label>'+
+        '<button class="flow-album" type="button" data-flow-theme="'+name+'" data-flow-tone="album" '+
+        'title="По обложке" aria-label="По обложке" aria-pressed="false">'+
+        glyph('M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 8.5h.1')+'<span>Обложка</span></button></div></div>').join('')+'</div>';
     const interfaceAreas=[
       ['card','Карточка Spotify','M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h7M7 16h4'],
       ['mini','Мини-окно','M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M12 13h9v7h-9Z'],
@@ -1209,8 +1239,9 @@
             glyph('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM14 4v16M17.5 8v8')+'Сбоку</button>'+
           '<button type="button" data-position-choice="center" title="Окно по центру" aria-pressed="false">'+
             glyph('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7.5 8.5h9v7h-9Z')+'По центру</button>'+
-        '</div></div>'+areaSettings,
-        'интерфейс тема меню настройки положение окна расположение справа боковая панель центр отдельно экраны мини карточка blou blow obsidian mono apple эпл эппл ios macos жидкое стекло liquid glass interface theme menu sidebar side panel centered window position screens independent')+
+        '</div></div>'+areaSettings+
+        '<label class="setting-switch theme-flow-setting">Анимация фона темы<input type="checkbox" class="theme-flow-switch" role="switch"></label>'+toneControls+patternControls,
+        'интерфейс тема меню настройки положение окна расположение справа боковая панель центр отдельно экраны мини карточка blou blow obsidian mono apple эпл эппл ios macos жидкое стекло liquid glass interface theme menu sidebar side panel centered window position screens independent цвет белый серебристый чёрный фон обложка волны вихрь цифры эффект анимация background color white silver black cover waves vortex digits')+
       group('Профили плеера','<div class="design-grid">'+
         '<button type="button" class="theme-tile" data-design="drp" aria-pressed="false" style="--sample:#b9b0ff">'+
         '<span class="mini-scene" aria-hidden="true">'+preview('drp',gallery.drp)+'</span><b>DRP Lyrics'+videoMark+'</b></button>'+
@@ -1297,12 +1328,18 @@
     const designLinks='<div class="design-links" hidden><div role="group" aria-label="Перейти к разделу оформления">'+
       Object.entries(designParts).map(([k,label])=>'<button type="button" data-jump="'+k+'"'+
         (k!=='gallery'&&tabs[k]?' data-tab="'+k+'"':'')+'>'+label+'</button>').join('')+'</div></div>';
+    // Keep transport inside the dialog's focus order. In the centred layout
+    // the stage is fully covered, and the image in the preview is read-only.
+    const editorPlayback='<div class="editor-playback" role="group" aria-label="Управление Spotify">'+
+      ['prev','play','next'].map(key=>'<button type="button" data-editor-action="'+key+'" title="'+controlNames[key]+
+        '" aria-label="'+controlNames[key]+'"><svg viewBox="0 0 32 32" aria-hidden="true"><path '+
+        (key==='next'?'transform="translate(32 0) scale(-1 1)" ':'')+'d="'+(key==='play'?playShape:skipShape)+'"/></svg></button>').join('')+'</div>';
     const drawerHTML=[
       '<div class="scrim"></div><aside class="drawer" id="drp-editor" role="dialog" aria-modal="true" aria-labelledby="drp-heading" inert>',
       '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).filter(([k])=>k==='gallery'||!Object.hasOwn(designParts,k)).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
       '<div class="drawer-main"><div class="drawer-head"><button class="dismiss" aria-label="Закрыть редактор" title="Закрыть редактор (Esc)">'+glyph('M6 6l12 12M6 18 18 6')+'<span>Закрыть</span></button>',
       '<h2 id="drp-heading"></h2><p></p><div class="live-search"><label class="find">'+glyph('M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0')+'<input type="search" placeholder="Поиск настроек" aria-label="Поиск настроек"></label>'+
-      '<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+'</div>',previewDock,
+      editorPlayback+'<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+'</div>',previewDock,
       '<div class="drawer-scroll">',
       galleryHTML,
       '<div data-page="languages">'+group('Язык интерфейса',
@@ -1751,6 +1788,9 @@
     .drawer nav button{width:100%;height:67px;position:relative;flex-direction:column;gap:7px;color:#ffffff9a;font-size:10px;font-weight:700;border-radius:14px;margin-bottom:4px}
     .drawer nav svg{width:20px;height:20px;stroke-width:1.75}
     .drawer button{transition:background .22s,color .22s,box-shadow .22s,transform .16s}
+    /* Restoring saved switches runs while the drawer is inert. Starting CSS
+       transitions here leaves finished animations attached to deferred sheets. */
+    .drawer[inert] .drawer-scroll :is(button,input),.drawer[inert] .drawer-scroll input::before{transition:none!important}
     .drawer button:enabled:hover{background:#ffffff16;color:white}
     .drawer button:enabled:active{transform:scale(.965)}
     .drawer button:disabled{opacity:.44}
@@ -1773,6 +1813,8 @@
     }
     .drawer-head{padding:18px 17px 14px 20px;border-bottom:1px solid #ffffff0d;flex:none}
     .drawer h2,.drawer p,.drawer h3{margin:0}
+    /* All surfaces share the original type stack and the same title treatment.
+       A change of material should not change glyphs, weight or line highlights. */
     .drawer h2{font:800 21px/1.35 "DRP Wide",var(--title);letter-spacing:-.03em}
     .drawer p{color:#ffffff9e;font-size:12px;line-height:1.5}
     .drawer .dismiss{float:right;width:34px;height:34px;border-radius:50%;background:#ffffff29;color:#fff;box-shadow:inset 0 0 0 1px #ffffff32}
@@ -1782,9 +1824,15 @@
     .find input{width:100%;border:0;background:transparent;outline:0;cursor:text;color:#fff;font-size:12px}
     .find input::placeholder,.draft::placeholder{color:#ffffff75}
     .find:focus-within,.draft:focus{box-shadow:inset 0 0 0 1px #ffffff70}
-    .drawer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 17px 20px;scrollbar-width:thin;scrollbar-color:#ffffff32 transparent}
+    .drawer-scroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 17px 20px;scrollbar-width:thin;scrollbar-color:#ffffff32 transparent}
     .drawer h3{color:#ffffff85;font-size:10.5px;line-height:1.4;letter-spacing:.085em;text-transform:uppercase;margin:19px 3px 8px}
     .sheet{padding:12px;border-radius:15px;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff08}
+    /* At the theme picker the editor also contains every font, animation and
+       player style. Let Chromium skip distant sections until they approach the
+       viewport. Full layout resumes before navigating to a lower section. */
+    .drawer-scroll[data-design-part=gallery] [data-page]:not([data-page=gallery]) .sheet{
+      content-visibility:auto;contain-intrinsic-block-size:auto 180px;overflow-clip-margin:6px
+    }
     .choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
     .choice-grid button{flex-direction:column;align-items:stretch;min-width:0;gap:2px;text-align:left;background:#ffffff0a;box-shadow:inset 0 0 0 1px #ffffff08;border-radius:11px;padding:10px;justify-content:flex-start}
     .choice-grid button[aria-pressed=true]{background:#1ed7601a;box-shadow:inset 0 0 0 1px #1ed760a8}
@@ -1915,6 +1963,8 @@
     .swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:center}
     .swatches button{border-radius:50%;width:100%;max-width:34px;aspect-ratio:1;box-shadow:inset 0 0 0 1px #fff3;background:linear-gradient(140deg,var(--sample) 25%,var(--base));transition:transform .2s}
     .swatches button[data-value=album]{background:conic-gradient(#70cedc,#b96fd7,#ed6e76,#f2b351,#4ccd95,#70cedc)}
+    .swatches button[data-value=album] svg{width:62%;height:62%;color:white;stroke-width:2.1;filter:drop-shadow(0 1px 2px #000b)}
+    .swatches button[aria-pressed=true] svg{display:none}
     .swatches button[data-value=custom]{background:var(--user-color)}
     .swatches button:hover{transform:scale(1.11)}
     .swatches button[aria-pressed=true]{outline:2px solid #fff;outline-offset:2px}
@@ -3525,6 +3575,15 @@
     .pause-dots.paused i{animation-play-state:paused}
     .pause-dots.still,.pause-dots.still i{animation:none}
     .rows.manual .pause-dots{display:none}
+    .rows.prelude.between:not(.manual) .lines{translate:0 var(--intro-space,0px)}
+    @media(prefers-reduced-motion:no-preference){
+      :host(:not(.calm,.instant-lines)) .rows.at-start:not(.prelude,.snap,.manual) .lines{transition:translate .32s cubic-bezier(.22,.7,.2,1)}
+    }
+    /* With no earlier line to fade out, keep the first lyric and the dots bright. */
+    :host(:not(.wide)) .rows.at-start:not(.manual){mask-image:linear-gradient(transparent,#000 5px 82%,transparent)}
+    :host(.wide:not(.service)) .rows.at-start:not(.manual,.no-lyrics){
+      mask-image:linear-gradient(transparent,#000 min(8px,var(--edge-fade)) calc(100% - var(--edge-fade)),transparent)
+    }
     .rows.between:not(.manual) .row.past{top:calc(-2 * var(--pause-space))}
     .rows.between:not(.manual) .row.past:not(:hover,:focus-visible){opacity:.23}
     :host(.wide) .rows.between:not(.manual) .row:not(.past):first-of-type{opacity:.82}
@@ -3891,12 +3950,12 @@
        lyrics, user palettes or the transport styles saved by a profile. */
     :host(:is([data-interface=blou],[data-view-theme=blou])){
       --mono-panel:#08080a;--mono-card:#111114;--mono-hover:#19191e;--mono-muted:#a1a1aa;
-      --mono-text:#fafafa;--mono-font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      --mono-text:#fafafa;
       --mono-spring:cubic-bezier(.34,1.56,.64,1);--mono-ease:cubic-bezier(.22,1,.36,1)
     }
     :host(.wide[data-interface=blou][data-editor-position=center]) .scrim{background:#000b;backdrop-filter:blur(12px);transition:opacity .26s ease}
     :host(.wide[data-interface=blou]) .drawer{
-      --green:#fff;--body:var(--mono-font);--gutter:24px;--rail-width:clamp(162px,24.35%,224px);
+      --green:#fff;--gutter:24px;--rail-width:clamp(162px,24.35%,224px);
       --dialog-w:920px;--dialog-h:660px;--dialog-in:blouOpen .42s cubic-bezier(.16,1,.3,1);
       --dock-w:clamp(280px,31vw,420px);container:blou-settings / inline-size;
       border-radius:26px;background:var(--mono-panel);color:var(--mono-text);backdrop-filter:none;
@@ -3920,16 +3979,15 @@
     :host([data-interface=blou]) .drawer nav:has([aria-pressed=true]):after{opacity:1}
     :host([data-interface=blou]) .drawer nav button{
       height:var(--row-h);flex-direction:row;justify-content:flex-start;gap:10px;padding:0 13px;
-      font:500 13px/1.25 var(--mono-font);color:var(--mono-muted);mix-blend-mode:difference;
+      font-size:13px;color:var(--mono-muted);mix-blend-mode:difference;
       transition:transform .22s var(--mono-spring),background .16s,color .16s
     }
     :host([data-interface=blou]) .drawer nav svg{width:16px;height:16px;flex:none}
     :host([data-interface=blou]) .drawer nav button:enabled:hover{color:white;background:var(--mono-card);transform:translateX(4px)}
-    :host([data-interface=blou]) .drawer nav button[aria-pressed=true]:enabled{color:white;background:none;font-weight:600}
+    :host([data-interface=blou]) .drawer nav button[aria-pressed=true]:enabled{color:white;background:none}
     :host([data-interface=blou]) .drawer nav button[aria-pressed=true]:before{display:none}
     :host([data-interface=blou]) .drawer nav button:enabled:active{transform:scale(.96)}
     :host([data-interface=blou]) .drawer-head{padding:20px var(--gutter) 12px;border:0}
-    :host([data-interface=blou]) .drawer h2{font:650 17px/1.3 var(--body);letter-spacing:-.02em}
     :host([data-interface=blou]) .drawer-head p{color:var(--mono-muted);margin-top:3px}
     :host([data-interface=blou]) .drawer :is(.dismiss,.live-open){
       width:auto;height:32px;min-width:32px;padding:0 13px;gap:7px;font-size:12px;font-weight:600;
@@ -3958,10 +4016,9 @@
       transition:translate .24s var(--mono-spring),background .18s
     }
     :host([data-interface=blou]) .drawer .setting h3{
-      color:var(--mono-text);font-size:13.5px;font-weight:650;letter-spacing:-.01em;text-transform:none;margin:0 0 14px
+      color:var(--mono-muted);margin:0 0 14px
     }
     :host([data-interface=blou]) .drawer .sheet{background:none;box-shadow:none;padding:0}
-    :host([data-interface=blou]) .drawer .setting-switch{font-weight:550}
     :host([data-interface=blou]) .drawer .setting-switch input{
       width:42px;height:24px;background:#000;transition:background .24s ease,transform .16s ease
     }
@@ -4026,9 +4083,6 @@
       box-shadow:inset 0 0 0 1px #ffffff14;
       --card-paint:linear-gradient(145deg,color-mix(in srgb,var(--card-color) 26%,#19191d),#08080b)
     }
-    :host([data-view-theme=blou]:not(.wide)) header{font-family:var(--mono-font)}
-    :host([data-view-theme=blou]:not(.wide)) .rename strong{font:650 14px/1.3 var(--mono-font);letter-spacing:-.02em}
-    :host([data-view-theme=blou]:not(.wide)) .mini-tools{font-family:var(--mono-font)}
     :host([data-view-theme=blou]:not(.wide)) .mini-glass{border-radius:99px;background:#0007}
     :host(.wide.cinema[data-view-theme=blou]:not(.video-zoom)) .stage-actions{
       border-radius:24px;background:#0b0b0ee6;box-shadow:0 0 0 4px #0b0b0ee6,0 7px 24px #0004
@@ -4037,21 +4091,16 @@
     :host(.wide[data-view-theme=blou]:not(.cinema)) .stage-actions .more{background:#0b0b0ed6;color:white}
     :host(.wide[data-view-theme=blou]) .stage-actions>button:enabled:is(:hover,:focus-visible),
     :host(.wide[data-view-theme=blou]) .stage-actions .more:is(:hover,:focus-visible){color:#070708;background:#fff}
-    :host(.wide[data-view-theme=blou]) :is(.artist,.album-name){font-family:var(--mono-font)}
-    :host(.wide[data-view-theme=blou]:not(.service,.video-zoom)) .view>.rows{
-      background:radial-gradient(ellipse at 46% 50%,#9894c00c,transparent 74%)
-    }
     :host([data-view-theme=blou]:not(.wide)) header>button,
     :host([data-view-theme=blou]) :is(.identity,.deck-info) .source-credit,
     :host(.wide[data-view-theme=blou]) .deck-info .nudge{
-      background:#08080acc;box-shadow:none;border-radius:999px;font-family:var(--mono-font)
+      background:#08080acc;box-shadow:none;border-radius:999px
     }
     :host([data-view-theme=blou]:not(.wide)) header>button:enabled:hover,
     :host([data-view-theme=blou]) :is(.identity,.deck-info) .source-credit:hover{background:#26262c}
-    :host([data-view-theme=blou]:not(.wide)) .lens{border-radius:14px;background:#29292fd9;box-shadow:none}
     :host([data-view-theme=blou]) :is(.options,.song-rates,.palette,.video-menu){
       background:var(--mono-panel);border:0;box-shadow:0 18px 50px #0008;border-radius:20px;
-      --body:var(--mono-font);font-family:var(--mono-font);animation:blouPop .46s var(--mono-ease) backwards
+      font-family:var(--body);animation:blouPop .46s var(--mono-ease) backwards
     }
     :host([data-view-theme=blou]) :is(.options,.song-rates,.palette,.video-menu) button{
       transition:transform .22s var(--mono-spring),background .16s,color .16s
@@ -4061,7 +4110,7 @@
     :host([data-view-theme=blou]) .options a{transition:transform .22s var(--mono-spring),background .16s}
     :host([data-view-theme=blou]) .song-translate[aria-pressed=true]{background:white;color:black}
     :host([data-view-theme=blou]) .panel-tools{
-      --body:var(--mono-font);background:var(--mono-panel);border:0;border-radius:22px;box-shadow:0 24px 65px #0009;
+      background:var(--mono-panel);border:0;border-radius:22px;box-shadow:0 24px 65px #0009;
       font-family:var(--body);animation:blouSide .38s var(--mono-ease) backwards
     }
     :host([data-view-theme=blou]) .panel-tools :is(.panel-add,.panel-contrast){color:var(--mono-text)}
@@ -4117,7 +4166,6 @@
       :host([data-interface=blou]) .drawer :is(.dismiss,.live-open){padding:0;width:30px;min-width:30px;height:30px}
       :host([data-interface=blou]) .drawer .dismiss span{display:none}
       :host([data-interface=blou]) .drawer-head p{display:none}
-      :host([data-interface=blou]) .drawer h2{font-size:16px;line-height:30px}
       :host([data-interface=blou]) .drawer .find{height:30px}
       :host([data-interface=blou]) .drawer-head{padding-block:9px}
     }
@@ -4166,39 +4214,45 @@
     /* Apple · Liquid Glass. The player keeps the user's artwork, lyric colours and layout.
        Reflections live on UI surfaces only. Blur the sheet once, not every tile in it. */
     :host(:is([data-interface=apple],[data-view-theme=apple])){
-      --glass-font:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
-      --ice:#98d9ff;--deep-ink:#082945;--ice-muted:#c6d8e6;
-      --glass-fill:linear-gradient(151deg,#e2f6ff21,#b7dafe09 52%,#a0d3ff18),#09233a4a;
-      --glass-edge:inset 0 0 0 1px #e5f6ff22,inset 1px 1px 1px #f4fcff45,inset -1px -1px 1px #bee2ff2a,
-        inset 0 0 10px #eaffff08,0 3px 9px #00000015;
-      --glass-active:linear-gradient(140deg,#8bd3ff40,#358edd33 63%,#a0eaff29),#0e456f8f;
-      --ice-edge:inset 0 0 0 1.3px #9dddffb0,inset 1px 1px 1px #f6ffffa3,inset 0 0 16px #72cbff26,0 5px 15px #002a5124;
-      --water:linear-gradient(123deg,#36658396,#10283fcf 53%,#153653c7),#071b2ab0;
+      /* Apple always uses its own hue, including when the player is pinned to
+         blou. Tint the materials without filtering artwork, text or swatches. */
+      --pane:var(--apple-tone,#fff);--shine:var(--apple-ink,#fff);
+      --ice:color-mix(in srgb,var(--shine) 68%,white);
+      --deep-ink:color-mix(in srgb,var(--pane) 11%,#040404);
+      --ice-muted:color-mix(in srgb,var(--ice) 38%,#d0d0d0);
+      --glass-wall:color-mix(in srgb,var(--pane) 21%,#080808);
+      --glass-well:color-mix(in srgb,var(--pane) 8%,#080808);
+      --glass-tray:color-mix(in srgb,var(--glass-well) 62%,transparent);
+      --glass-wash:color-mix(in srgb,var(--shine) 13%,transparent);
+      --glass-fill:linear-gradient(151deg,#ffffff21,#ffffff08 52%,var(--glass-wash)),var(--glass-tray);
+      --glass-edge:inset 0 0 0 1px #ffffff21,inset 1px 1px 1px #ffffff45,inset -1px -1px 1px #ffffff27,
+        inset 0 0 10px #ffffff08,0 3px 9px #00000015;
+      --glass-active:linear-gradient(140deg,#ffffff22,transparent 63%,var(--glass-wash)),
+        color-mix(in srgb,var(--shine) 34%,#080808);
+      --ice-edge:inset 0 0 0 1.3px color-mix(in srgb,var(--ice) 60%,transparent),
+        inset 1px 1px 1px #ffffff9c,inset 0 0 16px var(--glass-wash),0 5px 15px #00000024;
+      --water:radial-gradient(ellipse at top left,var(--glass-wash),transparent 56%),
+        linear-gradient(148deg,color-mix(in srgb,var(--glass-wall) 87%,transparent),
+        color-mix(in srgb,var(--glass-well) 90%,transparent) 66%,color-mix(in srgb,var(--glass-wall) 83%,transparent));
       --float-in:cubic-bezier(.19,.92,.27,1);--soft-press:cubic-bezier(.24,1.28,.38,1)
     }
     :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{
-      overflow:clip;background:radial-gradient(ellipse at 28% 14%,#2a77a243,transparent 57%),#020d1b9e;
-      backdrop-filter:blur(20px) saturate(135%);transition:opacity .32s ease
+      overflow:clip;background:var(--glass-well);transition:opacity .32s ease
     }
     /* Curving bands behind the separate glass controls keep them legible on flat covers, too. */
     :host(.wide[data-interface=apple]) .drawer{
-      --green:var(--ice);--body:var(--glass-font);--gutter:24px;--rail-width:clamp(178px,24%,218px);--sheet-r:34px;
+      --green:var(--ice);--gutter:24px;--rail-width:clamp(178px,24%,218px);--sheet-r:34px;
       --dialog-w:948px;--dialog-h:702px;--dialog-in:glassIn .44s var(--float-in);--dock-w:clamp(270px,30vw,420px);
       gap:16px;container:apple-settings / inline-size;background:none;box-shadow:none;backdrop-filter:none;border-radius:0;overflow:visible;
-      font:500 13px/1.4 var(--body);color:#f6fbff
+      color:#f9f9f9
     }
     :host(.wide[data-interface=apple][data-editor-position=center]) .scrim:before{
       content:"";position:absolute;inset:0;pointer-events:none;
-      background:
-        radial-gradient(ellipse 51% 171% at 62% -43%,transparent 58%,#85d7ff17 66%,#c6eaff40 67%,#83ceff18 68%,transparent 74%),
-        radial-gradient(ellipse 61% 171% at 84% -33%,transparent 64%,#476a830b 69%,#9adfff57 77%,#cdffff8c 78%,#70bce943 79%,#10345053 82%,transparent 86%),
-        radial-gradient(ellipse at 82% 93%,#20577f57,transparent 47%);
       transform:skewX(15deg) scale(1.26)
     }
     /* Keep the whole drawer as the containing block for the desktop preview. */
     :host([data-interface=apple]) .drawer-main{
-      border-radius:var(--sheet-r);background:radial-gradient(ellipse at top left,#b6ebff24,transparent 56%),
-        linear-gradient(148deg,#19374ccf,#0b1829dc 66%,#143043d9);
+      border-radius:var(--sheet-r);background:var(--water);
       box-shadow:var(--glass-edge),0 16px 44px #0004
     }
     :host([data-interface=apple]) .drawer nav{
@@ -4222,59 +4276,58 @@
     :host([data-interface=apple]) .drawer nav:has([aria-pressed=true]):after{opacity:1}
     :host([data-interface=apple]) .drawer nav button{
       flex-direction:row;justify-content:flex-start;gap:12px;height:var(--row-h);padding:0 9px;margin-bottom:var(--row-gap);
-      background:var(--glass-fill);box-shadow:var(--glass-edge);color:#ecf7ff;border-radius:999px;
-      font:560 14px/1.2 var(--glass-font);letter-spacing:-.018em
+      background:var(--glass-fill);box-shadow:var(--glass-edge);color:#f6f6f6;border-radius:999px;
+      font-size:13px
     }
     :host([data-interface=apple]) .drawer nav button[aria-pressed=true]:before{display:none}
-    :host([data-interface=apple]) .drawer nav button[aria-pressed=true]{background:#d4f0ff0b;color:white;font-weight:690}
+    :host([data-interface=apple]) .drawer nav button[aria-pressed=true]{background:#ffffff0b;color:white}
     :host([data-interface=apple]) .drawer nav svg{
-      flex:none;width:36px;height:36px;padding:8px;stroke-width:1.85;background:#1126375e;
-      border-radius:50%;box-shadow:inset 0 0 0 1px #ebf9ff29;transition:background .22s,color .18s,transform .3s var(--soft-press)
+      flex:none;width:36px;height:36px;padding:8px;stroke-width:1.85;background:var(--glass-tray);
+      border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff29;transition:background .22s,color .18s,transform .3s var(--soft-press)
     }
     :host([data-interface=apple]) .drawer nav [aria-pressed=true] svg{
-      color:#0963b9;background:#f3fbff;box-shadow:0 2px 7px #04244e36,inset 0 0 0 1px #fff
+      color:var(--deep-ink);background:var(--ice);box-shadow:0 2px 7px #0003,inset 0 0 0 1px #fff
     }
-    :host([data-interface=apple]) .drawer nav button:enabled:hover{background-color:#ceecff1a}
+    :host([data-interface=apple]) .drawer nav button:enabled:hover{background-color:var(--glass-wash)}
     :host([data-interface=apple]) .drawer nav button:focus-visible{outline-offset:-3px}
     :host([data-interface=apple]) .drawer nav button:enabled:hover svg{transform:scale(1.06)}
     :host([data-interface=apple]) .drawer-head{padding:22px var(--gutter) 14px;border:0}
-    :host([data-interface=apple]) .drawer h2{font:660 26px/1.22 var(--body);letter-spacing:-.038em;color:#fff}
-    :host([data-interface=apple]) .drawer p{color:var(--ice-muted);font-weight:450}
-    :host([data-interface=apple]) .drawer-head p{margin-top:4px;font-size:12.5px}
+    :host([data-interface=apple]) .drawer p{color:var(--ice-muted)}
+    :host([data-interface=apple]) .drawer-head p{margin-top:4px}
     :host([data-interface=apple]) .drawer .dismiss{
       width:38px;height:38px;color:white;background:var(--glass-fill);box-shadow:var(--glass-edge)
     }
     :host([data-interface=apple]) .drawer :is(.find,.live-open){border-radius:999px;height:38px}
     :host([data-interface=apple]) .drawer .find{
-      background:#08192a59;color:var(--ice-muted);box-shadow:inset 0 1px 3px #0003,inset 0 0 0 1px #d6efff2e;
+      background:var(--glass-tray);color:var(--ice-muted);box-shadow:inset 0 1px 3px #0003,inset 0 0 0 1px #ffffff26;
       padding-inline:14px
     }
     :host([data-interface=apple]) .drawer .find:focus-within{box-shadow:inset 0 0 0 2px var(--ice)}
     :host([data-interface=apple]) .drawer .find input{min-width:0;font-size:13px}
-    :host([data-interface=apple]) .drawer .find input::placeholder{color:#c8dceadc}
+    :host([data-interface=apple]) .drawer .find input::placeholder{color:var(--ice-muted)}
     :host([data-interface=apple]) .drawer .live-open{font-weight:600;padding-inline:16px;background:var(--glass-fill);box-shadow:var(--glass-edge)}
     :host([data-interface=apple]) .drawer :is(.design-links>div,.sync-target,.type-filter,.release-modes,.motion-switch,.weight,.align){
-      background:#0312224a;box-shadow:inset 0 1px 3px #0002,inset 0 0 0 1px #c1e5ff16;border-radius:20px
+      background:var(--glass-tray);box-shadow:inset 0 1px 3px #0002,inset 0 0 0 1px #ffffff16;border-radius:20px
     }
     :host([data-interface=apple]) .drawer :is(.design-links,.sync-target,.release-modes,.weight,.align,.type-filter) button{
-      color:#d5e4f1;border-radius:999px;font-weight:550
+      color:var(--ice-muted);border-radius:999px;font-weight:550
     }
     :host([data-interface=apple]) .drawer :is(.design-links button[aria-current],.sync-target [aria-pressed=true],
       .live-tabs [aria-pressed=true],.release-modes [aria-pressed=true],.weight [aria-pressed=true],.align [aria-pressed=true],
       .type-filter [aria-pressed=true],.live-open[aria-expanded=true],.motion-switch [aria-pressed=true]){
-      background:linear-gradient(145deg,#c7ebff50,#b3d5f339);color:white;box-shadow:var(--glass-edge);font-weight:650
+      background:linear-gradient(145deg,#ffffff2b,var(--glass-wash));color:white;box-shadow:var(--glass-edge);font-weight:650
     }
     :host([data-interface=apple]) .drawer .design-links button{font-size:12px}
     :host([data-interface=apple]) .drawer-scroll{
-      padding:0 var(--gutter) var(--gutter);scrollbar-color:#e0f4ff54 transparent;border-radius:0 0 var(--sheet-r) var(--sheet-r)
+      padding:0 var(--gutter) var(--gutter);scrollbar-color:#ffffff54 transparent;border-radius:0 0 var(--sheet-r) var(--sheet-r)
     }
     :host([data-interface=apple]) .drawer h3{
-      color:#fff;font:630 15px/1.28 var(--body);letter-spacing:-.022em;text-transform:none;margin:5px 4px 10px
+      color:var(--ice-muted);margin:5px 4px 10px
     }
     :host([data-interface=apple]) .drawer .setting{margin-bottom:22px}
     :host([data-interface=apple]) .drawer .sheet{
-      background:linear-gradient(145deg,#d0e9ff14,#8eb2cd0a),#04142626;
-      box-shadow:inset 0 0 0 1px #eff9ff12;border-radius:22px;padding:14px
+      background:linear-gradient(145deg,#ffffff14,var(--glass-wash)),#08080824;
+      box-shadow:inset 0 0 0 1px #ffffff12;border-radius:22px;padding:14px
     }
     :host([data-interface=apple]) .drawer .setting:has(.interface-themes,.design-grid) .sheet{background:none;box-shadow:none;padding:0}
     :host([data-interface=apple]) .drawer :is(.choice-grid:not(.weight,.align) button,.combo-grid button,.interface-themes button,
@@ -4287,40 +4340,40 @@
     :host([data-interface=apple]) .drawer .source-option:has([aria-pressed=true]){
       background:var(--glass-active);box-shadow:var(--ice-edge);color:white
     }
-    :host([data-interface=apple]) .drawer .interface-themes svg{color:#e0f7ff}
+    :host([data-interface=apple]) .drawer .interface-themes svg{color:var(--ice)}
     :host([data-interface=apple]) .drawer .languages button[aria-pressed=true]:before{display:none}
-    :host([data-interface=apple]) .drawer .new-profile{border-radius:20px;border-color:#c0e6ff50;background:#c5e7ff06}
+    :host([data-interface=apple]) .drawer .new-profile{border-radius:20px;border-color:#ffffff50;background:#ffffff06}
     :host([data-interface=apple]) .drawer .setting-switch input{
-      width:43px;height:25px;background:#c8e3fa2e;box-shadow:var(--glass-edge);transition:background .23s
+      width:43px;height:25px;background:#ffffff2e;box-shadow:var(--glass-edge);transition:background .23s
     }
     :host([data-interface=apple]) .drawer .setting-switch input:before{
-      width:19px;height:19px;background:linear-gradient(#fff,#e5f4ff);
-      box-shadow:0 1px 5px #00193055;transition:transform .34s var(--soft-press)
+      width:19px;height:19px;background:linear-gradient(#fff,#f1f1f1);
+      box-shadow:0 1px 5px #00000055;transition:transform .34s var(--soft-press)
     }
-    :host([data-interface=apple]) .drawer .setting-switch input:checked{background:#258bfc}
-    :host([data-interface=apple]) .drawer .setting-switch input:checked:before{transform:translateX(18px)}
+    :host([data-interface=apple]) .drawer .setting-switch input:checked{background:var(--ice)}
+    :host([data-interface=apple]) .drawer .setting-switch input:checked:before{background:var(--deep-ink);transform:translateX(18px)}
     :host([data-interface=apple]) .drawer :is(.primary,.release-install,.release-reload,.profile-save){
-      background:#d5edff;color:var(--deep-ink);box-shadow:inset 0 1px 1px #fff;border-radius:999px
+      background:var(--ice);color:var(--deep-ink);box-shadow:inset 0 1px 1px #fff;border-radius:999px
     }
     :host([data-interface=apple]) .drawer :is(.draft,.profile-name,.sc-address,.profile-transfer textarea,.hex,.type-example){
-      background:#06172763;border:0;border-radius:13px;box-shadow:inset 0 0 0 1px #c4e1f830
+      background:var(--glass-tray);border:0;border-radius:13px;box-shadow:inset 0 0 0 1px #ffffff30
     }
-    :host([data-interface=apple]) .drawer .motion-head{background:#112536;border-color:#d0ebff18;border-radius:15px}
+    :host([data-interface=apple]) .drawer .motion-head{background:var(--glass-wall);border-color:#ffffff18;border-radius:15px}
     :host([data-interface=apple]) .drawer [data-motion-panel]{--choice-accent:var(--ice)}
     :host([data-interface=apple]) .drawer .motion-switch [aria-pressed=true] svg{color:var(--ice)}
     :host([data-interface=apple]) .drawer .order-preview .order-target{background:var(--glass-active);box-shadow:var(--ice-edge)}
     :host([data-interface=apple]) .drawer .draft-box:is(:focus-within,:has(.dropping)){box-shadow:inset 0 0 0 1px var(--ice)}
-    :host([data-interface=apple]) .drawer .draft.dropping{background:#8ad4ff1c}
+    :host([data-interface=apple]) .drawer .draft.dropping{background:var(--glass-wash)}
     :host([data-interface=apple]) .drawer [data-page=text] .sheet{background:none;box-shadow:none;padding:0}
     :host([data-interface=apple]) .drawer .track-summary{margin-top:0}
     :host([data-interface=apple]) .drawer :is(.source-option [aria-pressed=true],.source-option [data-grade="3"],.live-edit,[data-preview][aria-pressed=true]){color:var(--ice)}
-    :host([data-interface=apple]) .drawer :is(.live-edit,[data-preview][aria-pressed=true],.new-profile[aria-expanded=true]){background:#6ac2ff22}
+    :host([data-interface=apple]) .drawer :is(.live-edit,[data-preview][aria-pressed=true],.new-profile[aria-expanded=true]){background:var(--glass-wash)}
     :host([data-interface=apple]) .drawer .live-dock{background:var(--water);box-shadow:var(--glass-edge),0 10px 27px #0003}
-    :host([data-interface=apple]) .drawer :is(button,input):focus-visible{outline-color:#d2f2ff}
+    :host([data-interface=apple]) .drawer :is(button,input):focus-visible{outline-color:var(--ice)}
     :host([data-interface=apple]) .drawer :is(.dismiss,.live-open,.interface-themes button,.theme-tile,.new-profile,.choice-grid:not(.align,.weight) button):enabled:hover{
-      background-color:#c6e9ff24;color:white
+      background-color:var(--glass-wash);color:white
     }
-    :host([data-interface=apple]) .drawer :is(.primary,.profile-save,.release-line button):enabled:hover{background:#f1faff;color:var(--deep-ink)}
+    :host([data-interface=apple]) .drawer :is(.primary,.profile-save,.release-line button):enabled:hover{background:#fff;color:var(--deep-ink)}
     :host([data-interface=apple]) .drawer button:enabled:active{transform:scale(.963)}
     @keyframes glassIn{from{opacity:0;transform:scale(.94) translateY(20px)}to{opacity:1;transform:none}}
 
@@ -4328,48 +4381,37 @@
        replace a profile's custom button shape, seek bar, snow or transparency. */
     :host(:not(.video-zoom)[data-view-theme=apple]) .theme-light{
       display:block;background:
-        radial-gradient(ellipse 84% 123% at 123% -27%,transparent 80%,#83c4ff1d 88%,#c2f3ff52 89%,#86dbff1a 90%,transparent 96%),
-        radial-gradient(ellipse 96% 161% at -27% 148%,transparent 61%,#9edaff26 68%,#dff7ff48 69%,#b3e7ff22 70%,transparent 76%),
-        linear-gradient(135deg,#4da4db48,#081d366b 55%,#0d3a5863)
+        radial-gradient(ellipse 84% 123% at 123% -27%,transparent 80%,#ffffff12 88%,#ffffff38 89%,#ffffff11 90%,transparent 96%),
+        radial-gradient(ellipse 96% 161% at -27% 148%,transparent 61%,#ffffff12 68%,#ffffff34 69%,#ffffff11 70%,transparent 76%),
+        linear-gradient(135deg,#ffffff12,#08080860 55%,#11111156)
     }
     :host([data-view-theme=apple]:not(.wide)) section{box-shadow:var(--glass-edge)}
-    :host([data-view-theme=apple]:not(.wide)) .rename strong{
-      font:660 14px/1.3 var(--glass-font);letter-spacing:-.02em
-    }
-    :host([data-view-theme=apple]:not(.wide)) .mini-tools{font-family:var(--glass-font)}
     :host(.mini[data-view-theme=apple]) .mini-glass{color:white}
-    :host(.wide[data-view-theme=apple]:not(.service,.video-zoom)) .view>.rows:not(.no-lyrics){
-      background:linear-gradient(142deg,#d1ebff0a,#00142918);border-radius:clamp(22px,3vw,52px)
-    }
-    :host(.wide[data-view-theme=apple]) :is(.artist,.album-name){font-family:var(--glass-font)}
     :host(.wide[data-view-theme=apple]) .stage-actions .more,
     :host(.wide[data-view-theme=apple][data-rail=bare]:not(.video-zoom)) .transport>button:not(.play){
       background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:50%
     }
-    :host(.wide[data-view-theme=apple]) .stage-actions .more:hover{background-color:#cae9ff27}
-    :host([data-view-theme=apple]:not(.wide)) .lens{
-      border-radius:14px;background:linear-gradient(144deg,#c4eaff24,#d8ecff0d);box-shadow:inset 0 1px #fff2
-    }
+    :host(.wide[data-view-theme=apple]) .stage-actions .more:hover{background-color:var(--glass-wash)}
     :host([data-view-theme=apple]:not(.wide)) header>button,
     :host([data-view-theme=apple]) :is(.identity,.deck-info) .source-credit,
     :host(.wide[data-view-theme=apple]) :is(.deck-info .nudge,.song-translate,.deck-right>.save,.stage-actions>button,.cover-control),
     :host([data-view-theme=apple]) .mini-tools :is(button,.mini-glass){
-      background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:999px;font-family:var(--glass-font)
+      background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:999px
     }
-    :host([data-view-theme=apple]) :is(.identity,.deck-info) .source-credit{color:#f7fcff}
+    :host([data-view-theme=apple]) :is(.identity,.deck-info) .source-credit{color:#fbfbfb}
     :host([data-view-theme=apple]) :is(.source-credit,.stage-actions>button,.song-translate,.save,header>button):enabled:hover{
-      background-color:#aacff737
+      background-color:var(--glass-wash)
     }
-    :host([data-view-theme=apple]) .song-translate[aria-pressed=true]{color:#064e8b;background:#e4f6ff}
+    :host([data-view-theme=apple]) .song-translate[aria-pressed=true]{color:var(--deep-ink);background:var(--ice)}
     :host([data-view-theme=apple]) :is(.options,.song-rates,.palette,.video-menu,.panel-tools){
-      --body:var(--glass-font);font-family:var(--body);color:white;background:var(--water);
+      font-family:var(--body);color:white;background:var(--water);
       backdrop-filter:blur(23px) saturate(1.35);box-shadow:var(--glass-edge),0 16px 38px #0005;
       border:0;border-radius:22px;animation:glassIn .28s var(--float-in) backwards
     }
     :host([data-view-theme=apple]) .panel-tools :is(.panel-add,.panel-contrast){color:var(--ice)}
-    :host([data-view-theme=apple]) .panel-tools .panel-end .panel-apply{color:var(--deep-ink);background:#d4eeff}
+    :host([data-view-theme=apple]) .panel-tools .panel-end .panel-apply{color:var(--deep-ink);background:var(--ice)}
     :host([data-view-theme=apple]) .panel-tools :is(button,input,select){accent-color:var(--ice)}
-    :host([data-view-theme=apple]) .options :is(a,button):hover{background:#e2f2ff1a}
+    :host([data-view-theme=apple]) .options :is(a,button):hover{background:var(--glass-wash)}
     @media(prefers-reduced-motion:no-preference) and (hover:hover){
       :host([data-interface=apple]:not(.calm)) .drawer :is(.interface-themes button,.theme-tile,.new-profile,.dismiss,.live-open){
         transition:transform .28s var(--soft-press),box-shadow .2s,background-color .19s
@@ -4382,7 +4424,7 @@
       :host([data-interface=apple]) .drawer .live-dock{border-radius:24px}
     }
     @media(max-width:919px){
-      :host([data-interface=apple]) .drawer .live-dock{background:#091c3070;box-shadow:none}
+      :host([data-interface=apple]) .drawer .live-dock{background:var(--glass-tray);box-shadow:none}
     }
     /* The side preview takes space from the sheet. Use its actual remaining width
        so closing it restores the long labels without a viewport resize. */
@@ -4397,7 +4439,6 @@
       }
       :host([data-interface=apple]) .drawer nav svg{width:30px;height:30px;padding:6px}
       :host([data-interface=apple]) .drawer-head{padding-block:14px 9px}
-      :host([data-interface=apple]) .drawer h2{font-size:21px}
       :host([data-interface=apple]) .drawer .sheet{padding:10px;border-radius:18px}
     }
     @media(max-width:719px){
@@ -4410,8 +4451,7 @@
       :host([data-interface=apple]) .drawer-head p{display:none}
       :host([data-interface=apple]) .drawer-head{padding-block:10px}
       :host([data-interface=apple]) .drawer .find{height:30px;padding-inline:10px}
-      :host([data-interface=apple]) .drawer h2{font-size:18px;line-height:30px}
-      :host([data-interface=apple]) .drawer h3{font-size:13px;margin:4px 1px 8px}
+      :host([data-interface=apple]) .drawer h3{margin:4px 1px 8px}
       :host([data-interface=apple]) .drawer .design-links button{font-size:10.5px}
       :host([data-interface=apple]) .drawer .setting{margin-bottom:14px}
     }
@@ -4443,10 +4483,10 @@
     @media(prefers-reduced-transparency:reduce){
       :host([data-interface=apple]) :is(.drawer-main,.drawer nav button:not([aria-pressed=true])),
       :host([data-view-theme=apple]) :is(.options,.song-rates,.palette,.video-menu,.panel-tools){
-        background:#112436;backdrop-filter:none
+        background:var(--glass-wall);backdrop-filter:none
       }
       :host(.wide[data-interface=apple][data-editor-position=center]) .scrim:before{display:none}
-      :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{background:#020812ed;backdrop-filter:none}
+      :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{background:var(--glass-well);backdrop-filter:none}
     }
     /* One placement control for every theme. The labels stay outside the swatches
        so they always describe the active editor, including a restored preference. */
@@ -4474,7 +4514,7 @@
     .drawer .editor-positions button:focus-visible{outline-offset:-2px}
     :host([data-interface=blou]) .editor-positions{--selection:#fff;--selected-text:#08080a;background:black}
     :host([data-interface=apple]) .editor-positions{
-      --selection:var(--glass-active);--edge:var(--ice-edge);background:#04152780;border-radius:22px
+      --selection:var(--glass-active);--edge:var(--ice-edge);background:var(--glass-tray);border-radius:22px
     }
     :host([data-interface=apple]) .editor-positions:before,
     :host([data-interface=apple]) .editor-positions button{border-radius:20px}
@@ -4518,7 +4558,7 @@
       background:var(--area-fill);box-shadow:inset 0 0 0 1px var(--area-line);color:var(--area-ink);font-weight:680
     }
     :host([data-interface=blou]) .area-themes{--area-tray:#000;--area-fill:#fff;--area-ink:#101014}
-    :host([data-interface=apple]) .area-themes{--area-tray:#04152780;--area-fill:var(--glass-active);--area-line:#b2e4ff8f}
+    :host([data-interface=apple]) .area-themes{--area-tray:var(--glass-tray);--area-fill:var(--glass-active);--area-line:color-mix(in srgb,var(--ice) 56%,transparent)}
     :host([data-interface=apple]) .area-options,:host([data-interface=apple]) .area-options button{border-radius:20px}
     @container theme-picker (max-width:450px){
       .area-theme{flex-direction:column;align-items:stretch;gap:4px}
@@ -4537,6 +4577,53 @@
        All three centre layouts reserve space for native title-bar controls. */
     :host(.wide) .scrim{z-index:14}
     :host(.wide) .drawer{z-index:15}
+    /* The side sheet leaves some playback controls visible. Keep the actual
+       transport usable, leaving likes, volume, lyrics and dialogs protected. */
+    :host(.wide.editing[data-editor-position=side]) section>:not(.drawer),
+    :host(.wide.editing[data-editor-position=side]) :is(.panel-row,.panel-key,.deck .timeline .seek){pointer-events:none}
+    :host(.wide.editing[data-editor-position=side]) :is(.transport>.play,.transport>.prev,.transport>.next,.hero-play,
+      .panel-key:is([data-action=play],[data-action=prev],[data-action=next])):enabled{pointer-events:auto}
+    .drawer .live-search{container:editor-search / inline-size}
+    .drawer .editor-playback{
+      flex:none;display:flex;align-items:center;gap:1px;padding:2px 4px;border-radius:18px;
+      color:#fff;background:#08090e66;box-shadow:inset 0 0 0 1px #ffffff12
+    }
+    .drawer .editor-playback button{width:30px;height:30px;border-radius:50%;color:inherit}
+    .drawer .editor-playback button svg{width:15px;height:15px;fill:currentColor;stroke:none}
+    .drawer .editor-playback [data-editor-action=play]{color:#111217;background:#fff}
+    .drawer .editor-playback [data-editor-action=play]:enabled:hover{background:#dfdfe4;color:#070809}
+    .drawer .editor-playback [data-editor-action=play]:focus-visible{outline-color:#08090e}
+    :host([data-interface=apple]) .editor-playback{background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:99px}
+    :host([data-interface=blou]) .editor-playback{background:#000;border-radius:12px}
+    .drawer .live-search .find input{min-width:0}
+    @container editor-search (max-width:440px){
+      .drawer .live-open span{display:none}
+      :host .drawer .live-search .live-open{padding:0;width:36px;flex:none}
+    }
+    @container editor-search (max-width:315px){
+      .drawer .editor-playback{padding:2px;gap:0}
+      .drawer .editor-playback button{width:26px;height:26px}
+      :host .drawer .live-search .live-open{width:30px}
+    }
+    @media(max-height:400px){
+      .drawer-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;column-gap:8px}
+      .drawer-head .dismiss{grid-area:1/3}
+      .drawer-head h2{grid-area:1/1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .drawer-head p{display:none}
+      :host(.wide) .drawer .drawer-head .live-search{grid-area:1/2;margin:0;container-type:normal;align-items:center}
+      .drawer-head .design-links{grid-column:1/-1}
+      .drawer .editor-playback{padding:1px 3px}
+      .drawer .editor-playback button{width:26px;height:26px}
+    }
+    @media(max-height:400px) and (max-width:455px){
+      /* The selected tab already names this section. Retain its accessible
+         heading without truncating the title to a single letter. */
+      .drawer-head h2{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+      .drawer-head{grid-template-columns:minmax(0,1fr) auto}
+      .drawer-head .dismiss{grid-area:1/2}
+      :host(.wide) .drawer .drawer-head .live-search{grid-area:1/1;justify-content:space-between}
+      .drawer .editor-playback button{width:30px;height:30px}
+    }
     :host(.wide[data-interface=default][data-editor-position=center]) .scrim{
       background:#08091094;backdrop-filter:blur(11px)
     }
@@ -4587,10 +4674,10 @@
       gap:9px;backdrop-filter:blur(18px) saturate(1.24);border-radius:25px
     }
     :host(.wide[data-interface=apple][data-editor-position=side]) .drawer nav button{
-      background-color:#102437b8
+      background-color:color-mix(in srgb,var(--glass-well) 80%,transparent)
     }
     :host(.wide[data-interface=apple][data-editor-position=side]) .drawer nav [aria-pressed=true]{
-      background-color:#419ae533
+      background-color:var(--glass-wash)
     }
     @media(prefers-reduced-transparency:reduce){
       :host(.wide[data-editor-position=side]) .drawer,
@@ -4671,6 +4758,7 @@
       color:white;background:var(--picked);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent)
     }
     .quote-line[aria-pressed=true] small{color:var(--accent)}
+    .quote-line[aria-pressed=true] span{color:white;text-shadow:0 0 .25em #ffffff38,0 0 .75em #ffffff4d}
     .quote-line[aria-pressed=true] i{color:var(--accent-label);background:var(--accent);box-shadow:none}
     .quote-tip{font-size:11.8px;line-height:1.3;color:var(--muted);margin:8px 1px 0}
     .quote-style{margin-top:16px}
@@ -4699,19 +4787,19 @@
     .quote-actions:has(.quote-send[hidden]) .quote-text,.quote-message{grid-column:1/-1}
     .quote-message{font-size:12px;color:var(--accent);text-align:center}
     :host([data-view-theme=blou]) .quote-layer{
-      --quote-font:var(--mono-font);--paper:#0b0b0e;--tray:#000;--line:#1a1a20;--hover:#292931;
+      --paper:#0b0b0e;--tray:#000;--line:#1a1a20;--hover:#292931;
       --accent:white;--accent-label:#0d0d10;--picked:#353540;--dialog-r:22px;--muted:#b5b5c2
     }
     :host([data-view-theme=blou]) .quote-sample{background:radial-gradient(ellipse at 50% 30%,#222230,#060608)}
     :host([data-view-theme=blou]) .quote-style [aria-pressed=true]{background:#fff;color:#121215}
     :host([data-view-theme=apple]) .quote-layer{
-      --quote-font:var(--glass-font);--paper:var(--water);--tray:#051a2b96;--line:#bedfff12;--hover:#b6dcff25;
-      --picked:#81c9ff30;--accent:#bde9ff;--accent-label:var(--deep-ink);--dialog-r:32px;--item-r:15px;--muted:var(--ice-muted)
+      --paper:var(--water);--tray:var(--glass-tray);--line:#ffffff12;--hover:var(--glass-wash);
+      --picked:var(--glass-wash);--accent:var(--ice);--accent-label:var(--deep-ink);--dialog-r:32px;--item-r:15px;--muted:var(--ice-muted)
     }
-    :host([data-view-theme=apple]) .quote-layer::backdrop{background:#010d198c;backdrop-filter:blur(22px) saturate(1.25)}
+    :host([data-view-theme=apple]) .quote-layer::backdrop{background:#0505058c;backdrop-filter:blur(22px) saturate(1.1)}
     :host([data-view-theme=apple]) .quote-window{box-shadow:var(--glass-edge),0 25px 80px #0006}
     :host([data-view-theme=apple]) .quote-sample{
-      background:radial-gradient(ellipse at top left,#bceaff2f,transparent 64%),linear-gradient(142deg,#0e3b5530,#021b326e)
+      background:radial-gradient(ellipse at top left,var(--glass-wash),transparent 64%),linear-gradient(142deg,#14141430,#0909096e)
     }
     :host([data-view-theme=apple]) .quote-window :is(.quote-close,.quote-save,.quote-style button){
       background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:22px
@@ -4774,8 +4862,270 @@
     @media(max-width:365px){.quote-style>.quote-style-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-height:360px){.quote-window{overflow-y:auto}.quote-editor{display:flex;flex-direction:column;min-height:max-content}.quote-body{overflow:visible}}
     @media(prefers-reduced-transparency:reduce){
-      :host([data-view-theme=apple]) .quote-layer{--paper:#112c42}
+      :host([data-view-theme=apple]) .quote-layer{--paper:var(--glass-wall)}
       .quote-layer::backdrop,:host([data-view-theme=apple]) .quote-layer::backdrop{background:#06060be8;backdrop-filter:none}
+    }
+    /* Album tones are available independently of the two fixed theme palettes.
+       The cover, lyric ink, light on the playback dot and snow stay untouched. */
+    .album-light{display:none}
+    :host(.wide.album-hue:not(.service,.video-zoom)) section>.album-light{
+      display:block;position:absolute;inset:0;pointer-events:none;z-index:-1;
+      background-color:var(--album-accent,var(--cover-signal,#aaa1e6));
+      mask-image:radial-gradient(ellipse 91% 122% at 4% 4%,#0005,transparent 88%),
+        radial-gradient(ellipse 70% 89% at 95% 97%,#0003,transparent 97%),
+        linear-gradient(#0001,#0001);
+      opacity:calc(.84 * var(--album-lift,.7));transition:background-color .7s ease,opacity .52s ease
+    }
+    :host(.wide.album-hue:not(.service,.video-zoom)) section::after{
+      opacity:max(var(--shade-level),var(--album-dim,0))
+    }
+    :host(.wide.album-hue[data-view-theme=blou]:not(.service,.video-zoom)) section>.theme-light{
+      background:linear-gradient(142deg,#070707a8,#060606cf 62%,#080808c0)
+    }
+    :host(.wide.album-hue[data-view-theme=blou]:not(.service,.video-zoom)) section>.album-light{opacity:calc(.72 * var(--album-lift,.74))}
+    :host(.wide.album-hue:not(.service,.video-zoom)) section>.bg[hidden]~.album-light{opacity:1}
+    .theme-flow-setting{margin-top:6px;border-top:1px solid #ffffff18}
+    .flow-colors{display:grid;gap:7px;padding-top:5px}
+    .flow-row,.flow-caption,.flow-options{display:flex;align-items:center}
+    .flow-row{justify-content:space-between;gap:12px;min-width:0}
+    .flow-caption{align-items:flex-start;flex-direction:column;gap:2px;line-height:1.3}
+    .flow-caption b{font-size:12.5px;font-weight:620}
+    .flow-current{font-size:11.5px;font-weight:500;color:#ffffffad;font-variant-numeric:tabular-nums}
+    .flow-options{
+      flex:0 1 288px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;
+      min-width:0;gap:3px;padding:4px 6px;border-radius:22px;background:#05060950
+    }
+    :host([data-interface=blou]) .flow-options{background:#000;border-radius:14px}
+    :host([data-interface=apple]) .flow-options{background:var(--glass-tray);box-shadow:inset 0 0 0 1px #ffffff0e}
+    .drawer .flow-options :is(button,.flow-custom){
+      position:relative;isolation:isolate;height:32px;min-width:0;padding:0;display:grid;place-items:center;
+      border-radius:50%;color:white;background:none;box-shadow:none;cursor:pointer
+    }
+    .flow-options :is(button,.flow-custom)::before,.flow-options :is(button,.flow-custom)::after{
+      content:"";position:absolute;width:23px;max-width:83%;aspect-ratio:1;z-index:-1;border-radius:50%;
+      background:var(--dot,var(--sample));box-shadow:inset 0 0 0 1px #ffffff4a,0 2px 4px #0003
+    }
+    .flow-options :is(button,.flow-custom)::after{
+      background:none;box-shadow:0 0 0 1.5px white;opacity:0;transform:scale(.9)
+    }
+    .flow-options [data-flow-tone=silver]{--dot:linear-gradient(140deg,#8290a4,#d2deeb 40%,#6e8197 77%,#98adc6)}
+    .drawer .flow-options button.flow-album{
+      display:flex;align-items:center;justify-content:center;gap:4px;padding-inline:8px;
+      border-radius:999px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff1c;
+      font-size:11.5px;font-weight:600;line-height:1.2
+    }
+    .flow-options button.flow-album::before,.flow-options button.flow-album::after{display:none}
+    .drawer .flow-options .flow-album svg{color:var(--album-accent,#fff)}
+    .drawer .flow-options .flow-album:is(:hover,[aria-pressed=true]){
+      background:color-mix(in srgb,var(--album-accent,#fff) 18%,#121212);
+      box-shadow:inset 0 0 0 1.5px var(--album-accent,#fff)
+    }
+    .drawer .flow-options .flow-album[aria-pressed=true]:hover{filter:brightness(1.12)}
+    @container theme-picker (max-width:252px){
+      .drawer .flow-options .flow-album svg{display:none}
+      .drawer .flow-options button.flow-album{font-size:10.5px;padding-inline:6px}
+    }
+    .flow-options .flow-custom{--dot:conic-gradient(#e781a8,#e8c176,#4ac998,#569fe9,#9971ed,#e781a8)}
+    .flow-options svg{height:15px;width:15px;stroke-width:2.2;filter:drop-shadow(0 1px 2px #10132199)}
+    .flow-options [aria-pressed=true]::after,.flow-row[data-tone=custom] .flow-custom::after{opacity:1;transform:scale(1.22)}
+    .flow-options .flow-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
+    .drawer .flow-options button:focus-visible,.flow-custom:has(:focus-visible){outline:2px solid var(--green);outline-offset:1px}
+    .blou-pattern{display:flex;align-items:center;justify-content:space-between;margin-top:9px;gap:10px}
+    .blou-pattern>b{font-weight:620;font-size:12.5px}
+    .pattern-options{
+      flex:0 1 284px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;gap:2px;
+      background:#0007;border-radius:13px
+    }
+    .drawer .pattern-options button{
+      min-height:34px;min-width:0;gap:5px;border-radius:10px;font-size:11.5px;font-weight:590;
+      color:#e7e9f0;line-height:1.2;overflow-wrap:anywhere
+    }
+    .pattern-options button svg{flex:none;width:15px;height:15px;stroke-width:1.75}
+    .drawer .pattern-options button[aria-pressed=true]:enabled{color:#090a0d;background:white}
+    :host([data-interface=apple]) .drawer .pattern-options button[aria-pressed=true]:enabled{
+      color:white;background:var(--glass-active);box-shadow:var(--ice-edge)
+    }
+    @container theme-picker (max-width:410px){
+      .blou-pattern{flex-direction:column;align-items:stretch;gap:6px}
+      .pattern-options{flex:none}
+    }
+    @container theme-picker (max-width:272px){
+      .drawer .pattern-options button{flex-direction:column;font-size:10.5px;gap:3px;padding:4px 1px}
+    }
+    @media(prefers-reduced-motion:no-preference){
+      :host(:not(.calm)) .flow-options :is(button,.flow-custom)::after{transition:opacity .15s,transform .22s ease-out}
+      :host(:not(.calm)) .flow-options :is(button,.flow-custom)::before{transition:transform .18s ease}
+      :host(:not(.calm)) .flow-options :is(button,.flow-custom):hover::before{transform:scale(1.08)}
+    }
+    @container theme-picker (max-width:390px){
+      .flow-row{flex-direction:column;align-items:stretch;gap:4px}
+      .flow-caption{flex-direction:row;align-items:center;justify-content:space-between}
+      .flow-options{flex:none;gap:1px;padding-inline:4px}
+    }
+    @container theme-picker (min-width:540px){
+      .flow-colors{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-top:1px}
+      .flow-row{flex-direction:column;align-items:stretch;gap:5px}
+      .flow-caption{flex-direction:row;align-items:center;justify-content:space-between;padding-inline:3px}
+      .flow-options{flex:none}
+      .blou-pattern{margin-top:8px}
+      .blou-pattern .pattern-options{flex-basis:calc(50% - 10px)}
+      .sheet:has(.blou-pattern:not([hidden])) .editor-placement{margin-top:8px}
+      .sheet:has(.blou-pattern:not([hidden])) .area-themes{margin-top:8px;padding-top:6px}
+      .sheet:has(.blou-pattern:not([hidden])) .area-theme+.area-theme{margin-top:3px}
+      .sheet:has(.blou-pattern:not([hidden])) .area-options button{min-height:26px}
+      .sheet:has(.blou-pattern:not([hidden])) .theme-flow-setting{margin-top:5px;min-height:37px}
+    }
+
+    /* Theme of the visible surface can be pinned independently from the editor.
+       Match in monochrome first, then tint. Never let saturated artwork bleed
+       through the top/bottom lights or the translucent settings backdrop. */
+    :host([data-view-theme=apple]),:host([data-interface=apple]) .scrim{
+      --flow-tone:var(--apple-tone,#fff);--flow-ink:var(--apple-ink,#fff)
+    }
+    :host([data-view-theme=blou]),:host([data-interface=blou]) .scrim{
+      --flow-tone:var(--blou-tone,#a4b0c0);--flow-ink:var(--blou-ink,#d4deed)
+    }
+    :host(.wide.album-hue:not([data-view-tone=album],.service,.video-zoom)) section>.bg{
+      filter:grayscale(1) blur(var(--art-blur)) brightness(.68)
+    }
+    :host(.wide.album-hue:not([data-view-tone=album],.service,.video-zoom)) section>.album-light{
+      background-color:var(--flow-tone);transition:opacity .52s ease
+    }
+    :host(.wide.album-hue:not([data-view-tone=album],.service,.video-zoom)) section{
+      background:color-mix(in srgb,var(--flow-tone) 13%,#06070b)
+    }
+    :host(.wide.album-hue[data-view-theme=apple]:not([data-view-tone=album],.service,.video-zoom)) .theme-light,
+    :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{
+      background:
+        radial-gradient(ellipse 84% 94% at 92% -20%,color-mix(in srgb,var(--flow-tone) 23%,transparent),transparent 77%),
+        radial-gradient(ellipse 72% 86% at 6% 115%,color-mix(in srgb,var(--flow-tone) 19%,transparent),transparent 80%),
+        linear-gradient(135deg,color-mix(in srgb,var(--flow-tone) 14%,#0b0b0bc9),#0a0a0aaf 55%,color-mix(in srgb,var(--flow-tone) 12%,#090909cd))
+    }
+    :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{
+      background-color:#0a0a0a;backdrop-filter:none
+    }
+    @media not (prefers-reduced-transparency:reduce){
+      :host(.wide[data-interface=apple][data-editor-position=side]) .drawer{
+        backdrop-filter:blur(18px) grayscale(1)
+      }
+    }
+    /* In narrow Spotify windows the compact header starts at 64px and the
+       dock fills the width. Start the glass below the native buttons but above
+       the artwork, leaving clearance for the rounded top corner. */
+    @media(max-width:640px){
+      :host(.wide.track-top[data-interface=apple][data-editor-position=side]:not(:fullscreen)) .drawer{top:52px}
+    }
+    :host(.wide.album-hue[data-view-theme=blou]:not([data-view-tone=album],.service,.video-zoom)) .theme-light,
+    :host(.wide[data-interface=blou][data-editor-position=center]:not([data-editor-tone=album])) .scrim{
+      background:radial-gradient(ellipse 90% 64% at 50% 44%,color-mix(in srgb,var(--flow-tone) 13%,transparent),transparent 90%),#040508db
+    }
+    :host(.wide[data-interface=blou][data-editor-position=center]:not([data-editor-tone=album])) .scrim{
+      background-color:#030406;backdrop-filter:none
+    }
+    :host(.wide.album-hue[data-view-tone=black]:not(.service,.video-zoom)) section>.theme-light,
+    :host(.wide:is([data-interface=blou],[data-interface=apple])[data-editor-tone=black][data-editor-position=center]) .scrim{
+      background:#000
+    }
+    /* Compact views have a dedicated palette. Leave the blurred sleeve visible
+       through both themes, including while a music video is in the big player.
+       The accent comes from the original album, never from the custom indicator. */
+    :host(:not(.wide)[data-card=album]) section{
+      --card-hue:var(--album-accent,var(--cover-signal,#767b90));
+      --card-paint:linear-gradient(145deg,color-mix(in srgb,var(--card-hue) 45%,#111216),#111216)
+    }
+    :host(:not(.wide)[data-card=album]) section:before{
+      background:
+        radial-gradient(ellipse 110% 115% at 0 0,color-mix(in srgb,var(--card-hue) calc(31% * var(--album-lift,.7)),transparent),transparent 87%),
+        linear-gradient(145deg,#08080b35,#08080b96)
+    }
+    :host(:not(.wide)[data-card=album]) section>.theme-light{
+      background:linear-gradient(145deg,#fff1,transparent 38%,#0001)
+    }
+    [data-flow]{overflow:clip}
+    .silver-field{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    .silver-field[data-pattern=digits]{
+      height:90%;transform-origin:50% 0;transform:perspective(180vh) rotateX(27deg)
+    }
+    .theme-light>.silver-field{
+      --reading-zone:32%;
+      opacity:.45;
+      mask-image:radial-gradient(ellipse 42% 58% at var(--reading-zone) 48%,#0003 16%,#0005 58%,#000 103%)
+    }
+    :host(.player-left) .theme-light>.silver-field{--reading-zone:68%}
+    :host(:is(.track-top,.text-only)) .theme-light>.silver-field{
+      --reading-zone:50%;mask-image:radial-gradient(ellipse 62% 54% at center,#0003 17%,#0005 62%,#000 105%)
+    }
+    .scrim>.silver-field{opacity:.66}
+    .scrim>.silver-field[data-pattern=digits]{opacity:.47}
+    /* Protect lyric contrast without flattening the pinpoints outside the
+       current line. Keep the sky dark for the two high-contrast motifs. */
+    :host(.wide.album-hue[data-view-theme=blou]:is([data-blou-pattern=vortex],[data-blou-pattern=digits]):not([data-view-tone=album],.service,.video-zoom)) section>.album-light{
+      opacity:calc(.19 * var(--album-lift,.74))
+    }
+    :host(.wide.album-hue[data-view-theme=blou]:is([data-blou-pattern=vortex],[data-blou-pattern=digits]):not([data-view-tone=album],[data-view-tone=black],.service,.video-zoom)) section>.theme-light{
+      background:radial-gradient(ellipse at center,color-mix(in srgb,var(--flow-tone) 4%,#010103),#000)
+    }
+    .theme-light>.silver-field:is([data-pattern=vortex],[data-pattern=digits]){
+      opacity:.64;
+      mask-image:radial-gradient(ellipse 44% 55% at var(--reading-zone) 46%,#0002 22%,#0004 53%,#000 100%)
+    }
+    .theme-light>.silver-field[data-pattern=digits]{
+      opacity:.43;
+      mask-image:radial-gradient(ellipse 49% 58% at var(--reading-zone) 46%,#0002 36%,#0004 66%,#000 100%)
+    }
+    :host(:is(.track-top,.text-only)) .theme-light>.silver-field:is([data-pattern=vortex],[data-pattern=digits]){
+      mask-image:radial-gradient(ellipse 72% 54% at 50% 48%,#0002 22%,#0004 58%,#000 103%)
+    }
+    :host(.wide.editing[data-interface=blou][data-editor-tone=album][data-editor-position=center]) .scrim{
+      background:radial-gradient(ellipse at 45% 48%,color-mix(in srgb,var(--blou-tone) 10%,#050505),#040404 88%);backdrop-filter:none
+    }
+    :host(.wide[data-view-theme=apple][data-view-tone=album]) .theme-light{
+      background:radial-gradient(ellipse at 78% 0%,color-mix(in srgb,var(--apple-tone) 15%,transparent),transparent 63%),
+        linear-gradient(134deg,#11111150,#08080870 55%,#0a0a0a68)
+    }
+    .theme-light[data-flow=apple]::before,.theme-light[data-flow=apple]::after{opacity:.65}
+    /* Use the same light at rest and in motion, including during a palette change. */
+    :host(.wide[data-view-theme=apple]:not(.service,.video-zoom)) .theme-light,
+    :host(.wide[data-interface=apple][data-editor-position=center]) .scrim{
+      --glint:color-mix(in srgb,var(--flow-ink) 43%,transparent);
+      --echo:color-mix(in srgb,var(--flow-ink) 21%,transparent);
+      --mist:color-mix(in srgb,var(--flow-ink) 9%,transparent);
+      --edge:color-mix(in srgb,var(--flow-ink) 5%,transparent)
+    }
+    :host(.wide[data-interface=apple][data-editor-position=center]) .scrim:before{
+      background:
+        radial-gradient(ellipse 51% 171% at 62% -43%,transparent 58%,var(--mist) 66%,var(--echo) 67%,var(--edge) 68%,transparent 74%),
+        radial-gradient(ellipse 61% 171% at 84% -33%,transparent 64%,var(--edge) 69%,var(--echo) 77%,var(--glint) 78%,var(--mist) 79%,transparent 86%)
+    }
+    @media(prefers-reduced-motion:no-preference){
+      :host(.wide.album-hue:not(.calm,.service,.video-zoom)) section::after{transition:opacity .55s ease}
+      :host(.wide:not(.calm)) [data-flow=apple]::before,
+      :host(.wide:not(.calm)) [data-flow=apple]::after{
+        content:"";position:absolute;inset:0;pointer-events:none;transform-origin:center;
+        animation:drp-tide 13s ease-in-out -3s infinite alternate
+      }
+      :host(.wide:not(.calm)) .theme-light[data-flow=apple]::before{
+        background:
+          radial-gradient(ellipse 88% 142% at 100% -36%,transparent 72%,var(--mist) 80%,var(--glint) 80.35%,var(--mist) 80.55%,transparent 88%),
+          radial-gradient(ellipse 86% 129% at 108% -35%,transparent 71%,var(--mist) 78%,var(--echo) 79%,var(--edge) 80%,transparent 89%)
+      }
+      :host(.wide:not(.calm)) [data-flow=apple]::after{
+        background:
+          radial-gradient(ellipse 81% 145% at -18% 153%,transparent 66%,var(--mist) 72%,var(--glint) 72.42%,var(--mist) 72.68%,var(--edge) 76%,transparent 84%),
+          radial-gradient(ellipse 80% 145% at -15% 157%,transparent 72%,var(--mist) 79%,var(--echo) 79.6%,var(--edge) 80.2%,transparent 87%),
+          radial-gradient(ellipse at 5% 83%,var(--mist),transparent 46%);
+        animation:drp-lagoon 16s ease-in-out -8s infinite alternate
+      }
+    }
+    @keyframes drp-tide{
+      0%{transform:translate3d(-7%,-6%,0) rotate(-8deg) skewX(14deg) scale(1.48)}
+      53%{transform:translate3d(4%,7%,0) rotate(3deg) skewX(5deg) scale(1.36)}
+      100%{transform:translate3d(7%,-3%,0) rotate(10deg) skewX(-6deg) scale(1.48)}
+    }
+    @keyframes drp-lagoon{
+      0%{transform:translate3d(-9%,4%,0) rotate(7deg) scale(1.44)}
+      48%{transform:translate3d(7%,-4%,0) rotate(-4deg) scale(1.36)}
+      100%{transform:translate3d(4%,8%,0) rotate(-11deg) scale(1.52)}
     }
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>
@@ -4801,6 +5151,7 @@
       <img class="bg" alt="" hidden>
       <div class="tint"></div>
       <div class="theme-light" aria-hidden="true"></div>
+      <div class="album-light" aria-hidden="true"></div>
       <div class="winter" hidden aria-hidden="true"><canvas class="flakes"></canvas>${snowScene}</div>
       <header>
         <div class="identity">
@@ -4982,7 +5333,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|editor-position|area-themes|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -5029,7 +5380,8 @@
           // A full store must not turn a successful save into a failed edit.
           read(()=>keepPreference(key,value));
         }
-        q('.storage-warning').hidden=true;
+        const warning=q('.storage-warning');
+        if(!warning.hidden)warning.hidden=true;
         return true;
       }catch{
         q('.storage-warning').textContent='Spotify не смог сохранить изменения на этом устройстве.';
@@ -5061,28 +5413,155 @@
       if(typeof theme==='string'&&Object.hasOwn(editorPositions,theme))areaThemes[area]=theme;
     }
     const themeFor=area=>areaThemes[area]==='auto'?interfaceTheme:areaThemes[area];
+    const flowKey=id+':theme-flow:v1',flowSwitch=q('.theme-flow-switch');
+    const patternKey=id+':blou-pattern:v1',patternButtons=all('[data-blou-pattern]');
+    const savedPattern=localRead(patternKey);
+    let blouPattern=Object.hasOwn(blouPatterns,savedPattern)?savedPattern:'waves';
+    function markPattern(){
+      setThemeAttr(host,'data-blou-pattern',blouPattern);
+      for(const b of patternButtons)setThemeAttr(b,'aria-pressed',String(b.dataset.blouPattern===blouPattern));
+    }
+    markPattern();
+    for(const b of patternButtons)b.onclick=()=>{
+      if(blouPattern===b.dataset.blouPattern)return;
+      blouPattern=b.dataset.blouPattern;
+      markPattern();
+      localWrite(patternKey,blouPattern==='waves'?null:blouPattern);
+      wakePaint();
+    };
+    let flowEnabled=localRead(flowKey)!=='off';
+    flowSwitch.checked=flowEnabled;
+    flowSwitch.onchange=()=>{
+      flowEnabled=flowSwitch.checked;
+      localWrite(flowKey,flowEnabled?null:'off');
+      wakePaint();
+    };
+    // A pinned screen reads its own theme, including while the settings use a
+    // different palette. Store only validated preset names or six-digit RGB.
+    const toneKey=id+':theme-tones:v1',savedTones=read(()=>JSON.parse(localRead(toneKey)));
+    const flowChoice={...flowDefaults},flowInk={},toneButtons=all('[data-flow-tone]');
+    const validTone=s=>typeof s==='string'&&(Object.hasOwn(flowTones,s)||/^#[a-f\d]{6}$/i.test(s));
+    // Cover sampling is revision-checked by updateCoverSignal. Reuse that result
+    // for both CSS and canvas, regardless of a hand-picked indicator colour.
+    let albumTone='#d3d5da';
+    function setAlbumTone(hue='#d3d5da'){
+      if(hue===albumTone)return;
+      albumTone=hue;
+      for(const name of Object.keys(flowDefaults))if(flowChoice[name]==='album')syncTone(name);
+    }
+    function setThemeAttr(el,key,value){
+      if(el.getAttribute(key)!==value)el.setAttribute(key,value);
+    }
+    function customInk(tone){
+      // Keep the hue when lifting a dark line off a black background.
+      const rgb=tone.slice(1).match(/../g).map(v=>parseInt(v,16)),peak=Math.max(...rgb);
+      return peak<112?'#'+rgb.map(v=>(v+112-peak).toString(16).padStart(2,'0')).join(''):tone;
+    }
+    function syncTone(name){
+      const value=flowChoice[name],custom=value.startsWith('#');
+      const [title,tone,ink]=value==='album'?[flowTones.album[0],albumTone,albumTone]:
+        custom?[value.toUpperCase(),value,value]:flowTones[value];
+      flowInk[name]=custom?customInk(tone):ink;
+      host.style.setProperty('--'+name+'-tone',tone);
+      host.style.setProperty('--'+name+'-ink',flowInk[name]);
+      const row=q('[data-flow-row='+name+']'),picker=q('[data-flow-custom='+name+']');
+      if(picker.value!==tone)picker.value=tone;
+      if(custom)picker.parentElement.style.setProperty('--dot',tone);
+      else picker.parentElement?.style.removeProperty('--dot');
+      // Artwork changes the effective tint only. Do not rewrite the translated
+      // live region or announce the same preset on every track.
+      const current=q('[data-flow-row='+name+'] .flow-current');
+      if(current.getAttribute('data-value')===value)return;
+      current.setAttribute('data-value',value);current.textContent=title;
+      setThemeAttr(row,'data-tone',custom?'custom':value);
+      for(const b of toneButtons)if(b.dataset.flowTheme===name)setThemeAttr(b,'aria-pressed',String(b.dataset.flowTone===value));
+    }
+    // The native colour dialog can send a whole stream of input events before
+    // Spotify has drawn a single frame. Only paint the latest value per theme.
+    const pendingTones=new Set();
+    let toneFrame=0,toneSave=0,tintedLayer=null;
+    function previewTones(){
+      // Inherited host properties would invalidate every row, control and
+      // font sample during a drag. Tint only the visible light and the swatch.
+      toneFrame=0;
+      const centered=editing&&editorPositions[interfaceTheme]==='center';
+      for(const name of pendingTones){
+        const value=flowChoice[name];
+        flowInk[name]=customInk(value);
+        q('[data-flow-custom='+name+']').parentElement.style.setProperty('--dot',value);
+        if(name!==(centered?interfaceTheme:themeFor('player')))continue;
+        tintedLayer=centered?q('.scrim'):q('.theme-light');
+        tintedLayer.style.setProperty('--flow-tone',value);
+        tintedLayer.style.setProperty('--flow-ink',flowInk[name]);
+      }
+      if(liveMode)previewTone(themeFor(liveMode==='panel'?'player':liveMode));
+    }
+    function commitTones(){
+      if(!pendingTones.size)return;
+      if(toneFrame){cancelAnimationFrame(toneFrame);toneFrame=0;}
+      if(toneSave){clearTimeout(toneSave);toneSave=0;}
+      if(tintedLayer){
+        tintedLayer.style.removeProperty('--flow-tone');
+        tintedLayer.style.removeProperty('--flow-ink');
+        tintedLayer=null;
+      }
+      for(const name of pendingTones)syncTone(name);
+      pendingTones.clear();
+      syncViewTheme();
+      // The preview inherits the ink. Updating its tint must not measure or
+      // rebuild the transport, especially while the user drags the colour picker.
+      if(liveMode)previewTone(themeFor(liveMode==='panel'?'player':liveMode));
+      localWrite(toneKey,Object.keys(flowDefaults).every(k=>flowChoice[k]===flowDefaults[k])?null:JSON.stringify(flowChoice));
+    }
+    function chooseTone(name,value,dragging=false){
+      if(!Object.hasOwn(flowDefaults,name)||!validTone(value)||flowChoice[name]===value)return;
+      flowChoice[name]=value;pendingTones.add(name);
+      if(!dragging){commitTones();return;}
+      if(!toneFrame)toneFrame=requestAnimationFrame(previewTones);
+      if(toneSave)clearTimeout(toneSave);
+      // The picker may omit 'change'. Wait for an actual pause in the input
+      // stream, independent of the display's refresh rate.
+      toneSave=setTimeout(commitTones,150);
+    }
+    for(const name of Object.keys(flowDefaults)){
+      if(validTone(savedTones?.[name]))flowChoice[name]=savedTones[name];
+      syncTone(name);
+    }
+    for(const b of toneButtons)b.onclick=()=>chooseTone(b.dataset.flowTheme,b.dataset.flowTone);
+    for(const picker of all('[data-flow-custom]')){
+      picker.oninput=()=>chooseTone(picker.dataset.flowCustom,picker.value,true);
+      picker.onchange=()=>{chooseTone(picker.dataset.flowCustom,picker.value);commitTones();};
+      picker.onblur=commitTones;
+    }
     function syncViewTheme(){
       const area=wide?'player':host.classList.contains?.('mini')?'mini':'card';
-      host.setAttribute('data-view-theme',themeFor(area));
+      const theme=themeFor(area);
+      setThemeAttr(host,'data-view-theme',theme);
+      setThemeAttr(host,'data-view-tone',flowChoice[theme]||'album');
+      setThemeAttr(host,'data-editor-tone',flowChoice[interfaceTheme]||'album');
     }
     function paintInterface(){
-      host.setAttribute('data-interface',interfaceTheme);
+      setThemeAttr(host,'data-interface',interfaceTheme);
       syncViewTheme();
       const placement=editorPositions[interfaceTheme];
-      host.setAttribute('data-editor-position',placement);
-      for(const option of interfaceOptions)option.setAttribute('aria-pressed',String(option.dataset.interfaceTheme===interfaceTheme));
-      for(const option of positionOptions)option.setAttribute('aria-pressed',String(option.dataset.positionChoice===placement));
-      for(const option of areaButtons)option.setAttribute('aria-pressed',String(option.dataset.areaTheme===areaThemes[option.dataset.area]));
+      q('.theme-flow-setting').hidden=interfaceTheme==='default'&&themeFor('player')==='default';
+      q('.flow-colors').hidden=interfaceTheme==='default'&&Object.keys(areaThemes).every(k=>themeFor(k)==='default');
+      q('.blou-pattern').hidden=interfaceTheme!=='blou'&&themeFor('player')!=='blou';
+      setThemeAttr(host,'data-editor-position',placement);
+      for(const option of interfaceOptions)setThemeAttr(option,'aria-pressed',String(option.dataset.interfaceTheme===interfaceTheme));
+      for(const option of positionOptions)setThemeAttr(option,'aria-pressed',String(option.dataset.positionChoice===placement));
+      for(const option of areaButtons)setThemeAttr(option,'aria-pressed',String(option.dataset.areaTheme===areaThemes[option.dataset.area]));
       areaLink.hidden=Object.values(areaThemes).every(v=>v==='auto');
     }
     paintInterface();
     function saveAreas(area){
+      commitTones();
       paintInterface();
       localWrite(areaKey,areaLink.hidden?null:JSON.stringify(areaThemes));
       if(liveMode){
         const mode=area==='player'?'panel':area;
         if(mode&&mode!==liveMode)openPreview(mode);
-        else paintPreview(performance.now(),true);
+        else previewTime=0;
       }
     }
     for(const option of areaButtons)option.onclick=()=>{
@@ -5123,19 +5602,24 @@
     for(const option of interfaceOptions)option.onclick=()=>{
       const name=option.dataset.interfaceTheme;
       if(name===interfaceTheme)return;
+      commitTones();
       const from=!quiet()&&editorPositions[name]!==editorPositions[interfaceTheme]?editorBounds():null;
       stopPageEffects();stopSelection();
       interfaceTheme=name;paintInterface();
       localWrite(interfaceKey,name);
       together.syncTheme();
       if(toast)toast.setAttribute('data-interface',name);
-      if(!designBar.hidden)jumpDesign('gallery');
-      if(liveMode)paintPreview(performance.now(),true);
+      // A colour scheme doesn't change the active section. Preserve the user's
+      // scroll and let the existing paint loop fit the preview once per frame.
+      if(!designBar.hidden&&designScroll.dataset.designPart!=='gallery')jumpDesign('gallery');
+      if(liveMode)previewTime=0;
+      wakePaint();
       animateEditorMove(from);
     };
     for(const option of positionOptions)option.onclick=()=>{
       const value=option.dataset.positionChoice;
       if(value===editorPositions[interfaceTheme])return;
+      commitTones();
       const from=quiet()?null:editorBounds();
       stopPageEffects();stopSelection();
       editorPositions[interfaceTheme]=value;
@@ -5479,6 +5963,8 @@
         showArt(artCandidates);
       };
       coverSignal=defaultSignal;syncSignal();
+      setAlbumTone();
+      for(const key of ['album-accent','album-dim','album-lift'])host.style.removeProperty('--'+key);
       images[0].onerror=()=>{if(images[0].getAttribute('src')===url)failed();};
       images[0].onload=()=>{
         if(!currentArt()||!url||images[0].getAttribute('src')!==url)return;
@@ -5529,7 +6015,7 @@
       prop('align',look.align);prop('origin',aligns[look.align][1]);
       styleStage();
       applyStudio(prop);styleWords();lyricShare.hint();
-      for(const [cls,value] of Object.entries({flat:!look.backdrop,breathe:look.breathe,calm:look.calm,'no-sweep':!look.sweep}))host.classList.toggle(cls,value);
+      for(const [cls,value] of Object.entries({flat:!look.backdrop,breathe:look.breathe,calm:look.calm,'no-sweep':!look.sweep,'instant-lines':!look.lineMotion}))host.classList.toggle(cls,value);
       if(quiet())stopPageEffects();
       if(editing)syncPrefs();
       layout();
@@ -5641,6 +6127,7 @@
       }
       if(editing&&(k.startsWith('card')||k==='indicatorColor'))offerPreview('card');
       if(editing&&k==='barColor')offerPreview('panel');
+      if(Object.hasOwn(paintLabels,k)){repaintStudioColor(k);return;}
       if(wordOptions.has(k)){
         const finish=k==='wordMotion'?slideSelection(k):null;
         look[k]=overrides[k]??defaults[k];
@@ -5671,6 +6158,13 @@
     q('.relocate').onclick=()=>{if(!compact.matches&&!trackTop){moveTo(!left);syncPrefs();}};
     const designBar=q('.design-links'),designScroll=q('.drawer-scroll'),designAnchors=all('[data-jump]');
     let designTargets=[],designWidth=0,designOffset=0;
+    // scrollTop is in layout pixels. Viewport rectangles are temporarily scaled
+    // while the dialog opens, moves or switches themes, especially in blou.
+    function designTop(el){
+      let top=0;
+      for(;el&&el!==designScroll;el=el.offsetParent)top+=el.offsetTop;
+      return top;
+    }
     function markDesignPart(part){
       if(designScroll.dataset.designPart===part)return;
       if(designScroll.dataset.designPart==='motion'){
@@ -5688,9 +6182,11 @@
     function jumpDesign(part,offset=0){
       const target=designTargets.find(v=>v.key===part)?.el;
       if(!target)return;
+      // Resolve deferred sections before measuring a destination beyond them.
+      if(part!=='gallery'&&designScroll.dataset.designPart==='gallery')delete designScroll.dataset.designPart;
       designWidth=designScroll.clientWidth;designOffset=offset;
       const inset=part==='motion'?0:14;
-      designScroll.scrollTop+=target.getBoundingClientRect().top-designScroll.getBoundingClientRect().top-inset+offset;
+      designScroll.scrollTop=designTop(target)-inset+offset;
       markDesignPart(part);
     }
     function resizeDesign(){
@@ -5717,10 +6213,10 @@
     }
     designScroll.onscroll=()=>{
       if(!editing||designBar.hidden||!designTargets.length||resizeDesign())return;
-      const y=designScroll.getBoundingClientRect().top;
+      const y=designScroll.scrollTop;
       let part='gallery';
       for(const {key,el} of designTargets){
-        const delta=el.getBoundingClientRect().top-y;
+        const delta=designTop(el)-y;
         if(delta>28)break;
         designOffset=Math.max(0,(key==='motion'?0:14)-delta);
         part=key;
@@ -5742,6 +6238,7 @@
       }
       designBar.hidden=!design||!!search;
       designTargets=[];delete designScroll.dataset.designPart;
+      if(!designBar.hidden&&name==='gallery')markDesignPart('gallery');
       motionPanels(!!search);
       confirmErase(false);
       if(name==='stats'||search)renderListening();
@@ -5819,17 +6316,20 @@
     }
     function showEditor(on){
       if(!wide||on===editing)return;
+      if(!on)commitTones();
       closeOptions();finishSlide();
       if(on){closeVideoMenu();releaseSurface();}
       editing=on;
+      wakeControls();
       wakePaint();
       host.classList.toggle('editing',on);
       edit.setAttribute('aria-expanded',String(on));
-      drawer.inert=!on;
       if(on){
         syncPrefs();syncTrack();find.value='';selectPage(tab,false);
+        drawer.inert=false;
         q('.dismiss').focus({preventScroll:true});
       }else{
+        drawer.inert=true;
         closePreview();stopPageEffects();stopPreview();stopSelection();trimTypeSamples();
         edit.focus({preventScroll:true});
       }
@@ -5844,6 +6344,11 @@
     };
     edit.onclick=()=>showEditor(true);
     q('.dismiss').onclick=q('.scrim').onclick=()=>showEditor(false);
+    // Outside the docked editor the three visible transport buttons have
+    // native hit targets. The rest of the stage is a click-away surface.
+    q('section').addEventListener('click',e=>{
+      if(editing&&editorPositions[interfaceTheme]==='side'&&e.target===e.currentTarget)showEditor(false);
+    });
     let beforeSearch=null;
     find.oninput=()=>{
       if(!designBar.hidden&&find.value.trim())beforeSearch={part:designScroll.dataset.designPart,offset:designOffset};
@@ -6097,6 +6602,17 @@
   "Сбоку": "Side",
   "Карточка Spotify": "Spotify card",
   "Темы экранов": "Themes by view",
+  "Анимация фона темы": "Animated theme background",
+  "Фон Apple": "Apple background",
+  "Фон blou": "blou background",
+  "Эффект blou": "blou effect",
+  "Волны": "Waves",
+  "Вихрь": "Vortex",
+  "Цифры": "Digits",
+  "Серебристый": "Silver",
+  "Белый": "White",
+  "Лёд": "Ice",
+  "По обложке": "Match cover",
   "Связать все": "Link all",
   "Общая": "Linked",
   "Использовать тему настроек": "Use the settings theme",
@@ -6919,6 +7435,17 @@
   "Сбоку": "Lateral",
   "Карточка Spotify": "Cartão do Spotify",
   "Темы экранов": "Temas por tela",
+  "Анимация фона темы": "Fundo animado do tema",
+  "Фон Apple": "Fundo Apple",
+  "Фон blou": "Fundo blou",
+  "Эффект blou": "Efeito blou",
+  "Волны": "Ondas",
+  "Вихрь": "Vórtice",
+  "Цифры": "Dígitos",
+  "Серебристый": "Prata",
+  "Белый": "Branco",
+  "Лёд": "Gelo",
+  "По обложке": "Usar a capa",
   "Связать все": "Vincular tudo",
   "Общая": "Geral",
   "Использовать тему настроек": "Usar o tema das configurações",
@@ -7804,6 +8331,17 @@
   "Сбоку": "サイド",
   "Карточка Spotify": "Spotify カード",
   "Темы экранов": "画面ごとのテーマ",
+  "Анимация фона темы": "テーマ背景のアニメーション",
+  "Фон Apple": "Apple の背景",
+  "Фон blou": "blou の背景",
+  "Эффект blou": "blou のエフェクト",
+  "Волны": "ウェーブ",
+  "Вихрь": "渦",
+  "Цифры": "数字",
+  "Серебристый": "シルバー",
+  "Белый": "ホワイト",
+  "Лёд": "アイスブルー",
+  "По обложке": "ジャケットに合わせる",
   "Связать все": "すべて連動",
   "Общая": "共通",
   "Использовать тему настроек": "設定画面のテーマを使用",
@@ -8924,7 +9462,7 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Новая тема Apple. Выбирай оформление каждого экрана и положение настроек.", "Делись строками песни в виде картинки или текста."], "en": ["New Apple theme. Choose a theme for each view and where settings open.", "Share selected lyrics as an image or text."], "pt": ["Novo tema Apple. Escolha o tema de cada tela e a posição das configurações.", "Compartilhe trechos da letra como imagem ou texto."], "ja": ["Apple テーマが登場。画面ごとのテーマと設定ウィンドウの位置を選べます。", "選んだ歌詞を画像やテキストでシェアできます。"]};
+    const installedNotes={"ru": ["Отдельные цвета фона Apple и blou. В blou теперь есть волны, вихрь и цифры.", "Меньше пустого места над первой строкой и мягкое свечение на карточках с текстом."], "en": ["Separate Apple and blou colors. Try Waves, Vortex or Digits in blou.", "Less space above the first line and a soft glow on shared lyrics."], "pt": ["Cores separadas para Apple e blou. Experimente ondas, vórtice ou números no blou.", "Menos espaço acima da primeira linha e um brilho suave nas letras compartilhadas."], "ja": ["Apple と blou の背景色を個別に設定できます。blou には波、渦、数字の3種類の背景があります。", "歌詞の先頭の余白を縮め、共有する歌詞に柔らかな光を加えました。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -10066,7 +10604,7 @@
       }
     }
     // Group similar pixels before choosing a hue. An average of all hues often turns grey.
-    function sampleSignal(img){
+    function sampleSignal(img,levels){
       const canvas=document.createElement('canvas');
       canvas.width=canvas.height=24;
       const ctx=canvas.getContext('2d');
@@ -10080,12 +10618,14 @@
         bin[0]+=r;bin[1]+=g;bin[2]+=b;bin[3]++;
         bins.set(key,bin);
       }
-      let best=0,rgb=null;
+      let best=0,rgb=null,total=0,light=0;
       for(const [rs,gs,bs,n] of bins.values()){
+        total+=n;light+=rs*.213+gs*.715+bs*.072;
         const color=[rs/n,gs/n,bs/n],hi=Math.max(...color),chroma=hi-Math.min(...color);
         const score=Math.sqrt(n)*(10+chroma)*(.35+hi/255);
         if(score>best){best=score;rgb=color;}
       }
+      if(levels&&total)levels.mean=light/total;
       return rgb;
     }
     function luminousSignal(rgb){
@@ -10097,6 +10637,7 @@
     }
     async function updateCoverSignal(url,revision){
       const valid=()=>!stopped&&revision===artRevision;
+      const levels={};
       let rgb;
       if(url&&window.Image)try{
         const probe=new window.Image();
@@ -10104,7 +10645,7 @@
         probe.src=url;
         await probe.decode();
         if(!valid())return;
-        rgb=sampleSignal(probe);
+        rgb=sampleSignal(probe,levels);
       }catch{} // Some CDN responses permit display only. Keep the actual cover untouched.
       if(!rgb&&valid()&&S.colorExtractor){
         const id=url.match(/\/image\/([a-f0-9]{40})(?:[?#]|$)/i)?.[1];
@@ -10122,6 +10663,18 @@
       }
       if(!rgb||!valid())return;
       coverSignal=luminousSignal(rgb);
+      // Near-black photos can contain strong colours even when the channel
+      // difference is too small to use for the tiny play indicator. Retain that
+      // hue for the backdrop. Genuine monochrome covers stay neutral.
+      const hi=Math.max(...rgb),chroma=hi-Math.min(...rgb);
+      const hue=hi>=5&&chroma>=3&&chroma/hi>.22?luminousSignal(rgb.map(c=>255*c/hi)):coverSignal;
+      host.style.setProperty('--album-accent',hue);
+      setAlbumTone(hue);
+      // Light covers need a darker wash behind white lyrics. Reuse the 24px
+      // sample rather than decoding art twice or reading it on every frame.
+      const mean=levels.mean??hi*.55;
+      host.style.setProperty('--album-dim',clamp((mean-117)/255,0,.49).toFixed(3));
+      host.style.setProperty('--album-lift',clamp(1.23-mean/185,.28,1).toFixed(3));
       syncSignal();
     }
     colorTrigger.onclick=()=>showPalette(palette.hidden);
@@ -10229,9 +10782,7 @@
     q('.stop').onclick=()=>{
       if(!wide||!safeItem())return;
       const p=player();
-      if(p?.isPlaying?.()){
-        if(p.pause)p.pause();else p.togglePlay?.();
-      }
+      requestPlayback('pause');
       drag=false;manual=0;p?.seek?.(0);layout();
     };
     function cancelStage(){
@@ -10369,25 +10920,33 @@
       }
       return 'polygon('+top.concat(bottom).join(',')+')';
     }
-    function applyStudio(prop){
-      arrangeControls();
-      renderStyleTools(prop);
+    function applyStudioColors(prop){
       const c=colorsOf(look),glow=c.lineGlowColor;
       for(const [k,v] of Object.entries(c))prop(k,v);
-      syncSignal();
-      prop('word-space',look.wordSpace/100+'em');prop('text-width',look.textWidth+'%');
-      prop('edge-fade',look.edgeFade+'%');prop('clock-scale',look.clockScale/100);
-      prop('rail-width',look.railWidth/100);prop('rail-gap',look.railGap/100);
-      prop('rail-pad',look.railPad+'px');prop('rail-radius',look.railRadius+'px');
-      prop('rail-opacity',look.railOpacity+'%');prop('rail-lift',look.railLift+'px');
       prop('ink',c.activeColor);prop('tone',c.topColor);prop('shade',c.baseColor);
       const tinted=look.topColor||look.baseColor||look.theme!=='album';
+      host.classList.toggle('album-hue',!tinted&&look.backdrop&&look.stage!=='mono');
       prop('strength',!tinted&&look.backdrop?0:look.theme==='black'?.99:look.backdrop?.81:1);
       const alpha=n=>Math.round(n*look.lineGlowPower/100).toString(16).padStart(2,'0');
       prop('halo',look.lineGlow&&look.lineGlowPower?'0 0 .45em '+glow+alpha(77)+',0 0 .18em '+glow+alpha(38):'none');
       // Timed lyrics stay neutral across themes unless the listener picked a color.
       prop('singing-color',look.activeColor||'#ffffff');
       prop('spark',c.wordGlowColor.slice(1).match(/../g).map(hex=>parseInt(hex,16)).join(','));
+      const [r,g,b]=c.accentColor.slice(1).match(/../g).map(v=>parseInt(v,16));
+      prop('button-ink',r*.299+g*.587+b*.114>141?'#101117':'#ffffff');
+      host.classList.toggle('accent-set',!!look.accentColor);
+      return c;
+    }
+    function applyStudio(prop){
+      arrangeControls();
+      renderStyleTools(prop);
+      applyStudioColors(prop);
+      syncSignal();
+      prop('word-space',look.wordSpace/100+'em');prop('text-width',look.textWidth+'%');
+      prop('edge-fade',look.edgeFade+'%');prop('clock-scale',look.clockScale/100);
+      prop('rail-width',look.railWidth/100);prop('rail-gap',look.railGap/100);
+      prop('rail-pad',look.railPad+'px');prop('rail-radius',look.railRadius+'px');
+      prop('rail-opacity',look.railOpacity+'%');prop('rail-lift',look.railLift+'px');
       prop('rest',look.restScale/100);prop('word-alpha',look.wordOpacity+'%');
       prop('shade-level',look.shadeDepth/100);
       prop('art-blur','clamp('+look.artBlur*.64+'px,'+look.artBlur*.08+'vw,'+look.artBlur*1.78+'px)');
@@ -10400,32 +10959,51 @@
       prop('bar-height',({wave:18,steps:11,tape:8,line:3,beam:5,dot:4,gradient:6,dots:7,needle:3,double:8,stripe:9,tiles:12,ruler:13,diamond:4,triple:12,horizon:7}[look.progress]*look.barSize/100)+'px');
       prop('letter-case',({upper:'uppercase',lower:'lowercase',normal:'none'})[look.letterCase]);
       prop('slant',look.italic?'italic':'normal');prop('cinema-leading',look.leading*.0112);
-      const [r,g,b]=c.accentColor.slice(1).match(/../g).map(v=>parseInt(v,16));
-      prop('button-ink',r*.299+g*.587+b*.114>141?'#101117':'#ffffff');
       for(const key of ['stage','rail','highlight','artShape'])host.setAttribute('data-'+key.toLowerCase(),look[key]);
       for(const flag of ['showArtist','showAlbum','showShuffle','showRepeat','showClock','showSound','cardFont','cardLens','minimalControls','idleProgress','ambientMotion','loadingLines'])
         host.classList.toggle(flag,look[flag]);
-      host.classList.toggle('accent-set',!!look.accentColor);
       loadFamily(look.face);
       if(wide)syncPanel();
     }
     function syncStudio(){
       syncStyleTools();
-      const colors=colorsOf(look);
-      for(const btn of all('[data-ink]'))btn.setAttribute('aria-pressed',String((btn.dataset.ink==='solid')===!!look.barColor));
       q('[data-choice="stage"][data-value="service"]').hidden=look.skin==='drp';
+      syncStudioColors(colorsOf(look));
+    }
+    function syncStudioColors(colors){
+      for(const btn of all('[data-ink]'))setThemeAttr(btn,'aria-pressed',String((btn.dataset.ink==='solid')===!!look.barColor));
       for(const {key,field,hex,reset} of studioFields){
         if(field.value!==colors[key])field.value=colors[key];
-        if(root.activeElement!==hex)hex.value=colors[key].toUpperCase();
-        reset.disabled=!look[key];
+        if(root.activeElement!==hex&&hex.value!==colors[key].toUpperCase())hex.value=colors[key].toUpperCase();
+        if(reset.disabled!==!look[key])reset.disabled=!look[key];
       }
       const same=settings=>Object.keys(defaults).every(k=>k==='calm'||k==='screenMotion'||(k==='customPanel'?JSON.stringify(look[k])===JSON.stringify(settings[k]??null):look[k]===(settings[k]??defaults[k])));
-      for(const button of designButtons)button.setAttribute('aria-pressed',String(same(gallery[button.dataset.design].settings)));
-      q('.profile-undo').hidden=!previousDesign;
+      for(const button of designButtons)setThemeAttr(button,'aria-pressed',String(same(gallery[button.dataset.design].settings)));
+      const undo=q('.profile-undo');
+      if(undo.hidden!==!previousDesign)undo.hidden=!previousDesign;
       for(const btn of all('[data-apply-profile]')){
         const entry=myDesigns[Number(btn.dataset.applyProfile)];
-        btn.setAttribute('aria-pressed',String(!!entry&&same(entry.settings)));
+        setThemeAttr(btn,'aria-pressed',String(!!entry&&same(entry.settings)));
       }
+    }
+    function repaintStudioColor(key){
+      // A colour edit cannot change line geometry, the font or the transport.
+      // Keep the actual buttons mounted through pointerdown → pointerup.
+      look[key]=overrides[key]??defaults[key];
+      if(key==='barColor'){
+        const prior=look.customPanel;
+        if(prior&&overrides.customPanel){
+          look.customPanel=overrides.customPanel;
+          if(shownPanel===prior)shownPanel=look.customPanel;
+          if(liveState?.panel===prior)liveState.panel=look.customPanel;
+        }
+        syncTrackInk();
+      }
+      const colors=applyStudioColors((k,v)=>host.style.setProperty('--'+k,String(v)));
+      if(key==='indicatorColor')syncSignal();
+      if(editing)syncStudioColors(colors);
+      if(liveMode==='panel')for(const flag of ['album-hue','accent-set','solid-track'])
+        liveSurface.classList.toggle(flag,host.classList.contains(flag));
     }
     for(const {key,field,hex,reset} of studioFields){
       field.oninput=()=>{if(/^#[\da-f]{6}$/i.test(field.value))adjust(key,field.value);};
@@ -13834,7 +14412,7 @@ h3{font-size:15px;margin:19px 0 10px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* The room runs in a separate shadow root, but follows the same local UI choice. */
-:host([data-interface=apple]){--green:#a1dcff;--quiet:#c1d6e6;font-family:-apple-system,"Segoe UI Variable Text","Segoe UI",sans-serif}
+:host([data-interface=apple]){--green:#a1dcff;--quiet:#c1d6e6}
 :host([data-interface=apple]) [role=dialog]{
   background:radial-gradient(ellipse at top left,#9edcff44,transparent 58%),linear-gradient(140deg,#143754ed,#09182bea);
   backdrop-filter:blur(26px) saturate(1.4);border:0;border-radius:28px;
@@ -13858,7 +14436,7 @@ h3{font-size:15px;margin:19px 0 10px}
   :host([data-interface=apple]) [role=dialog]{background:#112436;backdrop-filter:none}
 }
 :host([data-interface=apple].calm) *,:host([data-interface=apple].calm) *:before{transition:none!important}
-:host([data-interface=blou]){--green:white;--quiet:#a1a1aa;font-family:Inter,"Segoe UI",sans-serif}
+:host([data-interface=blou]){--green:white;--quiet:#a1a1aa}
 :host([data-interface=blou]) [role=dialog]{background:#08080a;border-radius:24px;box-shadow:0 20px 64px #000b;border:0}
 :host([data-interface=blou]) .top{background:#000;border:0}
 :host([data-interface=blou]) :is(.hero,.invite,.offer,.friends-toggle){background:#111114;border:0;color:#fafafa;border-radius:18px}
@@ -14610,7 +15188,9 @@ h3{font-size:15px;margin:19px 0 10px}
           const x=center?w/2:margin;
           if(quote){ctx.font='bold 216px Georgia,serif';ctx.fillText('“',margin-6,206);}
           ctx.textAlign=center?'center':'left';ctx.font=layout.font;
-          ctx.shadowColor='#0003';ctx.shadowBlur=12;
+          // The thumbnail and the saved image share one canvas. Scale the white
+          // halo with wrapped type, and restore before painting the credits.
+          ctx.shadowColor='rgba(255,255,255,.36)';ctx.shadowBlur=layout.size*.32;
           const y=top+(center?(maxHeight-layout.height)/2:0);
           for(const row of layout.result)ctx.fillText(row.text,x,y+row.y+layout.size);
           ctx.restore();
@@ -14672,6 +15252,402 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       trigger.onclick=open;
       return {open,close,keys,linesChanged,hint,get opened(){return !!draft;},get disabled(){return trigger.disabled;}};
+    })();
+    // One decorative surface for the visible layer. It never samples the player,
+    // reads audio, moves lyrics or requests a media file. Apple uses CSS only.
+    const themeFlow=(()=>{
+      const shade=q('.scrim'),light=q('section > .theme-light');
+      let target=null,kind='',surface=null,unavailable=false;
+      // Keep the last phase through a trip to the share sheet or a hidden tab.
+      let phase=0;
+      function freeBuffers(s){
+        if(!s)return;
+        for(const c of [s.mask,s.beam,s.star])if(c)c.width=c.height=0;
+      }
+      function stop(){
+        if(target)target.removeAttribute('data-flow');
+        target=null;kind='';
+        if(!surface)return;
+        cancelAnimationFrame(surface.frame);
+        surface.canvas.remove();
+        freeBuffers(surface.scene);
+        surface.canvas.width=surface.canvas.height=0;
+        surface=null;
+      }
+      function sync(now){
+        const centered=editing&&editorPositions[interfaceTheme]==='center';
+        const theme=centered?interfaceTheme:themeFor('player');
+        if(!wide||!flowEnabled||quiet()||videoZoom||lyricShare.opened||document.hidden||
+          theme==='default'||(!centered&&(!look.backdrop||service||look.theme==='black'))){
+          if(target)stop();
+          return;
+        }
+        const layer=centered?shade:light;
+        if(layer===target&&kind===theme)return;
+        if(theme!=='blou'||kind!=='blou')stop();
+        else target.removeAttribute('data-flow');
+        target=layer;kind=theme;
+        layer.setAttribute('data-flow',theme);
+        if(theme!=='blou'||unavailable)return;
+        try{
+          const fresh=!surface;
+          if(fresh){
+            const canvas=document.createElement('canvas');
+            canvas.className='silver-field';
+            canvas.setAttribute('aria-hidden','true');
+            const ctx=canvas.getContext('2d',{alpha:true});
+            if(!ctx?.createImageData){unavailable=true;return;}
+            surface={canvas,ctx,frame:0,last:now,due:now};
+            tick(now);
+          }
+          if(surface){
+            layer.append(surface.canvas);
+            // Reparenting an existing canvas must not replay a CSS entrance.
+            if(fresh)surface.canvas.animate?.([{opacity:0},{}],{duration:420,easing:'ease-out'});
+          }
+        }catch{unavailable=true;stop();}
+      }
+
+      // Local, deterministic pattern data. The same camera motion can continue
+      // across an editor move without flashing a new random field.
+      function sequence(seed){
+        return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+      }
+      function buffer(width,height){
+        const canvas=document.createElement('canvas');
+        canvas.width=width;canvas.height=height;
+        return canvas;
+      }
+
+      // Distant dust, an inclined spiral of small lights and a handful of nearer
+      // trails. Radii are denser near the eye, where the strands turn most sharply.
+      function prepareVortex(s,w,h){
+        const rand=sequence(389);
+        s.star=buffer(96,96);
+        s.bands=185;
+        s.count=Math.max(94,Math.min(230,Math.round(w*h/2800)));
+        const p=s.points=new Float32Array(s.bands*s.count*4);
+        for(let i=0,k=0;i<s.bands;i++){
+          const depth=i/s.bands;
+          for(let j=0;j<s.count;j++){
+            const stream=rand(),u=rand(),v=rand();
+            const offset=(u+v+rand()-1.5);
+            const strand=stream<.46;
+            const a=strand?offset*(.31+.95*depth)+Math.floor(rand()*3)*.065:
+              stream<.63?Math.PI+offset*(.38+depth):rand()*2*Math.PI;
+            const r=.95+rand()*.10;
+            p[k++]=Math.cos(a)*r;
+            p[k++]=Math.sin(a)*r;
+            p[k++]=(rand()+rand()-1)*(strand?.12:.32);
+            p[k++]=(32+rand()**3*328)*(strand?1:.88);
+          }
+        }
+      }
+      function paintStar(star,ink){
+        const ctx=star.getContext('2d');
+        const halo=ctx.createRadialGradient(48,48,0,48,48,48);
+        for(const [r,alpha] of [[0,'ff'],[.145,'ff'],[.176,'8f'],[.27,'3d'],[.47,'18'],[1,'00']])
+          halo.addColorStop(r,ink+alpha);
+        ctx.clearRect(0,0,96,96);
+        ctx.fillStyle=halo;ctx.fillRect(0,0,96,96);
+      }
+      function drawVortex(s,t,w,h){
+        const {image,pixels,points,ctx,star,bands,count}=s;
+        pixels.fill(s.clear);
+        const bytes=image.data,stride=w*4;
+        const unit=Math.min(w,h),scale=Math.max(w,h)*.86;
+        // Keep the eye near the gap between the artwork and lyrics. Ease through
+        // side changes rather than teleporting the whole field on the next frame.
+        const single=target===shade||trackTop||host.classList.contains('text-only')||w<h;
+        // Measure the gap only after a layout change. A constant percentage can
+        // put the eye over the first word on tall windows and different profiles.
+        const video=host.classList.contains('has-video');
+        if(s.single!==single||s.side!==left||s.layout!==look.stage||s.video!==video||s.sliding!==!!slide){
+          s.single=single;s.side=left;s.layout=look.stage;s.video=video;s.sliding=!!slide;
+          s.aim=single?.5:left?.305:.695;
+          s.drift=single?.038:.007;
+          if(!single&&!slide){
+            const art=panel.getBoundingClientRect(),text=box.getBoundingClientRect();
+            const from=left?art.right:text.right,to=left?text.left:art.left;
+            if(art.width&&text.width&&to>from&&from>0&&to<innerWidth){
+              s.aim=(from+to)*.5/innerWidth;
+              s.drift=Math.min(.008,(to-from)*.14/innerWidth);
+            }
+          }
+        }
+        const aim=s.aim;
+        const elapsed=t-(s.lastTime??t);
+        s.lastTime=t;
+        s.eye=aim+((s.eye??aim)-aim)*Math.exp(-elapsed*8);
+        const cx=w*(s.eye+s.drift*Math.sin(t*.27)),cy=h*(.484+.025*Math.cos(t*.31));
+        const tilt=.41+.105*Math.sin(t*.29);
+        for(let i=0,k=0;i<bands;i++){
+          const d=(i+.5)/bands;
+          const radius=unit*.016+scale*d*d,ratio=radius/unit;
+          const angle=-.27+2.95*Math.exp(-ratio*22)+.68*Math.exp(-ratio*4)+
+            .20*Math.sin(t*.35-ratio*5)+.12*Math.cos(17*d-t*.5);
+          const a=Math.sin(angle),b=Math.cos(angle);
+          const twist=.074*Math.sin(d*43-t*.81)*Math.exp(-d*3.5);
+          const height=tilt+Math.min(.32,ratio*.48),depth=.28*radius/scale;
+          const strength=(.46+.93*d)*Math.min(1,2.1-d*1.72);
+          for(let j=0;j<count;j++){
+            const u=points[k++],v=points[k++],y=points[k++],power=points[k++]*strength;
+            const x3=u*b-v*a,z=u*a+v*b;
+            const lens=radius/(1-z*depth);
+            const px=cx+x3*lens,py=cy+(z*height+y+twist)*lens;
+            if(px<0||py<0||px>=w-1||py>=h-1)continue;
+            const x=px|0,row=py|0,fx=px-x,fy=py-row;
+            const ptr=((row*w+x)<<2)+3;
+            const top=power*(1-fy),bottom=power*fy;
+            bytes[ptr]+=top*(1-fx);bytes[ptr+4]+=top*fx;
+            bytes[ptr+stride]+=bottom*(1-fx);bytes[ptr+stride+4]+=bottom*fx;
+          }
+        }
+        // Fine filaments curl around the eye before fanning out to the edges.
+        // All points on a strand share a phase, so it never breaks into noise.
+        for(let arm=0;arm<32;arm++){
+          const seed=arm*2.39996,side=arm%4===0?Math.PI:0;
+          const height=.28+.2*Math.sin(seed*2+t*.22);
+          for(let j=0;j<146;j++){
+            const f=j/146,r=.014+f*f*.61;
+            const angle=side-.11+3.7*Math.exp(-r*23)+.16*Math.sin(10*f-t*.56)+
+              (.06+.55*f*f)*Math.cos(seed+f*2.3+t*.29)+.14*Math.cos(28*f-seed+t*.7)*(1-f);
+            const px=cx+unit*r*Math.cos(angle),py=cy+unit*r*(height*Math.sin(angle)+.08*Math.sin(13*f+seed+t*.41));
+            if(px<0||py<0||px>=w-1||py>=h-1)continue;
+            const x=px|0,y=py|0,p=((y*w+x)<<2)+3,fx=px-x,fy=py-y;
+            const power=(side?50:132)*(1-f)*Math.min(1,f*9);
+            bytes[p]+=power*(1-fx)*(1-fy);bytes[p+4]+=power*fx*(1-fy);
+            bytes[p+stride]+=power*(1-fx)*fy;bytes[p+stride+4]+=power*fx*fy;
+          }
+        }
+        ctx.putImageData(image,0,0);
+        // A single, cached glow sprite is shared by the pinpoints and comet tails.
+        ctx.globalCompositeOperation='lighter';
+        const dot=(x,y,size,alpha)=>{
+          if(x < -size||x>w+size||y < -size||y>h+size)return;
+          ctx.globalAlpha=alpha;
+          ctx.drawImage(star,x-size*.5,y-size*.5,size,size);
+        };
+        for(let i=1;i<=260;i++){
+          const z=(i*.61803399)%1;
+          const x=((i*.37373)%1-.5)*w*1.3,y=((i*.245353)%1-.5)*h*1.25;
+          const a=(i%7)*.63+t*(.026+.053*z),r=unit*(.02+.055*z);
+          const size=(.91+z**6*3.1)*unit/680;
+          dot(cx+x+r*Math.cos(a),cy+y+r*Math.sin(a),Math.max(5,6.9*size),.62+.37*z);
+        }
+        for(let i=0;i<5;i++){
+          const r=(.30+i*.172)*unit;
+          const arc=i*2.37-1.37+t*(.31-i*.042);
+          for(let j=0;j<44;j++){
+            const f=j/44,a=arc-f*(1.76+.28*i);
+            const radius=r*(1-.36*f)+.025*unit*Math.sin(3*a+t*.13);
+            const x=cx+radius*Math.cos(a);
+            const y=cy+radius*(.72*Math.sin(a)+.11*Math.sin(a*2.1+i));
+            const size=(1.35+6.3*Math.exp(-f*6))*unit/680;
+            dot(x,y,Math.max(4,7.4*size),.99-f*.78);
+          }
+        }
+        ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+      }
+
+      // Rasterise columns on resize, not the thousands of individual digits on
+      // every frame. Each ribbon repeats with the full viewport as overlap. The
+      // moving origin stays fractional, so slow streams do not step a pixel at a time.
+      function prepareDigits(s,w,h){
+        const rand=sequence(4299);
+        const dx=s.pitch=Math.max(7,Math.round(Math.min(w,h)*.014));
+        const dy=Math.round(dx*1.48),cols=Math.ceil(w/dx),rows=Math.max(24,Math.ceil(h/dy));
+        s.span=rows*dy;
+        s.speed=new Float32Array(cols);
+        s.mask=buffer(cols*dx,s.span+h+dy);
+        const mask=s.mask.getContext('2d');
+        const atlas=buffer(240,32),font=atlas.getContext('2d');
+        font.font='500 28px Consolas, "Courier New", monospace';
+        font.fillStyle='#fff';font.textAlign='center';font.textBaseline='middle';
+        for(let n=0;n<10;n++)font.fillText(String(n),12+n*24,16);
+        for(let col=0;col<cols;col++){
+          const offset=rand()*rows,streaks=Math.max(1,Math.round(rows/(12+rand()*17)));
+          const length=rows/streaks,level=.65+.35*rand();
+          s.speed[col]=dy*(1.65+rand()*2.75);
+          for(let row=0;row<rows;row++){
+            const tail=(rows+offset-row)%length;
+            if(tail>2&&rand()<.10)continue;
+            const digit=rand()>.38?0:Math.floor(rand()*9)+1;
+            const intensity=.2+.8*Math.exp(-tail/(length*.28));
+            mask.globalAlpha=tail<1?1:(.55+.45*rand())*level*intensity;
+            mask.drawImage(atlas,digit*24,0,24,32,col*dx,row*dy,dx,dy);
+          }
+        }
+        mask.globalAlpha=1;
+        mask.drawImage(s.mask,0,0,s.mask.width,s.span,0,s.span,s.mask.width,s.span);
+        atlas.width=atlas.height=0;
+        s.beam=buffer(Math.ceil(w/5),Math.ceil(h/5));
+        s.beamCtx=s.beam.getContext('2d');
+        s.glow=s.beamCtx.createImageData(s.beam.width,s.beam.height);
+      }
+      function drawDigits(s,t,w,h){
+        const {glow,ctx,beam,mask,speed,pitch,span}=s;
+        const pixels=glow.data,sw=glow.width,sh=glow.height;
+        const size=Math.min(sw,sh),cx=sw*(.352+.214*Math.sin(t*.47)),cy=sh*(.643+.079*Math.cos(t*.52));
+        const radius=.469+.08*Math.cos(t*.69),tilt=.89+.11*Math.sin(t*.31);
+        const a=Math.sin(t*.8),b=Math.cos(t*.8);
+        for(let j=0,k=3;j<sh;j++){
+          const y=(j-cy)/(size*tilt),slope=1.15-.43*j/sh;
+          const depth=j/(sh-1),edge=clamp(Math.min(depth/.22,(.965-depth)/.245),0,1);
+          const fade=edge*edge*(3-2*edge),wash=.065+.085*depth;
+          for(let i=0;i<sw;i++,k+=4){
+            const x=(i-cx)/size*slope;
+            const r=Math.sqrt(x*x+y*y);
+            const ring=(r-radius)*25;
+            const focus=.55+.45*(x*a-y*b)/(r+.001);
+            const spill=(r-radius)*6;
+            const core=(x-.13*b)**2+(y+.15*a)**2;
+            const halo=(r-radius*.31)*17;
+            const far=(r-radius-.46)*17;
+            const power=wash+(1.8*focus+.55)/(1+ring*ring)+.12/(1+spill*spill)+
+              1.43/(1+core*96)+.27/(1+halo*halo)+.41/(1+far*far);
+            pixels[k]=255*fade*Math.min(1,power);
+          }
+        }
+        s.beamCtx.putImageData(glow,0,0);
+        ctx.clearRect(0,0,w,h);
+        for(let i=0,x=0;i<speed.length;i++,x+=pitch){
+          const y=span-(speed[i]*t)%span;
+          ctx.drawImage(mask,x,y,pitch,h,x,0,pitch,h);
+        }
+        ctx.globalCompositeOperation='source-in';
+        ctx.drawImage(beam,0,0,w,h);
+        ctx.globalCompositeOperation='destination-over';ctx.globalAlpha=.072;
+        ctx.drawImage(beam,0,0,w,h);
+        ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+      }
+      // Stable grains ride the surface instead of flickering. Each wave travels
+      // in its own direction through successive depth slices of the ridge.
+      function prepareWaves(s,w,h){
+        s.hills=new Float32Array(w*2);
+        s.detail=new Float32Array(w*2);
+        s.spikes=new Float32Array(w);
+        // Stable noise and point weights are independent of time. A pair of
+        // bytes per point is enough, even when the window is maximized.
+        s.layers=Math.min(96,Math.max(54,Math.round(h*.16)));
+        s.grains=new Uint8Array(s.layers*w*2);
+        for(let k=0,index=0;k<s.layers;k++){
+          const z=k/s.layers,light=(1-z*.75)*Math.min(1,(1-z)*7);
+          for(let x=0;x<w;x++){
+            let seed=Math.imul(x+k*15641,0x45d9f3b);
+            seed=Math.imul(seed^(seed>>>16),0x45d9f3b);
+            s.grains[index++]=seed&255;
+            s.grains[index++]=(88+(seed>>>24)*.65)*light;
+          }
+        }
+      }
+      function waves(s,t,w,h){
+        const {image,pixels,hills,detail,spikes,grains,layers}=s;
+        const alpha=image.data,stride=w*4;
+        pixels.fill(s.clear);
+        const span=9*Math.min(2.4,w/h),unit=span/w;
+        for(let i=0;i<w*2;i++){
+          const u=i*unit;
+          hills[i]=.05*Math.sin(u*1.08+t*.53)+.025*Math.sin(u*2.08-t*.65)+.014*Math.cos(u*4.25+t*.87);
+          detail[i]=.012*Math.cos(u*5.21-t*.91)+.005*Math.sin(u*10.1+t*1.25)+.0018*Math.cos(u*21-t*1.5);
+          if(i<w){
+            const crest=Math.max(0,Math.cos(u*11+.47*Math.sin(u*4+t)+t*.31));
+            const burst=.5+.5*Math.sin(u*4.1-t*1.2+Math.sin(u*2.34+t));
+            spikes[i]=crest**4*(.024+.088*burst*burst);
+          }
+        }
+        for(let k=0,index=0;k<layers;k++){
+          const z=k/layers;
+          const u=w*(.29+.085*Math.sin(z*8+t*.48)+.14*z);
+          const v=w*(.4+.10*Math.sin(z*11-t*.33)+.15*z);
+          const wv=w*(.35+.14*Math.cos(z*5+t*.38)-.07*z);
+          // Subpixel phase keeps the crests continuous even on narrow windows.
+          const a=u|0,b=v|0,c=wv|0,fa=u-a,fb=v-b,fc=wv-c;
+          const base=.344+.45*z+.037*Math.sin(z*14+t*.61)+.009*Math.cos(z*47-t*.7);
+          const peak=Math.exp(-z*19);
+          const spread=(.011+.006*Math.sin(z*26+t*.52)+.006*peak)/128;
+          // Interpolate the smooth depth surface in four-column spans. Keep
+          // the narrow peaks, individual grains and their coverage per pixel.
+          let level=0;
+          for(let end=0;end<=w;end+=4){
+            const ai=end+a,bi=end+b,ci=end+c;
+            const back=hills[ai]+(hills[ai+1]-hills[ai])*fa;
+            const front=hills[ci]+(hills[ci+1]-hills[ci])*fc;
+            const ripple=detail[bi]+(detail[bi+1]-detail[bi])*fb;
+            const next=base+back+.73*front+ripple;
+            if(end){
+              const delta=(next-level)*.25;
+              for(let x=end-4;x<end;x++){
+                const y=(level+(grains[index++]-127.5)*spread-spikes[x]*peak)*h;
+                level+=delta;
+                const power=grains[index++],iy=y|0;
+                if(iy<0||iy>=h-1)continue;
+                const p=((iy*w+x)<<2)+3,fraction=y-iy;
+                alpha[p]+=power*(1-fraction);
+                alpha[p+stride]+=power*fraction;
+              }
+            }
+            level=next;
+          }
+        }
+        s.ctx.putImageData(image,0,0);
+      }
+      // Switching the motif reuses the visible canvas and timebase, keeping
+      // working buffers only for the selected motif. Palette changes stay cheap.
+      function draw(layer,t){
+        const digits=blouPattern==='digits',points=blouPattern==='vortex';
+        const scale=Math.min(1.25,(digits?1152:points?1024:960)/Math.max(innerWidth,innerHeight),
+          (digits?768:points?672:608)/Math.max(1,Math.min(innerWidth,innerHeight)));
+        const w=Math.max(128,Math.round(innerWidth*scale/32)*32);
+        const h=Math.max(96,Math.round(innerHeight*scale/32)*32);
+        const {canvas,ctx}=layer;
+        let s=layer.scene;
+        if(canvas.width!==w||canvas.height!==h||s?.pattern!==blouPattern){
+          freeBuffers(s);
+          if(canvas.width!==w)canvas.width=w;
+          if(canvas.height!==h)canvas.height=h;
+          canvas.dataset.pattern=blouPattern;
+          s=layer.scene={pattern:blouPattern,ctx};
+          if(digits)prepareDigits(s,w,h);
+          else{
+            s.image=s.ctx.createImageData(w,h);
+            s.pixels=new Uint32Array(s.image.data.buffer);
+            if(blouPattern==='vortex')prepareVortex(s,w,h);
+            else prepareWaves(s,w,h);
+          }
+        }
+        if(s.ink!==flowInk.blou){
+          s.ink=flowInk.blou;
+          const rgb=parseInt(s.ink.slice(1),16);
+          const image=digits?s.glow:s.image;
+          image.data.set([rgb>>16,(rgb>>8)&255,rgb&255,0]);
+          s.clear=new Uint32Array(image.data.buffer)[0];
+          if(digits)new Uint32Array(image.data.buffer).fill(s.clear);
+          else if(s.star)paintStar(s.star,s.ink);
+        }
+        if(digits)drawDigits(s,t,w,h);
+        else if(blouPattern==='vortex')drawVortex(s,t,w,h);
+        else waves(s,t,w,h);
+      }
+      function tick(now){
+        if(!surface)return;
+        if(stopped||!wide||!host.isConnected||document.hidden||videoZoom||lyricShare.opened||!flowEnabled||quiet()){
+          stop();return;
+        }
+        try{
+          // Accumulate deadlines, not frame counts. Rounding each interval up
+          // dropped 24 Hz to 20 on 60 Hz displays. Never replay missed frames.
+          const interval=1000/60;
+          if(now>=surface.due-.75){
+            phase+=clamp(now-surface.last,0,42)*.00048;
+            surface.last=now;
+            surface.due=Math.max(surface.due,now-interval*.5)+interval;
+            draw(surface,phase);
+          }
+          surface.frame=requestAnimationFrame(tick);
+        }catch{unavailable=true;stop();}
+      }
+      return {sync,stop};
     })();
     function sideLabels(){
       label(swap,left?'Переместить плеер вправо':'Переместить плеер влево');
@@ -14762,7 +15738,7 @@ h3{font-size:15px;margin:19px 0 10px}
     };
     let moved=false;
     cover.onclick=e=>{
-      if(!wide&&artOnly&&safeItem())player()?.togglePlay?.();
+      if(!wide&&artOnly&&safeItem())requestPlayback('toggle');
       else if(!e.detail||!moved)q('.play').click();
     };
     cover.onpointerdown=e=>{
@@ -14893,7 +15869,7 @@ h3{font-size:15px;margin:19px 0 10px}
       finishSlide();
       closeOptions();
       volumeDrag=false;
-      if(!on){lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
+      if(!on){themeFlow.stop();lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
       wide=on;dismissed=!on;revision++;
       heldPointer=null;keyboardNav=false;setControlsHidden(false);
       if(on)wakeControls();
@@ -15031,8 +16007,46 @@ h3{font-size:15px;margin:19px 0 10px}
       timing(t,d);
     }
     const stateButtons=[['shuffle','getShuffle'],['repeat','getRepeat'],['mute','getMute']];
+    const transportActions=Object.entries({play:'togglePlay',next:'next',prev:'back',mute:'toggleMute',repeat:'toggleRepeat',shuffle:'toggleShuffle'})
+      .map(([key,fn])=>({fn,button:q('.'+key),editor:q('[data-editor-action='+key+']')}));
+    function syncTransport(p){
+      for(const {fn,button,editor} of transportActions){
+        const disabled=typeof p?.[fn]!=='function';
+        if(button.disabled!==disabled)button.disabled=disabled;
+        if(editor&&editor.disabled!==disabled)editor.disabled=disabled;
+      }
+    }
+    // Spotify decides what togglePlay does from its last acknowledged state.
+    // Keep just the user's latest intent while a command is outstanding.
+    // No timer, speculative icon changes or retries on a different song.
+    let pendingPlay=null;
+    function requestPlayback(action,playing=read(()=>player()?.isPlaying())){
+      const p=player(),key=current()?.uri,now=performance.now();
+      if(pendingPlay&&(pendingPlay.player!==p||pendingPlay.track!==key||now>=pendingPlay.until))pendingPlay=null;
+      if(!action&&!pendingPlay)return;
+      if(!p||typeof playing!=='boolean'||!key){
+        pendingPlay=null;
+        if(action==='toggle')p?.togglePlay?.();
+        return;
+      }
+      const wanted=action==='toggle'?!(pendingPlay?.wanted??playing):action==='pause'?false:pendingPlay.wanted;
+      if(pendingPlay&&playing!==pendingPlay.sent){
+        pendingPlay.wanted=wanted;
+        return;
+      }
+      pendingPlay=null;
+      if(playing===wanted)return;
+      const method=action==='pause'&&typeof p.pause==='function'?'pause':'togglePlay';
+      if(typeof p[method]!=='function')return;
+      const job={player:p,track:key,sent:wanted,wanted,until:now+2000};
+      pendingPlay=job;
+      const cancel=()=>{if(pendingPlay===job)pendingPlay=null;};
+      try{p[method]()?.catch?.(cancel);}catch{cancel();}
+      if(read(()=>p.isPlaying())===wanted&&job.wanted===wanted)cancel();
+    }
     let displayedRepeat=null;
     function controls(t){
+      syncTransport(player());
       const playing=read(()=>player()?.isPlaying(),false);
       if(playing!==lastPlayed){
         lastPlayed=playing;label(q('.play'),playing?'Пауза':'Воспроизвести');
@@ -15041,6 +16055,8 @@ h3{font-size:15px;margin:19px 0 10px}
         q('.cover-control path').setAttribute('d',playing?pauseShape:playShape);
         sideLabels();
         q('.play path').setAttribute('d',playing?pauseShape:playShape);
+        q('[data-editor-action=play] path').setAttribute('d',playing?pauseShape:playShape);
+        label(q('[data-editor-action=play]'),q('.play').title);
         q('.hero-play path').setAttribute('d',playing?pauseShape:playShape);
         label(q('.hero-play'),q('.play').title);
       }
@@ -15062,10 +16078,22 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       syncPanelIcons();
     }
-    for(const [k,fn] of Object.entries({play:'togglePlay',next:'next',prev:'back',mute:'toggleMute',repeat:'toggleRepeat',shuffle:'toggleShuffle'})){
-      const el=q('.'+k);
-      el.disabled=typeof player()?.[fn]!=='function';
-      el.onclick=()=>{if(wide&&!el.disabled){player()?.[fn]();lastControls=-Infinity;}};
+    syncTransport(player());
+    for(const {button,editor,fn} of transportActions){
+      const invoke=()=>{
+        if(!wide||stopped||closingStage)return;
+        const p=player();
+        if(typeof p?.[fn]!=='function'){syncTransport(p);return;}
+        if(fn==='togglePlay')requestPlayback('toggle');
+        else{
+          if(fn==='next'||fn==='back')pendingPlay=null;
+          p[fn]();
+        }
+        lastControls=-Infinity;
+        wakeControls();wakePaint();
+      };
+      button.onclick=invoke;
+      if(editor)editor.onclick=()=>{if(editing)invoke();};
     }
     volume.onpointerdown=()=>{volumeDrag=true;};
     volume.onchange=volume.onpointerup=volume.onblur=volume.onpointercancel=()=>{volumeDrag=false;};
@@ -15092,7 +16120,7 @@ h3{font-size:15px;margin:19px 0 10px}
     };
     function refresh() {
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
-      if(next!==uri)releaseSamples();
+      if(next!==uri){pendingPlay=null;releaseSamples();}
       if (next!==uri) {songTools.resetSpeed();endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
       clipSync.observe(item);
@@ -15230,13 +16258,17 @@ h3{font-size:15px;margin:19px 0 10px}
       if(!inBreak||!b)return 0;
       // Reserve equal breathing room on either side without changing timed row heights.
       const style=getComputedStyle(b),gap=pauseSpacing(wide,box.clientHeight,style);
-      const before=anchorIndex()<rows.length;
+      const anchor=anchorIndex(),before=anchor<rows.length;
+      // The countdown lives above the first line only while it is visible.
+      // Translate the list, including its lens, without modifying scroll metrics.
+      const lead=anchor===0?Math.max(0,gap+(wide?Math.min(24,box.clientHeight*.04):9)-target-lines.offsetTop):0;
+      box.style.setProperty('--intro-space',lead+'px');
       box.style.setProperty('--pause-space',gap+'px');
       pauseDots.style.left=lines.offsetLeft+'px';
       pauseDots.style.width=lines.offsetWidth+'px';
       pauseDots.style.paddingInline=style.paddingLeft;
       pauseDots.style.justifyContent=({center:'center',right:'flex-end',end:'flex-end'})[style.textAlign]||'flex-start';
-      pauseDots.style.top=(target+lines.offsetTop-(before?gap:0))+'px';
+      pauseDots.style.top=(target+lines.offsetTop+lead-(before?gap:0))+'px';
       pauseDots.classList.toggle('still',quiet());
       return before?gap:0;
     }
@@ -15314,7 +16346,9 @@ h3{font-size:15px;margin:19px 0 10px}
         summary.append(cover.cloneNode(true),q('.byline').cloneNode(true));
         viewport.append(summary);
       }
-      section.append(bg,q('.theme-light').cloneNode(false),weather,top,viewport);liveRoot.append(q('.card-snow').cloneNode(true),section);
+      const light=q('.theme-light').cloneNode(false);
+      light.removeAttribute('data-flow');
+      section.append(bg,light,weather,top,viewport);liveRoot.append(q('.card-snow').cloneNode(true),section);
       const words=current?[...current.querySelectorAll('.word')]:[];
       liveState={canvas,snow:{lastSnow:-Infinity,flakes:[]},words,scroll,stack,dots,glass,current,section,
         caption:identity.querySelector('strong'),source:identity.querySelector('.source-credit'),heart:top.querySelector('.like')};
@@ -15358,9 +16392,12 @@ h3{font-size:15px;margin:19px 0 10px}
       const canvas=document.createElement('section'),weather=winterLayer.cloneNode(true);
       canvas.className='live-stage';
       weather.querySelector('.flakes').hidden=true;
-      canvas.append(q('.bg').cloneNode(true),q('.tint').cloneNode(true),q('.theme-light').cloneNode(true),weather,wrap);
+      const light=q('.theme-light').cloneNode(false);
+      light.removeAttribute('data-flow');
+      canvas.append(q('.bg').cloneNode(true),q('.tint').cloneNode(true),light,q('.album-light').cloneNode(false),weather,wrap);
       liveRoot.append(canvas);
-      liveState={wrap,bar:timeline.querySelector('.seek'),elapsed:timeline.querySelector('.elapsed'),duration:timeline.querySelector('.duration')};
+      liveState={wrap,bar:timeline.querySelector('.seek'),elapsed:timeline.querySelector('.elapsed'),duration:timeline.querySelector('.duration'),
+        playKeys:wrap.querySelectorAll('.play,[data-action=play]'),playing:lastPlayed};
     }
     function fitPreview(){
       const panelMode=liveMode==='panel',pinned=panelMode&&shownPanel&&panelBoard.childElementCount>1;
@@ -15376,14 +16413,27 @@ h3{font-size:15px;margin:19px 0 10px}
       liveSurface.style.transform='scale('+scale+') translateX(-50%)';
       if(!panelMode)alignPreviewCard();
     }
+    function previewTone(viewTheme){
+      const tone=flowChoice[viewTheme]||'album';
+      if(liveSurface.dataset.viewTone!==tone)liveSurface.dataset.viewTone=tone;
+    }
     function paintPreview(now,force=false){
       if(!liveMode)return;
       const panelMode=liveMode==='panel';
       if(force||now>=previewTime){
         previewTime=now+65;
         const viewTheme=themeFor(panelMode?'player':liveMode);
-        const stamp=[liveMode,window.innerWidth,window.innerHeight,interfaceTheme,viewTheme,host.dataset.font,uri,uiLanguage,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
-          panelMode?[arrangement,left,transport.offsetWidth,lastPlayed,q('.repeat').className,q('.repeat').getAttribute('aria-pressed'),
+        // A colour drag only changes CSS. Keep the preview DOM, snow and lyric
+        // animation intact while the native picker emits successive input events.
+        previewTone(viewTheme);
+        const restyle=liveSurface.dataset.interface!==interfaceTheme||liveSurface.dataset.viewTheme!==viewTheme;
+        if(restyle){
+          liveSurface.dataset.interface=interfaceTheme;
+          liveSurface.dataset.viewTheme=viewTheme;
+        }
+        if(liveSurface.dataset.blouPattern!==blouPattern)liveSurface.dataset.blouPattern=blouPattern;
+        const stamp=[liveMode,window.innerWidth,window.innerHeight,host.dataset.font,uri,uiLanguage,quiet(),q('.bg').getAttribute('src'),JSON.stringify(winter),
+          panelMode?[arrangement,left,transport.offsetWidth,q('.repeat').className,q('.repeat').getAttribute('aria-pressed'),
             q('.shuffle').getAttribute('aria-pressed'),like.getAttribute('aria-pressed')]:
             [active,inBreak,badge.textContent,busy,artOnly,artOnly&&q('.title').textContent,artOnly&&q('.artist').textContent,!rows.length&&q('.empty')?.textContent]].join('|');
         if(stamp!==liveStamp||liveState?.look!==look||liveState?.rows!==rows||liveState?.panel!==shownPanel){
@@ -15391,11 +16441,11 @@ h3{font-size:15px;margin:19px 0 10px}
           const priorSnow=liveState?.snow;
           liveSurface.className='live-surface '+(panelMode?'wide '+['showClock','showShuffle','showRepeat','custom-panel','cinema','minimalControls','side-tools','accent-set','flat','sleeve-seek'].filter(k=>host.classList.contains(k)).join(' '):
             (liveMode==='mini'?'mini ':'')+(look.cardFont?'cardFont ':'')+(look.cardLens?'cardLens':''));
+          liveSurface.classList.toggle('album-hue',panelMode&&host.classList.contains('album-hue'));
           liveSurface.classList.toggle('snow-buttons',panelMode&&host.classList.contains('snow-buttons'));
           liveSurface.classList.toggle('snow-card',!panelMode&&host.classList.contains('snow-card'));
           liveSurface.classList.toggle('solid-track',panelMode&&host.classList.contains('solid-track'));
-          for(const key of ['interface','card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
-          liveSurface.dataset.viewTheme=viewTheme;
+          for(const key of ['card','font','rail','buttons','progress','stage','wordFx'])liveSurface.dataset[key]=host.dataset[key];
           liveSurface.classList.toggle('art-only',!panelMode&&artOnly);
           liveSurface.classList.toggle('no-sweep',!look.sweep);
           liveSurface.classList.toggle('loadingLines',look.loadingLines);
@@ -15405,10 +16455,23 @@ h3{font-size:15px;margin:19px 0 10px}
           if(!panelMode&&priorSnow)liveState.snow.flakes=priorSnow.flakes;
           Object.assign(liveState,{look,rows,panel:shownPanel});
           fitPreview();
-        }
+        }else if(restyle)fitPreview();
         const s=liveState;
         if(panelMode){
-          s.bar.style.setProperty('--pos',seek.style.getPropertyValue('--pos'));s.bar.value=seek.value;
+          // Playback changes only the glyph and accessible name. Keep the same
+          // preview, including pinned keys and custom captions, through a pause.
+          if(s.playing!==lastPlayed){
+            s.playing=lastPlayed;
+            const action=q('.play').title;
+            for(const key of s.playKeys){
+              key.querySelector('path')?.setAttribute('d',lastPlayed?pauseShape:playShape);
+              label(key,key.hasAttribute('data-verbatim')?key.textContent+' · '+action:action);
+            }
+          }
+          const progress=seek.style.getPropertyValue('--pos');
+          if(s.bar.style.getPropertyValue('--pos')!==progress)s.bar.style.setProperty('--pos',progress);
+          if(s.bar.max!==seek.max)s.bar.max=seek.max;
+          if(s.bar.value!==seek.value)s.bar.value=seek.value;
           for(const name of ['elapsed','duration']){
             const value=q('.timeline .'+name).textContent;
             if(s[name].textContent!==value)s[name].textContent=value;
@@ -15417,7 +16480,8 @@ h3{font-size:15px;margin:19px 0 10px}
           const title=setting.value.trim()||'Lyrics';
           if(s.caption.textContent!==title){s.caption.textContent=title;fitPreview();}
           liveSurface.classList.toggle('signal-on',signalOn);
-          s.heart.setAttribute('aria-pressed',like.getAttribute('aria-pressed'));
+          const liked=like.getAttribute('aria-pressed');
+          if(s.heart.getAttribute('aria-pressed')!==liked)s.heart.setAttribute('aria-pressed',liked);
           s.dots.classList.toggle('paused',!lastPlayed);
           if(!inBreak&&active>=0)rows[active]?.spans.forEach(({el},i)=>{
             const word=s.words[i];if(!word)return;
@@ -15582,8 +16646,11 @@ h3{font-size:15px;margin:19px 0 10px}
       const prevScroll=box.scrollTop,oldY=frameBefore?.lensY??lastY,oldHeight=lens.offsetHeight;
       if(snap){
         const first=rows[0]?.time;
-        lines.style.paddingTop=wide&&Number.isFinite(first)?Math.round(h*focus)+'px':
-          look.pauseDots&&firstVoice>=800?'48px':'0';
+        // Let the first few lyrics occupy the top of the viewport. Only start
+        // following the focus line once there is enough actual text above it.
+        const firstHeight=wide&&Number.isFinite(first)?rows[0].b.offsetHeight:0;
+        const head=Math.min(h*.14,firstHeight*.26,Math.max(h*.10,h*focus-firstHeight/2));
+        lines.style.paddingTop=Math.round(head)+'px';
         lines.style.paddingBottom=rows.length&&Number.isFinite(rows[0].time)?Math.round(h*(1-focus))+'px':'0';
       }
       const height=outro?0:b?.offsetHeight||0;
@@ -15598,19 +16665,19 @@ h3{font-size:15px;margin:19px 0 10px}
         if(until>start)follow={top,travel:height-h*.72,start,span:until-start};
       }
       if(!outro&&Number.isFinite(rows[anchor]?.time)&&look.pauseDots){
-        // The dots sit above the row, inside its top margin. Reserve the same
-        // margin before and after the first syllable so a wrapped line stays put.
-        // Keep normal lines centred in a shallow window. Reserve extra space
-        // only for a phrase following an intro or an instrumental gap.
-        const afterPause=anchor===0?firstVoice>=800:rows[anchor].time-rows[anchor-1].voicesUntil>=3000;
-        const inset=wide&&(inBreak||afterPause)?Math.max(h*.10,Math.min(48,h*.22)):h*.10+dotGap;
+        // The prelude makes its own space. Only keep room for an interlude
+        // between two real phrases once scrolling has begun.
+        const afterPause=anchor>0&&rows[anchor].time-rows[anchor-1].voicesUntil>=3000;
+        const inset=wide&&anchor>0&&(inBreak||afterPause)?Math.max(h*.10,Math.min(48,h*.22)):h*.10+dotGap;
         top=Math.min(top,Math.max(0,target+lines.offsetTop-inset));
         if(follow)follow.top=top;
       }
-      if(!wide&&inBreak&&!outro)top=Math.max(0,target+lines.offsetTop-dotGap-h*.42);
+      if(inBreak&&anchor===0)top=0;
+      else if(!wide&&inBreak&&!outro)top=Math.max(0,target+lines.offsetTop-dotGap-h*.42);
       const motion=animate&&look.lineMotion&&b&&!quiet()&&!!b.animate&&!manual;
       cancelMotion();
       if(!manual)box.scrollTop=b?top:0;
+      box.classList.toggle('at-start',!!b&&box.scrollTop<1&&!manual);
       const delta=box.scrollTop-prevScroll;
       lastY=target;
       lens.style.opacity=b&&active>=0&&!inBreak&&!wide?'1':'0';
@@ -15673,11 +16740,12 @@ h3{font-size:15px;margin:19px 0 10px}
       if(stopped||!host.isConnected)return;
       syncMotionPreference();
       const now=performance.now(),pos=progressMs();
-      const playing=read(()=>player()?.isPlaying(),false);
+      const playback=read(()=>player()?.isPlaying()),playing=!!playback;
+      if(pendingPlay&&playback!==null)requestPlayback(null,playback);
       const signal=!!playing&&safeItem();
       if(signal!==signalOn){signalOn=signal;host.classList.toggle('signal-on',signal);}
       paintSnow(now);
-      if(wide)updateIdleControls(now);
+      if(wide){themeFlow.sync(now);updateIdleControls(now);}
       if(editing){paintWordDemo(now);paintPreview(now);}
       if((wide&&now-lastControls>=150)||((wide||artOnly)&&playing!==lastPlayed)){controls(pos);lastControls=now;}
       if(videoSource)positionVideo();
@@ -15739,6 +16807,7 @@ h3{font-size:15px;margin:19px 0 10px}
       for(const w of rows[i].spans)paintWord(w,t,false,calm);
       for(const row of overlap)for(const w of row.spans)paintWord(w,t,false,calm);
     }
+    let editorDue=0;
     function animate(ts){
       frame=0;
       if(!paintVisible())return;
@@ -15746,7 +16815,11 @@ h3{font-size:15px;margin:19px 0 10px}
       // the real playback position authoritative, including after a seek.
       // Preserve the sidebar's usual one draw per 60 Hz frame. A 13 ms
       // interval over-polls the player on high-refresh displays.
-      if(dirty||editing||ts<responsiveUntil||ts-lastFrame>=(wide?6:15)){
+      // The editor's previews run at up to 60 Hz. Don't poll the Spotify
+      // bridge on every hardware refresh. Explicit controls wake immediately.
+      const due=editing?ts>=editorDue-.75:ts<responsiveUntil||ts-lastFrame>=(wide?6:15);
+      if(dirty||lastFrame===-Infinity||due){
+        if(editing)editorDue=clamp(editorDue,ts-8,ts)+1000/60;
         const previous=lastPos,layoutPending=dirty;
         lastFrame=ts;paint();
         // Spotify can send several positions during a paused scrub without
@@ -15765,6 +16838,7 @@ h3{font-size:15px;margin:19px 0 10px}
         (wide||mini||inSight);
     }
     function stopPaint(){
+      themeFlow.stop();
       if(idleFrame)clearTimeout(idleFrame);
       if(frame){if(pip)pip.cancelAnimationFrame(frame);else cancelAnimationFrame(frame);}
       frame=idleFrame=responsiveUntil=0;
@@ -15782,6 +16856,7 @@ h3{font-size:15px;margin:19px 0 10px}
       requestPaint();
     }
     function visibilityChanged(){
+      if(document.hidden)commitTones();
       if(!paintVisible()){stopPaint();return;}
       lastFrame=-Infinity;layout();
     }
@@ -15816,7 +16891,7 @@ h3{font-size:15px;margin:19px 0 10px}
         const space=k===' '||e.code==='Space';
         if(space||(skip&&durationMs()>0)){
           e.preventDefault();e.stopImmediatePropagation();
-          if(space){if(!e.repeat)player()?.togglePlay();}
+          if(space){if(!e.repeat)q('.play').click();}
           else {
             const d=durationMs(),targetMs=clamp(progressMs()+skip,0,d);
             // A focused slider can receive the next key before the next animation frame.
@@ -15862,6 +16937,7 @@ h3{font-size:15px;margin:19px 0 10px}
     const resize=()=>{if(stopped)return;stopEditorMotion();nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
     const update=event=>{
       if(stopped)return;
+      if(pendingPlay&&!paintVisible())requestPlayback(null);
       if(event?.type==='onplaypause'){
         lastControls=-Infinity;wakePaint();return;
       }
@@ -15893,6 +16969,8 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     const dispose=window[id]=()=>{
       if(stopped)return;
+      pendingPlay=null;
+      commitTones();
       lyricShare.close(false);
       songTools.dispose();
       stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPageEffects();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
