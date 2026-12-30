@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.39.0 · Spicetify extension
+// DRP Lyrics Native 0.40.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.39.0';
+  const drpVersion='0.40.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -13,18 +13,29 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
   const ms = t => {
     const m = /^(\d+):(\d{1,2})(?:[.:](\d{1,3}))?$/.exec(t);
-    return m ? +m[1]*60000 + +m[2]*1000 + Number((m[3] || '').padEnd(3,'0')) : NaN;
+    return m&&+m[1]<1440&&+m[2]<60 ? +m[1]*60000 + +m[2]*1000 + Number((m[3] || '').padEnd(3,'0')) : NaN;
   };
   function lrc(text, invalid=[]) {
     if(typeof text!=='string'||text.length>512000)return invalid;
-    const offset = +(text.match(/\[offset:\s*([+-]?\d+)\]/i)?.[1] || 0);
+    const offset = +(text.match(/^[ \t\uFEFF]*\[offset:\s*([+-]?\d+)\]/im)?.[1] || 0);
+    if(Math.abs(offset)>=86400000)return invalid;
     const result = [];
     let totalWords=0,totalChars=0;
-    for (const raw of text.replace(/^\uFEFF/,'').split(/\r?\n/)) {
+    const prefix=/\s*\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]/y;
+    for (const raw of text.split(/\r\n?|\n/)) {
       if(!raw.includes('['))continue;
-      const tags = [...raw.matchAll(/\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]/g)];
+      // Only consecutive leading time tags repeat a line. Keep literal brackets
+      // in the actual text, including stage directions and backing vocals.
+      const tags=[];
+      let end=0,tag;
+      prefix.lastIndex=0;
+      while((tag=prefix.exec(raw))){
+        const time=ms(tag[1]);
+        if(!Number.isFinite(time)||time+offset>=86400000||tags.length>=3000)return invalid;
+        tags.push(time);end=prefix.lastIndex;
+      }
       if(!tags.length)continue;
-      const body = raw.replace(/\[[^\[\]]*\]/g,'').trim();
+      const body = raw.slice(end).trim();
       const plain = body.replace(/<\d+:\d{1,2}(?:[.:]\d{1,3})?>/g,'').trim();
       if (!plain) continue;
       // One line can expand into many repetitions of the same chorus.
@@ -32,16 +43,16 @@
       if(result.length+tags.length>3000||(totalChars+=plain.length*tags.length)>512000)return invalid;
       const parts = [...body.matchAll(/<(\d+:\d{1,2}(?:[.:]\d{1,3})?)>([^<]*)/g)];
       if((totalWords+=parts.length*tags.length)>30000)return invalid;
-      const base=ms(tags[0][1]);
+      const base=tags[0];
       const pieces=parts.map(m=>({text:m[2],time:ms(m[1])}));
-      for (const tag of tags) {
-        const t = ms(tag[1]);
+      if(pieces.some(p=>!Number.isFinite(p.time)))return invalid;
+      for (const t of tags) {
         const shift = t - base + offset;
-        if(!Number.isFinite(t+offset))return invalid;
         const words = [];
         for(let j=0;j<pieces.length;j++){
           const {text,time}=pieces[j];
-          if(text)words.push({text,time:time+shift,end:pieces[j+1]?pieces[j+1].time+shift:undefined});
+          if(time+shift>=86400000)return invalid;
+          if(text)words.push({text,time:Math.max(0,time+shift),end:pieces[j+1]?Math.max(0,pieces[j+1].time+shift):undefined});
         }
         result.push({time:Math.max(0,t+offset), text:plain, words});
       }
@@ -54,24 +65,30 @@
     const xml=new DOMParser().parseFromString(raw,'application/xml');
     if(xml.documentElement.localName!=='tt'||xml.getElementsByTagNameNS('*','parsererror').length)return [];
     function stamp(value){
-      const m=/^(?:(?:(\d{1,2}):)?(\d{1,3}):)?(\d{1,5}(?:\.\d{1,6})?)(ms|s)?$/.exec(value||'');
-      if(!m||(m[2]&&(+m[3]>=60||m[4])))return null;
+      const m=/^(?:(?:(\d{1,2}):)?(\d{1,4}):)?(\d{1,8}(?:\.\d{1,6})?)(ms|s)?$/.exec(value?.trim()||'');
+      if(!m||(m[1]&&+m[2]>=60)||(m[2]&&(+m[3]>=60||m[4])))return null;
       const time=(+(m[1]||0)*3600 + +(m[2]||0)*60)*1000 + +m[3]*(m[4]==='ms'?1:1000);
-      return time<86400000?Math.round(time):null;
+      return Math.round(time)<86400000?Math.round(time):null;
+    }
+    function finish(el,time){
+      const end=stamp(el.getAttribute('end'));
+      if(end>time)return end;
+      const duration=stamp(el.getAttribute('dur'));
+      return duration>0&&time+duration<=86400000?time+duration:undefined;
     }
     const paragraphs=xml.getElementsByTagNameNS('*','p'),rows=[];
     if(paragraphs.length>3000||xml.getElementsByTagName('*').length>40000)return [];
     const attr=(el,key)=>el.getAttributeNS('http://www.w3.org/ns/ttml#metadata',key)||el.getAttribute('ttm:'+key)||'';
-    const groups=new Set(),people=[];
+    const groups=new Set(),people=new Map();
     for(const a of xml.getElementsByTagNameNS('*','agent')){
       const id=a.getAttribute('xml:id');
       if(!id)continue;
       if(a.getAttribute('type')==='group')groups.add(id);
-      else if(!people.includes(id))people.push(id);
+      else if(!people.has(id))people.set(id,people.size);
     }
     for(const p of paragraphs){
       const id=attr(p,'agent');
-      if(id&&!people.includes(id)&&!groups.has(id))people.push(id);
+      if(id&&!people.has(id)&&!groups.has(id))people.set(id,people.size);
     }
     let size=0,invalid=false;
     function readLine(p,fallback=null,isBg=false){
@@ -92,8 +109,8 @@
           }
           const pos=text.length,count=words.length;
           collect(child,depth+1);
-          const part=text.slice(pos),time=stamp(child.getAttribute('begin')),end=stamp(child.getAttribute('end'));
-          if(count===words.length&&time!==null&&part.trim())words.push({text:part,time,end:end>time?end:undefined});
+          const part=text.slice(pos),time=stamp(child.getAttribute('begin'));
+          if(count===words.length&&time!==null&&part.trim())words.push({text:part,time,end:finish(child,time)});
         }
       }
       collect(p,0);
@@ -104,7 +121,7 @@
       const aligned=words.map(w=>w.text).join('').replace(/\s/g,'')===text.replace(/\s/g,'')&&
         words.every((w,i)=>w.time>=time-500&&(!i||w.time>=words[i-1].time));
       const row={time,text,words:aligned?words:[]};
-      const end=stamp(p.getAttribute('end'))??words.at(-1)?.end;
+      const end=finish(p,time)??words.at(-1)?.end;
       if(end>time)row.end=end;
       if(backing.length)row.backing=backing.map(el=>readLine(el,time,true)).filter(Boolean);
       return row;
@@ -119,7 +136,7 @@
       if(bg&&rows.length){(rows.at(-1).backing??=[]).push(row);continue;}
       const agent=attr(p,'agent');
       if(groups.has(agent))row.voice='both';
-      else if(people.length>1&&people.includes(agent))row.voice=people.indexOf(agent)%2?'right':'left';
+      else if(people.size>1&&people.has(agent))row.voice=people.get(agent)%2?'right':'left';
       rows.push(row);
     }
     return rows.sort((a,b)=>a.time-b.time);
@@ -128,21 +145,26 @@
   function parseYRC(raw){
     if(typeof raw!=='string'||raw.length>1000000)return [];
     const rows=[];
-    for(const line of raw.split(/\r?\n/)){
+    let total=0;
+    for(const line of raw.replace(/^\uFEFF/,'').split(/\r\n?|\n/)){
       const header=/^\[(\d+),(\d+)\]/.exec(line);
-      if(!header||line.length>32000)continue;
+      if(!header)continue;
+      const start=Number(header[1]),end=start+Number(header[2]);
+      if(line.length>32000||start>=86400000||end>86400000)return [];
       const tokens=[...line.matchAll(/\((\d+),(\d+),-?\d+\)/g)],words=[];
+      if((total+=tokens.length)>30000)return [];
       let text='';
-      tokens.forEach((m,i)=>{
+      for(const [i,m] of tokens.entries()){
         const part=line.slice(m.index+m[0].length,tokens[i+1]?.index);
-        const time=Number(m[1]);
+        const time=Number(m[1]),until=time+Number(m[2]);
+        if(time>=86400000||until>86400000)return [];
         text+=part;
-        if(part.trim())words.push({text:part,time,end:time+Number(m[2])});
-      });
-      const time=Number(header[1]);
-      if(text.trim())rows.push({text:text.trim(),time,end:time+Number(header[2]),words});
+        if(part.trim())words.push({text:part,time,end:until});
+      }
+      if(text.trim())rows.push({text:text.trim(),time:start,end,words});
+      if(rows.length>3000)return [];
     }
-    return rows;
+    return rows.sort((a,b)=>a.time-b.time);
   }
 
   const sourceOrder=['plus','spotify','lrclib','unison','soundcloud','karalyr','lyricsovh'];
@@ -164,7 +186,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.39.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.40.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -223,7 +245,7 @@
     }
     function plain(s){
       if(!trim(s)||s.length>220000||/^\s*(?:<!doctype|<html|<script)/i.test(s))return [];
-      return s.split(/\r?\n/).map(trim).filter(Boolean).map(text=>({text,time:null,words:[]}));
+      return s.split(/\r\n?|\n/).map(trim).filter(Boolean).map(text=>({text,time:null,words:[]}));
     }
     function normalize(rows,t){
       if(!Array.isArray(rows)||rows.length>3000)return [];
@@ -306,7 +328,7 @@
       return rows;
     }
     function parsedLrc(s){
-      if(typeof s!=='string'||s.length>300000||s.split('\n').some(l=>l.length>8192||(l.match(/\[\d+:/g)||[]).length>24))return [];
+      if(typeof s!=='string'||s.length>300000||s.split(/\r\n?|\n/).some(l=>l.length>8192||(l.match(/\[\d+:/g)||[]).length>24))return [];
       return parseLRC(s);
     }
     function libLines(row,t){
@@ -542,7 +564,7 @@
         if(t.album&&t.duration){
           const exact=await web(api+'get?'+query(t.title,t.artist)+'&album_name='+encode(t.album)+'&duration='+Math.round(t.duration),ctx,headers);
           consider(exact);
-          if(grade(best)>=2||exact?.instrumental)return best;
+          if(grade(best)>=2||(exact?.instrumental&&match(t,exact)>=0))return best;
         }
         const base=trim(t.title.replace(/\s*[\[(](?:feat\.?|ft\.?|featuring|with)\s+[^\])]*[\])]/ig,''))||t.title;
         try{
@@ -1214,21 +1236,28 @@
         '<button class="flow-album" type="button" data-flow-theme="'+name+'" data-flow-tone="album" '+
         'title="По обложке" aria-label="По обложке" aria-pressed="false">'+
         glyph('M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 8.5h.1')+'<span>Обложка</span></button></div></div>').join('')+'</div>';
+    const globalThemes='<div class="global-themes" role="group" aria-label="Тема всего расширения">'+
+      [...interfaceNames,['custom','Custom']].map(([key,label])=>
+        '<button type="button" data-theme-preset="'+key+'" aria-pressed="false"'+
+        (key==='custom'?' aria-controls="drp-custom-areas" aria-expanded="false"':'')+'>'+label+'</button>').join('')+'</div>'+
+      '<p class="preset-note">Одна тема для всех экранов. В Custom можно настроить каждый отдельно.</p>';
     const interfaceAreas=[
       ['card','Карточка Spotify','M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h7M7 16h4'],
       ['mini','Мини-окно','M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M12 13h9v7h-9Z'],
       ['player','Большой плеер','M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5M10 9l5 3-5 3Z']
     ];
-    const areaSettings='<div class="area-themes"><div class="area-heading"><b>Темы экранов</b>'+
+    interfaceAreas.push(['equalizer','Эквалайзер','M4 17v-6m5 6V5m6 12V8m5 9v-5'],
+      ['share','Цитаты','M5 5h14v11H9l-4 4Z'],['room','Комната','M3 19c0-6 7-6 7 0m3-2c0-6 7-6 7 0M5 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0m9 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0']);
+    const areaSettings='<div class="area-themes" id="drp-custom-areas"><div class="area-heading"><b>Темы экранов</b>'+
       '<button type="button" class="area-link" hidden>Связать все</button></div>'+
       interfaceAreas.map(([area,label,icon])=>
         '<div class="area-theme"><span id="area-'+area+'">'+glyph(icon)+label+'</span>'+
         '<div class="area-options" role="group" aria-labelledby="area-'+area+'">'+
         [['auto','Общая'],...interfaceNames].map(([key,name])=>
           '<button type="button" data-area="'+area+'" data-area-theme="'+key+'" aria-pressed="false"'+
-          (key==='auto'?' title="Использовать тему настроек"':'')+'>'+name+'</button>').join('')+'</div></div>').join('')+'</div>';
+          (key==='auto'?' title="'+(['share','equalizer'].includes(area)?'Использовать тему большого плеера':'Использовать тему настроек')+'"':'')+'>'+name+'</button>').join('')+'</div></div>').join('')+'</div>';
     const galleryHTML='<div data-page="gallery">'+
-      group('Оформление расширения','<div class="interface-themes" role="group" aria-label="Оформление расширения">'+
+      group('Оформление расширения',globalThemes+'<b class="interface-caption">Тема меню настроек</b><div class="interface-themes" role="group" aria-label="Тема меню настроек">'+
         interfaceNames.map(([key,label])=>
           '<button type="button" data-interface-theme="'+key+'" aria-pressed="false">'+
           '<span class="interface-swatches" aria-hidden="true"><i></i><i></i><i></i></span><b>'+label+'</b>'+
@@ -1241,7 +1270,7 @@
             glyph('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7.5 8.5h9v7h-9Z')+'По центру</button>'+
         '</div></div>'+areaSettings+
         '<label class="setting-switch theme-flow-setting">Анимация фона темы<input type="checkbox" class="theme-flow-switch" role="switch"></label>'+toneControls+patternControls,
-        'интерфейс тема меню настройки положение окна расположение справа боковая панель центр отдельно экраны мини карточка blou blow obsidian mono apple эпл эппл ios macos жидкое стекло liquid glass interface theme menu sidebar side panel centered window position screens independent цвет белый серебристый чёрный фон обложка волны вихрь цифры эффект анимация background color white silver black cover waves vortex digits')+
+        'global custom пресеты кастом интерфейс тема меню настройки положение окна расположение справа боковая панель центр отдельно экраны мини карточка blou blow obsidian mono apple эпл эппл ios macos жидкое стекло liquid glass interface theme menu sidebar side panel centered window position screens independent цвет белый серебристый чёрный фон обложка волны вихрь цифры эффект анимация background color white silver black cover waves vortex digits')+
       group('Профили плеера','<div class="design-grid">'+
         '<button type="button" class="theme-tile" data-design="drp" aria-pressed="false" style="--sample:#b9b0ff">'+
         '<span class="mini-scene" aria-hidden="true">'+preview('drp',gallery.drp)+'</span><b>DRP Lyrics'+videoMark+'</b></button>'+
@@ -1393,6 +1422,10 @@
       '</div>',
       group('Общие настройки',toggle('screenMotion','Плавный переход на весь экран')+toggle('calm','Уменьшить движение')+
         '<p>DRP также учитывает системное ограничение анимации.</p>','анимация окно экран движение система'),
+      group('Частота подсветки, кадр/с','<div class="effect-rates" role="group" aria-label="Частота подсветки, кадр/с">'+
+        [30,60,120].map(rate=>'<button type="button" data-effect-rate="'+rate+'" aria-pressed="false">'+rate+'</button>').join('')+'</div>'+
+        '<p>30 снижает нагрузку. 120 доступно в большом плеере. Частота фона blou меняется вместе с подсветкой.</p>',
+        'частота кадры экономия ресурсов производительность нагрузка эффекты fps performance power frames taxa quadros フレームレート'),
       '</div><div data-page="player">',
       group('Обновления','<div class="release-line"><div><b>DRP Lyrics '+drpVersion+'</b><small>'+
         (windowsDownloads?'Windows':'Spicetify Marketplace')+'</small></div>'+
@@ -1689,9 +1722,9 @@
     .drawer .release-line :is(.release-reload,.release-install){color:#092612;background:var(--green)}
     .drawer .release-line :is(button:enabled,a):hover{background:white;color:#111}
     .drawer .release-status{margin:9px 0 0;overflow-wrap:anywhere}
-    .drawer .release-modes{display:flex;flex-wrap:wrap;gap:3px;padding:4px;background:#0004;border-radius:12px;margin:14px 0 8px}
-    .drawer .release-modes button{flex:1 0 auto;min-height:32px;padding:6px 9px;border-radius:9px;font-size:12px;font-weight:650;color:#fffb}
-    .drawer .release-modes button[aria-pressed=true]{background:#ffffff24;box-shadow:0 2px 6px #0003;color:white}
+    .drawer :is(.release-modes,.effect-rates){display:flex;flex-wrap:wrap;gap:3px;padding:4px;background:#0004;border-radius:12px;margin:14px 0 8px}
+    .drawer :is(.release-modes,.effect-rates) button{flex:1 0 auto;min-height:32px;padding:6px 9px;border-radius:9px;font-size:12px;font-weight:650;color:#fffb}
+    .drawer :is(.release-modes,.effect-rates) button[aria-pressed=true]{background:#ffffff24;box-shadow:0 2px 6px #0003;color:white}
     .drawer .release-hint{font-size:12px;margin:0;color:#fffa}
     .drawer .release-summary{margin:12px 0;padding:12px 0;border-block:1px solid #ffffff12}
     .drawer .release-summary b{font:700 13px/1.35 var(--body)}
@@ -1889,6 +1922,20 @@
     @media(max-width:365px){.theme,.face,.motion,.weight{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-height:400px){.drawer-head .find{display:none}.drawer-head h2{line-height:34px}}
     header{container-type:inline-size;position:relative}
+    .open-room{position:relative}
+    .open-room>span{display:none}
+    .options .open-room>span{display:inline}
+    .open-room.room-active:after{
+      content:"";position:absolute;inset:auto 17% 12% auto;width:5px;height:5px;
+      border-radius:50%;background:currentColor;pointer-events:none
+    }
+    .options .open-room.room-active:after{position:static;margin-inline-start:auto}
+    header>.open-room svg{width:17px;height:17px}
+    /* Preserve the source and card title at Spotify's smallest sidebar widths.
+       The room remains accessible from the player after expanding the card. */
+    @container(max-width:285px){
+      :host(:not(.wide)) header>.open-room{display:none}
+    }
     .identity{min-width:0;display:flex;align-items:center;gap:8px;flex:1;position:relative;padding-left:15px}
     .identity:before{content:"";position:absolute;left:1px;top:50%;width:7px;height:7px;transform:translateY(-50%);border-radius:50%}
     .rename{justify-content:flex-start;flex:0 1 auto;min-width:0;max-width:100%;border-radius:4px}
@@ -3106,8 +3153,10 @@
 
     }
     :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{color:var(--singing-color)}
+    /* Chromium relayouts an inline token for every change in text-shadow.
+       Filter the painted ink only, leaving the glyph metrics and mask intact. */
     :host(:not(.no-sweep)) :is(.sample-phrase,.row[aria-current=true]) .word.lit:after{
-      text-shadow:0 0 .09em rgba(var(--spark),var(--light)),0 0 .24em rgba(var(--spark),calc(var(--light) * .6))
+      filter:drop-shadow(0 0 .084em rgba(var(--spark),calc(var(--light) * 1.65)))
     }
     :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word{color:inherit;transform:none;filter:none}
     :host(.no-sweep) :is(.sample-phrase,.row[aria-current=true]) .word:after{display:none}
@@ -3123,10 +3172,11 @@
       clip-path:inset(var(--reveal) 0 0);mask-image:none
     }
     :host(:not(.no-sweep)[data-word-fx=neon]) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{
-      -webkit-text-stroke:.014em currentColor;text-shadow:0 0 .07em rgba(var(--spark),var(--light)),0 0 .24em rgba(var(--spark),var(--light))
+      -webkit-text-stroke:.014em currentColor;
+      filter:drop-shadow(0 0 .105em rgba(var(--spark),calc(var(--light) * 2)))
     }
     :host(:not(.no-sweep)[data-word-fx=glitch]) :is(.sample-phrase,.row[aria-current=true]) .word.now:after{
-      text-shadow:var(--split) 0 #ffffff80,calc(-1 * var(--split)) 0 #ffffff59,0 0 .15em rgba(var(--spark),var(--light))
+      text-shadow:var(--split) 0 #ffffff80,calc(-1 * var(--split)) 0 #ffffff59
     }
     :host(:not(.no-sweep):is([data-word-fx=letters],[data-word-fx=shimmer],[data-word-fx=ink],[data-word-fx=echo]))
       :is(.sample-phrase,.row[aria-current=true]) .word.now:before{
@@ -3948,7 +3998,7 @@
 
     /* blou · Obsidian Mono. Only UI surfaces inherit these colours, never artwork,
        lyrics, user palettes or the transport styles saved by a profile. */
-    :host(:is([data-interface=blou],[data-view-theme=blou])){
+    :host(:is([data-interface=blou],[data-view-theme=blou],[data-share-theme=blou],[data-eq-theme=blou])){
       --mono-panel:#08080a;--mono-card:#111114;--mono-hover:#19191e;--mono-muted:#a1a1aa;
       --mono-text:#fafafa;
       --mono-spring:cubic-bezier(.34,1.56,.64,1);--mono-ease:cubic-bezier(.22,1,.36,1)
@@ -4000,9 +4050,9 @@
     :host([data-interface=blou]) .drawer .find:focus-within{box-shadow:inset 0 0 0 1px #fffb}
     :host([data-interface=blou]) .drawer .find input{min-width:0}
     :host([data-interface=blou]) .drawer .find input::placeholder{color:#92929b}
-    :host([data-interface=blou]) .drawer :is(.design-links>div,.type-filter,.release-modes,.sync-target,.motion-switch,.weight,.align){background:black}
+    :host([data-interface=blou]) .drawer :is(.design-links>div,.type-filter,.release-modes,.effect-rates,.sync-target,.motion-switch,.weight,.align){background:black}
     :host([data-interface=blou]) .drawer :is(.design-links button[aria-current],.live-open[aria-expanded=true],.live-tabs [aria-pressed=true],
-      .release-modes [aria-pressed=true],.sync-target [aria-pressed=true],.type-filter [aria-pressed=true],.weight [aria-pressed=true],
+      .release-modes [aria-pressed=true],.effect-rates [aria-pressed=true],.sync-target [aria-pressed=true],.type-filter [aria-pressed=true],.weight [aria-pressed=true],
       .align [aria-pressed=true],.languages [aria-pressed=true],.primary,.release-install,.release-reload,.profile-save){
       background:white;color:#09090a;box-shadow:none
     }
@@ -4057,7 +4107,12 @@
     :host([data-interface=blou]) .drawer :is(.dismiss,.live-open,.primary,.profile-save,.release-line button):enabled:hover{background:#e9e9ee;color:black;transform:translateY(-1px) scale(1.03)}
     :host([data-interface=blou]) .drawer :is(.dismiss,.live-open,.primary,.profile-save,.release-line button):enabled:active{transform:scale(.94)}
     :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.choice-grid:not(.align,.weight) button,.combo-grid button):enabled:hover{background:var(--mono-hover)}
-    :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.new-profile):enabled:hover{transform:translateY(-3px) scale(1.02)}
+    @media(prefers-reduced-motion:no-preference) and (hover:hover){
+      :host([data-interface=blou]:not(.calm)) .drawer :is(.interface-themes button,.theme-tile,.new-profile):enabled:hover{transform:translateY(-3px) scale(1.02)}
+    }
+    /* Outermost tiles grow into the rail instead of creating horizontal overflow. */
+    .interface-themes button:first-child{transform-origin:left center}
+    .interface-themes button:last-child{transform-origin:right center}
     :host([data-interface=blou]) .drawer :is(.interface-themes button,.theme-tile,.new-profile):enabled:active{transform:scale(.96)}
     :host([data-interface=blou]) .drawer :is(.theme-tile,.new-profile){transition:transform .26s var(--mono-spring),box-shadow .2s,background .16s}
     @media(prefers-reduced-motion:no-preference) and (hover:hover){
@@ -4211,9 +4266,20 @@
       .interface-swatches{margin:0 11px 6px 0}
       .interface-swatches i{width:11px;height:11px;margin-right:-3px}
     }
+
+    /* One-click whole-app styles are the default. Only Custom exposes independent
+       assignments. The keyboard focus stays on the button that was activated. */
+    .global-themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+    .drawer .global-themes button{min-width:0;min-height:40px;padding:5px 3px;border:1px solid #ffffff37;border-radius:10px;background:#ffffff09;color:inherit;font-weight:650;font-size:12px;overflow-wrap:anywhere}
+    .drawer .global-themes button[aria-pressed=true]{border-color:var(--green,#1ed760);box-shadow:inset 0 0 0 1px var(--green,#1ed760)}
+    .drawer .global-themes button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+    .drawer .preset-note{margin:8px 0 4px;line-height:1.45}
+    .interface-caption{display:block;font-size:12px;margin:12px 0 6px}
+    :host(:not([data-theme-mode=custom])) :is(.interface-caption,.interface-themes,.area-themes,.flow-colors,.blou-pattern){display:none}
+    @container theme-picker (max-width:245px){.global-themes{grid-template-columns:repeat(2,minmax(0,1fr))}}
     /* Apple · Liquid Glass. The player keeps the user's artwork, lyric colours and layout.
        Reflections live on UI surfaces only. Blur the sheet once, not every tile in it. */
-    :host(:is([data-interface=apple],[data-view-theme=apple])){
+    :host(:is([data-interface=apple],[data-view-theme=apple],[data-share-theme=apple],[data-eq-theme=apple])){
       /* Apple always uses its own hue, including when the player is pinned to
          blou. Tint the materials without filtering artwork, text or swatches. */
       --pane:var(--apple-tone,#fff);--shine:var(--apple-ink,#fff);
@@ -4306,14 +4372,14 @@
     :host([data-interface=apple]) .drawer .find input{min-width:0;font-size:13px}
     :host([data-interface=apple]) .drawer .find input::placeholder{color:var(--ice-muted)}
     :host([data-interface=apple]) .drawer .live-open{font-weight:600;padding-inline:16px;background:var(--glass-fill);box-shadow:var(--glass-edge)}
-    :host([data-interface=apple]) .drawer :is(.design-links>div,.sync-target,.type-filter,.release-modes,.motion-switch,.weight,.align){
+    :host([data-interface=apple]) .drawer :is(.design-links>div,.sync-target,.type-filter,.release-modes,.effect-rates,.motion-switch,.weight,.align){
       background:var(--glass-tray);box-shadow:inset 0 1px 3px #0002,inset 0 0 0 1px #ffffff16;border-radius:20px
     }
-    :host([data-interface=apple]) .drawer :is(.design-links,.sync-target,.release-modes,.weight,.align,.type-filter) button{
+    :host([data-interface=apple]) .drawer :is(.design-links,.sync-target,.release-modes,.effect-rates,.weight,.align,.type-filter) button{
       color:var(--ice-muted);border-radius:999px;font-weight:550
     }
     :host([data-interface=apple]) .drawer :is(.design-links button[aria-current],.sync-target [aria-pressed=true],
-      .live-tabs [aria-pressed=true],.release-modes [aria-pressed=true],.weight [aria-pressed=true],.align [aria-pressed=true],
+      .live-tabs [aria-pressed=true],.release-modes [aria-pressed=true],.effect-rates [aria-pressed=true],.weight [aria-pressed=true],.align [aria-pressed=true],
       .type-filter [aria-pressed=true],.live-open[aria-expanded=true],.motion-switch [aria-pressed=true]){
       background:linear-gradient(145deg,#ffffff2b,var(--glass-wash));color:white;box-shadow:var(--glass-edge);font-weight:650
     }
@@ -4786,25 +4852,25 @@
     .quote-actions .quote-text,.quote-actions .quote-send{min-height:32px;background:none;color:var(--muted);font-size:12px}
     .quote-actions:has(.quote-send[hidden]) .quote-text,.quote-message{grid-column:1/-1}
     .quote-message{font-size:12px;color:var(--accent);text-align:center}
-    :host([data-view-theme=blou]) .quote-layer{
+    :host([data-share-theme=blou]) .quote-layer{
       --paper:#0b0b0e;--tray:#000;--line:#1a1a20;--hover:#292931;
       --accent:white;--accent-label:#0d0d10;--picked:#353540;--dialog-r:22px;--muted:#b5b5c2
     }
-    :host([data-view-theme=blou]) .quote-sample{background:radial-gradient(ellipse at 50% 30%,#222230,#060608)}
-    :host([data-view-theme=blou]) .quote-style [aria-pressed=true]{background:#fff;color:#121215}
-    :host([data-view-theme=apple]) .quote-layer{
+    :host([data-share-theme=blou]) .quote-sample{background:radial-gradient(ellipse at 50% 30%,#222230,#060608)}
+    :host([data-share-theme=blou]) .quote-style [aria-pressed=true]{background:#fff;color:#121215}
+    :host([data-share-theme=apple]) .quote-layer{
       --paper:var(--water);--tray:var(--glass-tray);--line:#ffffff12;--hover:var(--glass-wash);
       --picked:var(--glass-wash);--accent:var(--ice);--accent-label:var(--deep-ink);--dialog-r:32px;--item-r:15px;--muted:var(--ice-muted)
     }
-    :host([data-view-theme=apple]) .quote-layer::backdrop{background:#0505058c;backdrop-filter:blur(22px) saturate(1.1)}
-    :host([data-view-theme=apple]) .quote-window{box-shadow:var(--glass-edge),0 25px 80px #0006}
-    :host([data-view-theme=apple]) .quote-sample{
+    :host([data-share-theme=apple]) .quote-layer::backdrop{background:#0505058c;backdrop-filter:blur(22px) saturate(1.1)}
+    :host([data-share-theme=apple]) .quote-window{box-shadow:var(--glass-edge),0 25px 80px #0006}
+    :host([data-share-theme=apple]) .quote-sample{
       background:radial-gradient(ellipse at top left,var(--glass-wash),transparent 64%),linear-gradient(142deg,#14141430,#0909096e)
     }
-    :host([data-view-theme=apple]) .quote-window :is(.quote-close,.quote-save,.quote-style button){
+    :host([data-share-theme=apple]) .quote-window :is(.quote-close,.quote-save,.quote-style button){
       background:var(--glass-fill);box-shadow:var(--glass-edge);border-radius:22px
     }
-    :host([data-view-theme=apple]) .quote-window :is(.quote-style button,.quote-line)[aria-pressed=true]{
+    :host([data-share-theme=apple]) .quote-window :is(.quote-style button,.quote-line)[aria-pressed=true]{
       background:var(--glass-active);box-shadow:var(--ice-edge)
     }
     .quote-window :is(.quote-line,.quote-tools button,.quote-close,.quote-style button):enabled:hover:not([aria-pressed=true]){
@@ -4862,8 +4928,138 @@
     @media(max-width:365px){.quote-style>.quote-style-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-height:360px){.quote-window{overflow-y:auto}.quote-editor{display:flex;flex-direction:column;min-height:max-content}.quote-body{overflow:visible}}
     @media(prefers-reduced-transparency:reduce){
-      :host([data-view-theme=apple]) .quote-layer{--paper:var(--glass-wall)}
-      .quote-layer::backdrop,:host([data-view-theme=apple]) .quote-layer::backdrop{background:#06060be8;backdrop-filter:none}
+      :host([data-share-theme=apple]) .quote-layer{--paper:var(--glass-wall)}
+      .quote-layer::backdrop,:host([data-share-theme=apple]) .quote-layer::backdrop{background:#06060be8;backdrop-filter:none}
+    }
+    .open-eq kbd{font:600 11px/1 var(--body);margin-inline-start:auto;border:1px solid currentColor;opacity:.63;padding:3px 5px;border-radius:5px}
+    .eq-layer{
+      /* Follow the large player's theme, not Spotify's brand colour, and reuse
+         the existing palette/tint chosen by the user. The white bias keeps gain
+         labels and focus rings legible even for a pitch-black custom tint. */
+      --eq-hue:var(--card-color,#8478c1);
+      --eq-accent:color-mix(in srgb,var(--eq-hue) 44%,white);
+      --eq-ink:#0c0d11;
+      --eq-panel:color-mix(in srgb,var(--eq-hue) 8%,#17171c);
+      --eq-text:#f8f8fa;--eq-dim:color-mix(in srgb,var(--eq-accent) 16%,#c6c6ce);
+      --eq-button:color-mix(in srgb,var(--eq-accent) 8%,var(--eq-panel));
+      --eq-hover:color-mix(in srgb,var(--eq-accent) 18%,var(--eq-panel));
+      --eq-line:color-mix(in srgb,var(--eq-accent) 21%,var(--eq-panel));
+      --eq-border:color-mix(in srgb,var(--eq-accent) 16%,transparent);
+      --eq-radius:24px;
+      --eq-edge:inset 0 0 0 1px var(--eq-border);
+      --eq-button-edge:inset 0 0 0 1px var(--eq-border);
+      --eq-halo:color-mix(in srgb,var(--eq-accent) 8%,transparent);
+      position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;
+      border:0;background:transparent;color:var(--eq-text);outline:0;overscroll-behavior:contain;
+      padding:12px;user-select:none;-webkit-app-region:no-drag
+    }
+    .eq-layer[open]{display:grid;place-items:center}
+    .eq-layer::backdrop{background:#07090dd4}
+    :host(:not(:fullscreen)) .eq-layer{padding-top:40px}
+    /* A dedicated EQ area can be pinned independently. Older preference files
+       and builds inherit the large player's theme when no attribute is present. */
+    :host(:is([data-eq-theme=apple],:not([data-eq-theme])[data-view-theme=apple])) .eq-layer{
+      --eq-hue:var(--apple-ink,#fff);
+      --eq-panel:var(--glass-well,color-mix(in srgb,var(--apple-tone,#fff) 8%,#080808));
+      --eq-halo:var(--glass-wash,color-mix(in srgb,var(--apple-ink,#fff) 13%,transparent));
+      --eq-radius:32px;
+      --eq-edge:var(--glass-edge,inset 1px 1px 1px #ffffff45,inset 0 0 0 1px #ffffff21);
+      --eq-button-edge:var(--glass-edge,inset 1px 1px 1px #ffffff45,inset 0 0 0 1px #ffffff21);
+    }
+    :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-layer{
+      --eq-hue:var(--blou-ink,#d4deed);
+      --eq-panel:color-mix(in srgb,var(--blou-tone,#a4b0c0) 7%,var(--mono-panel,#08080a));
+      --eq-text:var(--mono-text,#fafafa);
+      --eq-radius:22px;
+      --eq-halo:color-mix(in srgb,var(--blou-tone,#a4b0c0) 8%,transparent);
+    }
+    :host([data-card=album]:is([data-eq-theme=default],:not([data-eq-theme])[data-view-theme=default])) .eq-layer{
+      --eq-hue:var(--album-accent,var(--card-color,#8478c1))
+    }
+    .eq-window{
+      width:min(100%,560px);max-height:100%;min-height:0;min-width:0;padding:clamp(16px,4vw,27px);
+      border-radius:var(--eq-radius);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:16px;
+      background:radial-gradient(ellipse at 10% -30%,var(--eq-halo),transparent 68%),var(--eq-panel);
+      box-shadow:var(--eq-edge),0 16px 76px #0007;font:550 14px/1.35 var(--body);text-align:left;letter-spacing:normal
+    }
+    .eq-heading,.eq-actions,.eq-presets,.eq-fallback{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .eq-heading{gap:12px}
+    .eq-heading strong{font:800 clamp(18px,4.7vw,25px)/1.2 var(--body);letter-spacing:-.03em}
+    .eq-close{width:34px;height:34px;border-radius:50%;margin-inline-start:auto;background:var(--eq-button);box-shadow:var(--eq-button-edge)}
+    .eq-close svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
+    .eq-power{background:var(--eq-line);box-shadow:var(--eq-button-edge);width:43px;height:25px;border-radius:99px;justify-content:start;padding:4px}
+    .eq-power i{display:block;width:17px;height:17px;background:var(--eq-text);border-radius:50%;transition:transform .16s}
+    .eq-power[aria-checked=true]{background:var(--eq-accent)}
+    .eq-power[aria-checked=true] i{background:var(--eq-ink);transform:translateX(18px)}
+    .eq-message{min-height:1.5em;margin:10px 0 0;color:var(--eq-dim);font-size:13px}
+    .eq-presets{margin:19px 0 24px;gap:6px}
+    .eq-window :is(.eq-actions,.eq-presets,.eq-fallback) button{
+      padding:9px 14px;border-radius:99px;background:var(--eq-button);color:var(--eq-text);box-shadow:var(--eq-button-edge);font-size:13px;line-height:1.35;font-weight:650
+    }
+    .eq-window .eq-presets button{flex:1 1 auto;padding:7px 10px}
+    .eq-window :is(.eq-actions,.eq-fallback,.eq-presets) button:enabled:hover,.eq-close:hover{background:var(--eq-hover)}
+    .eq-window .eq-presets [aria-pressed=true]:enabled,.eq-window .eq-actions .eq-save:enabled,
+    .eq-window .eq-fallback .eq-retry:enabled{color:var(--eq-ink);background:var(--eq-accent);box-shadow:inset 0 1px 0 #ffffff66}
+    .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled:hover{background:color-mix(in srgb,var(--eq-accent) 89%,white)}
+    .eq-window :is(button,input):enabled:focus-visible{outline:2px solid var(--eq-accent);outline-offset:2px}
+    .eq-window button:disabled{opacity:.42}
+    .eq-window .eq-power:disabled[aria-checked=true]{opacity:.85}
+    .eq-chart{
+      --lane:clamp(115px,26vh,196px);--tip:18px;--cap:27px;
+      display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;
+      font-variant-numeric:tabular-nums;font-size:13px;text-align:center;transition:opacity .15s
+    }
+    .eq-off .eq-chart{opacity:.44}
+    .eq-faders{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+    .eq-scale,.eq-band{display:grid;grid-template-rows:var(--cap) var(--lane) var(--cap);align-items:center;justify-items:center}
+    .eq-scale{font-size:11px;color:var(--eq-dim);justify-items:end;padding-right:6px}
+    .eq-scale i{font-style:normal}
+    .eq-scale span{display:flex;flex-direction:column;justify-content:space-between;align-items:end;height:100%}
+    .eq-band{position:relative;cursor:pointer;min-width:0}
+    .eq-band output{color:var(--eq-accent);font-weight:700}
+    .eq-band b,.eq-scale b{font-weight:600;color:var(--eq-dim)}
+    .eq-track{width:100%;height:100%;display:grid;place-items:center;position:relative}
+    .eq-track::before{content:"";position:absolute;inset:9px auto;width:2px;background:var(--eq-line);border-radius:1px}
+    .eq-faders .eq-track input[type=range]{
+      position:relative;writing-mode:vertical-lr;direction:rtl;height:100%;width:100%;max-width:48px;
+      --track-h:var(--tip);border-radius:8px;touch-action:none
+    }
+    .eq-track input[type=range]::-webkit-slider-runnable-track{width:var(--tip);height:100%;background:transparent}
+    .eq-track input[type=range]::-webkit-slider-thumb{
+      height:var(--tip);width:var(--tip);margin:0;transform:none;border:3px solid var(--eq-accent);
+      background:var(--eq-panel);box-shadow:0 2px 6px #0007
+    }
+    .eq-track input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{background:var(--eq-accent)}
+    .eq-track input[type=range]:disabled{cursor:default}
+    .eq-graph{position:absolute;inset:calc(var(--cap) + var(--tip)/2) 0;color:var(--eq-accent);
+      background:linear-gradient(to bottom,var(--eq-line) 1px,transparent 1px) 0 0/100% 25%;
+      box-shadow:inset 0 -1px var(--eq-line);pointer-events:none}
+    .eq-graph svg{width:100%;height:100%;overflow:visible}
+    .eq-graph .eq-fill{stroke:none}
+    .eq-actions,.eq-fallback{margin-top:22px;justify-content:space-between}
+    @media(max-width:480px){
+      .eq-chart{font-size:12px;grid-template-columns:25px minmax(0,1fr)}
+      .eq-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:15px 0}
+      .eq-window .eq-presets button{padding:7px 3px}
+      .eq-actions button,.eq-fallback button{flex:1 1 auto}
+    }
+    @media(max-height:540px){
+      .eq-window{padding:14px 18px}.eq-chart{--lane:110px;--cap:20px}
+      .eq-presets{margin:9px 0}.eq-actions,.eq-fallback,.eq-message{margin-top:8px}
+    }
+    @media(prefers-reduced-motion:reduce){
+      .eq-layer .eq-power i,.eq-layer .eq-chart{transition:none}
+    }
+    :host(.calm) .eq-layer .eq-power i,:host(.calm) .eq-layer .eq-chart{transition:none}
+    @media(forced-colors:active){
+      :host([data-view-theme][data-view-tone]) .eq-layer{
+        --eq-panel:Canvas;--eq-text:CanvasText;--eq-accent:Highlight;--eq-ink:HighlightText;
+        --eq-dim:CanvasText;--eq-line:ButtonText;--eq-button:ButtonFace;--eq-hover:ButtonFace;
+        --eq-edge:inset 0 0 0 1px CanvasText;--eq-button-edge:inset 0 0 0 1px ButtonText;--eq-halo:transparent
+      }
+      .eq-window .eq-track input[type=range]::-webkit-slider-thumb{border-color:Highlight}
+      .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled,
+      .eq-window .eq-power[aria-checked=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}
     }
     /* Album tones are available independently of the two fixed theme palettes.
        The cover, lyric ink, light on the playback dot and snow stay untouched. */
@@ -5117,6 +5313,11 @@
         animation:drp-lagoon 16s ease-in-out -8s infinite alternate
       }
     }
+    /* Pausing freezes the existing glass position; opening the editor previews it. */
+    :host(.wide:not(.signal-on,.editing,.calm)) .theme-light[data-flow=apple]::before,
+    :host(.wide:not(.signal-on,.editing,.calm)) .theme-light[data-flow=apple]::after{
+      animation-play-state:paused
+    }
     @keyframes drp-tide{
       0%{transform:translate3d(-7%,-6%,0) rotate(-8deg) skewX(14deg) scale(1.48)}
       53%{transform:translate3d(4%,7%,0) rotate(3deg) skewX(5deg) scale(1.36)}
@@ -5160,6 +5361,7 @@
           <input class="name-entry" aria-label="Название карточки" type="text" maxlength="40" placeholder="Lyrics" autocomplete="off" spellcheck="false" hidden>
           <button class="source-credit" hidden aria-controls="drp-editor" aria-haspopup="dialog"></button>
         </div>
+        <button type="button" class="open-room" aria-haspopup="dialog" aria-expanded="false" aria-label="Слушать вместе" title="Слушать вместе"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M2.5 19c.4-3.4 3-5.3 6.5-5.3s6.1 1.9 6.5 5.3M16 5.3a3 3 0 0 1 0 5.5m1.9 3.5a5.8 5.8 0 0 1 3.6 4.7"/></svg><span>Слушать вместе</span></button>
         <button class="like" title="Любимые треки" aria-label="Любимые треки" aria-pressed="false">${heartIcon}</button>
         <button class="popout" title="Открыть мини-окно" aria-label="Открыть мини-окно" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6"/><rect x="11" y="11.4" width="7.5" height="5.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
         <button class="expand" title="Развернуть DRP Lyrics" aria-label="Развернуть DRP Lyrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="arrows" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="cross" d="M5 5l14 14M19 5L5 19"/></svg></button>
@@ -5247,7 +5449,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.3" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.7" cy="12" r="2"/></svg>
         </button>
         <div class="options" id="drp-options" role="group" aria-label="Действия с треком" hidden>
-          <button class="open-room"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-8 14-8 14 0M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/></svg>Слушать вместе</button>
+          <button class="open-eq" aria-keyshortcuts="E" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2.5 9h5m2 6h5m2-8h5"/></svg>Эквалайзер<kbd>E</kbd></button>
           <button class="open-album"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg>Открыть альбом</button>
           <button class="open-artist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>К исполнителю</button>
           <a class="youtube-clip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Найти клип на YouTube ↗</a>
@@ -5333,7 +5535,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|theme-mode|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|effect-rate|equalizer|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -5393,7 +5595,20 @@
     // one or resetting its colours must not silently replace the editor theme.
     const interfaceKey=id+':interface:v1',interfaceOptions=all('[data-interface-theme]');
     const savedInterface=localRead(interfaceKey);
-    let interfaceTheme=interfaceOptions.some(option=>option.dataset.interfaceTheme===savedInterface)?savedInterface:'default';
+    const presetKey=id+':theme-mode:v1',presetOptions=all('[data-theme-preset]');
+    const savedMode=localRead(presetKey),hasScheme=name=>interfaceNames.some(([key])=>key===name);
+    let customInterface=hasScheme(savedInterface)?savedInterface:null;
+    // Treat existing installation colours and pinned areas as a custom composition.
+    // A preset is an effective overlay: do not overwrite any of its stored inputs.
+    const legacyAreas=read(()=>JSON.parse(localRead(id+':area-themes:v1')),null);
+    const legacyTones=read(()=>JSON.parse(localRead(id+':theme-tones:v1')),null);
+    const legacyPattern=localRead(id+':blou-pattern:v1');
+    const legacyMix=interfaceAreas.some(([key])=>hasScheme(legacyAreas?.[key]))||
+      Object.keys(flowDefaults).some(k=>legacyTones?.[k]&&legacyTones[k]!==flowDefaults[k])||
+      Object.hasOwn(blouPatterns,legacyPattern)&&legacyPattern!=='waves';
+    if(!customInterface&&legacyMix)customInterface='default';
+    let presetMode=savedMode==='custom'||hasScheme(savedMode)?savedMode:legacyMix?'custom':(customInterface||'default');
+    let interfaceTheme=presetMode==='custom'?(customInterface||'default'):presetMode;
     // Previous versions always opened the original theme at the side and both
     // alternate themes in the centre. Preserve those choices until edited.
     const positionKey=id+':editor-position:v1',positionOptions=all('[data-position-choice]');
@@ -5406,23 +5621,45 @@
     // "auto" follows the settings window. A pinned view survives a change of
     // menu theme, even when the two happen to be the same today.
     const areaKey=id+':area-themes:v1',areaButtons=all('[data-area-theme]'),areaLink=q('.area-link');
-    const savedAreas=read(()=>JSON.parse(localRead(areaKey)));
-    const areaThemes={card:'auto',mini:'auto',player:'auto'};
+    const savedAreas=legacyAreas;
+    const areaThemes=Object.fromEntries(interfaceAreas.map(([name])=>[name,'auto']));
     for(const area of Object.keys(areaThemes)){
       const theme=savedAreas?.[area];
       if(typeof theme==='string'&&Object.hasOwn(editorPositions,theme))areaThemes[area]=theme;
     }
-    const themeFor=area=>areaThemes[area]==='auto'?interfaceTheme:areaThemes[area];
+    const themeFor=area=>{
+      if(presetMode!=='custom')return presetMode;
+      if(areaThemes[area]&&areaThemes[area]!=='auto')return areaThemes[area];
+      // Quote and EQ belong to the full player, not the side drawer. Retain the
+      // old relationship on upgrade; a room followed the settings window.
+      if((area==='share'||area==='equalizer')&&areaThemes.player!=='auto')return areaThemes.player;
+      return interfaceTheme;
+    };
+    // Device preference. A shared profile must not silently change the frame budget.
+    const rateKey=id+':effect-rate:v1',rateButtons=all('[data-effect-rate]');
+    const savedRate=Number(localRead(rateKey));
+    let effectRate=[30,60,120].includes(savedRate)?savedRate:60;
+    function showEffectRate(){
+      for(const b of rateButtons)setThemeAttr(b,'aria-pressed',String(Number(b.dataset.effectRate)===effectRate));
+    }
+    showEffectRate();
+    for(const b of rateButtons)b.onclick=()=>{
+      const rate=Number(b.dataset.effectRate);
+      if(rate===effectRate||![30,60,120].includes(rate))return;
+      effectRate=rate;
+      showEffectRate();localWrite(rateKey,String(rate));wakePaint();
+    };
     const flowKey=id+':theme-flow:v1',flowSwitch=q('.theme-flow-switch');
     const patternKey=id+':blou-pattern:v1',patternButtons=all('[data-blou-pattern]');
     const savedPattern=localRead(patternKey);
-    let blouPattern=Object.hasOwn(blouPatterns,savedPattern)?savedPattern:'waves';
+    let blouPattern=presetMode==='custom'&&Object.hasOwn(blouPatterns,savedPattern)?savedPattern:'waves';
     function markPattern(){
       setThemeAttr(host,'data-blou-pattern',blouPattern);
       for(const b of patternButtons)setThemeAttr(b,'aria-pressed',String(b.dataset.blouPattern===blouPattern));
     }
     markPattern();
     for(const b of patternButtons)b.onclick=()=>{
+      choosePreset('custom');
       if(blouPattern===b.dataset.blouPattern)return;
       blouPattern=b.dataset.blouPattern;
       markPattern();
@@ -5438,7 +5675,7 @@
     };
     // A pinned screen reads its own theme, including while the settings use a
     // different palette. Store only validated preset names or six-digit RGB.
-    const toneKey=id+':theme-tones:v1',savedTones=read(()=>JSON.parse(localRead(toneKey)));
+    const toneKey=id+':theme-tones:v1',savedTones=legacyTones;
     const flowChoice={...flowDefaults},flowInk={},toneButtons=all('[data-flow-tone]');
     const validTone=s=>typeof s==='string'&&(Object.hasOwn(flowTones,s)||/^#[a-f\d]{6}$/i.test(s));
     // Cover sampling is revision-checked by updateCoverSignal. Reuse that result
@@ -5514,7 +5751,9 @@
       localWrite(toneKey,Object.keys(flowDefaults).every(k=>flowChoice[k]===flowDefaults[k])?null:JSON.stringify(flowChoice));
     }
     function chooseTone(name,value,dragging=false){
-      if(!Object.hasOwn(flowDefaults,name)||!validTone(value)||flowChoice[name]===value)return;
+      if(!Object.hasOwn(flowDefaults,name)||!validTone(value))return;
+      choosePreset('custom');
+      if(flowChoice[name]===value)return;
       flowChoice[name]=value;pendingTones.add(name);
       if(!dragging){commitTones();return;}
       if(!toneFrame)toneFrame=requestAnimationFrame(previewTones);
@@ -5524,7 +5763,7 @@
       toneSave=setTimeout(commitTones,150);
     }
     for(const name of Object.keys(flowDefaults)){
-      if(validTone(savedTones?.[name]))flowChoice[name]=savedTones[name];
+      if(presetMode==='custom'&&validTone(savedTones?.[name]))flowChoice[name]=savedTones[name];
       syncTone(name);
     }
     for(const b of toneButtons)b.onclick=()=>chooseTone(b.dataset.flowTheme,b.dataset.flowTone);
@@ -5537,11 +5776,19 @@
       const area=wide?'player':host.classList.contains?.('mini')?'mini':'card';
       const theme=themeFor(area);
       setThemeAttr(host,'data-view-theme',theme);
+      setThemeAttr(host,'data-eq-theme',themeFor('equalizer'));
+      setThemeAttr(host,'data-share-theme',themeFor('share'));
       setThemeAttr(host,'data-view-tone',flowChoice[theme]||'album');
       setThemeAttr(host,'data-editor-tone',flowChoice[interfaceTheme]||'album');
     }
     function paintInterface(){
       setThemeAttr(host,'data-interface',interfaceTheme);
+      setThemeAttr(host,'data-theme-mode',presetMode);
+      for(const opt of presetOptions){
+        const selected=opt.dataset.themePreset===presetMode;
+        setThemeAttr(opt,'aria-pressed',String(selected));
+        if(opt.dataset.themePreset==='custom')setThemeAttr(opt,'aria-expanded',String(selected));
+      }
       syncViewTheme();
       const placement=editorPositions[interfaceTheme];
       q('.theme-flow-setting').hidden=interfaceTheme==='default'&&themeFor('player')==='default';
@@ -5560,18 +5807,20 @@
       localWrite(areaKey,areaLink.hidden?null:JSON.stringify(areaThemes));
       if(liveMode){
         const mode=area==='player'?'panel':area;
-        if(mode&&mode!==liveMode)openPreview(mode);
+        if(['panel','mini','card'].includes(mode)&&mode!==liveMode)openPreview(mode);
         else previewTime=0;
       }
     }
     for(const option of areaButtons)option.onclick=()=>{
       const {area,areaTheme}=option.dataset;
+      choosePreset('custom');
       if(areaThemes[area]===areaTheme)return;
       areaThemes[area]=areaTheme;saveAreas(area);
+      if(area==='room')together.syncTheme();
     };
     areaLink.onclick=()=>{
       for(const area of Object.keys(areaThemes))areaThemes[area]='auto';
-      saveAreas();
+      saveAreas();together.syncTheme();
       areaButtons[0]?.focus({preventScroll:true});
     };
     // Move the settings window and its optional preview as one surface. Only
@@ -5599,14 +5848,11 @@
       editorMotion=fx;
       fx.onfinish=()=>{if(editorMotion===fx)editorMotion=null;};
     }
-    for(const option of interfaceOptions)option.onclick=()=>{
-      const name=option.dataset.interfaceTheme;
-      if(name===interfaceTheme)return;
+    function applyInterface(name){
       commitTones();
       const from=!quiet()&&editorPositions[name]!==editorPositions[interfaceTheme]?editorBounds():null;
       stopPageEffects();stopSelection();
       interfaceTheme=name;paintInterface();
-      localWrite(interfaceKey,name);
       together.syncTheme();
       if(toast)toast.setAttribute('data-interface',name);
       // A colour scheme doesn't change the active section. Preserve the user's
@@ -5615,6 +5861,32 @@
       if(liveMode)previewTime=0;
       wakePaint();
       animateEditorMove(from);
+    }
+    function choosePreset(mode){
+      if(mode===presetMode||mode!=='custom'&&!hasScheme(mode))return;
+      commitTones();
+      if(mode==='custom'&&!customInterface){
+        customInterface=interfaceTheme;
+        localWrite(interfaceKey,customInterface);
+      }
+      presetMode=mode;
+      localWrite(presetKey,mode);
+      const tones=mode==='custom'?read(()=>JSON.parse(localRead(toneKey))):null;
+      for(const name of Object.keys(flowDefaults)){
+        flowChoice[name]=validTone(tones?.[name])?tones[name]:flowDefaults[name];
+        syncTone(name);
+      }
+      const motif=mode==='custom'?localRead(patternKey):null;
+      blouPattern=Object.hasOwn(blouPatterns,motif)?motif:'waves';markPattern();
+      applyInterface(mode==='custom'?customInterface:mode);
+    }
+    for(const opt of presetOptions)opt.onclick=()=>choosePreset(opt.dataset.themePreset);
+    for(const option of interfaceOptions)option.onclick=()=>{
+      choosePreset('custom');
+      const name=option.dataset.interfaceTheme;
+      if(name===interfaceTheme)return;
+      customInterface=name;localWrite(interfaceKey,name);
+      applyInterface(name);
     };
     for(const option of positionOptions)option.onclick=()=>{
       const value=option.dataset.positionChoice;
@@ -6014,7 +6286,7 @@
       prop('optical',look.face==='wide'?.91:1);prop('leading',(look.face==='wide'?1.2:1.12)*look.leading/100);
       prop('align',look.align);prop('origin',aligns[look.align][1]);
       styleStage();
-      applyStudio(prop);styleWords();lyricShare.hint();
+      applyStudio(prop);styleWords();lyricShare.hint();equalizer.hint();
       for(const [cls,value] of Object.entries({flat:!look.backdrop,breathe:look.breathe,calm:look.calm,'no-sweep':!look.sweep,'instant-lines':!look.lineMotion}))host.classList.toggle(cls,value);
       if(quiet())stopPageEffects();
       if(editing)syncPrefs();
@@ -6384,13 +6656,16 @@
       if(/\.yrc$/i.test(name))return parseYRC(raw);
       return parseText(raw);
     }
+    function mixedTiming(raw){
+      return raw.split(/\r\n?|\n/).some(s=>s.trim()&&!/^\s*\[(?:\d+:\d{1,2}(?:[.:]\d{1,3})?|[a-z]+:.*)\]/i.test(s));
+    }
     function parseText(raw){
       if(typeof raw!=='string'||raw.length>512000)return [];
       const timed=lrc(raw,null);
       if(!timed)return [];
       if(timed.length)return timed;
       const lines=[];
-      for(const line of raw.split(/\r?\n/)){
+      for(const line of raw.split(/\r\n?|\n/)){
         const text=line.trim();
         if(!text)continue;
         if(lines.length>=3000)return [];
@@ -6401,9 +6676,33 @@
     function readEdit(record){
       const data=read(()=>JSON.parse(record));
       if(!Array.isArray(data)||data.length>3000)return [];
-      return data.filter(r=>typeof r?.text==='string'&&(r.time===null||Number.isFinite(r.time))).map(r=>({...r,words:Array.isArray(r.words)?r.words:[]}));
+      // Old backups and truncated records can still contain usable text. Discard
+      // malformed timing fields without rewriting the user's copy in storage.
+      const valid=t=>Number.isFinite(t)&&t>=0&&t<86400000;
+      const timed=r=>typeof r?.text==='string'&&valid(r.time);
+      const part=r=>({time:r.time,text:r.text,...(r.end>r.time&&valid(r.end)?{end:r.end}:{})});
+      const line=r=>({...part(r),words:Array.isArray(r.words)?r.words.filter(timed).map(part):[]});
+      const result=[];
+      let size=0,count=0;
+      for(const r of data){
+        if(typeof r?.text!=='string'||(r.time!==null&&!valid(r.time)))continue;
+        const row=line(r);
+        if(['left','right','both'].includes(r.voice))row.voice=r.voice;
+        if(r.unisonCredit)row.unisonCredit=r.unisonCredit;
+        if(Array.isArray(r.backing))row.backing=r.backing.filter(timed).map(line);
+        for(const entry of [row,...(row.backing||[])]){
+          size+=entry.text.length;count+=entry.words.length;
+          if(size>512000||count>40000)return [];
+        }
+        result.push(row);
+      }
+      return result;
     }
     const draftTiming=new Map();
+    let fileRevision=0,uploadFor='';
+    function cancelFileReads(){
+      ++fileRevision;fileFor=uploadFor='';
+    }
     function stamp(value){
       const t=Math.max(0,Math.round(value));
       return String(Math.floor(t/60000)).padStart(2,'0')+':'+String(Math.floor(t/1000)%60).padStart(2,'0')+'.'+String(t%1000).padStart(3,'0');
@@ -6432,29 +6731,51 @@
     }
     draft.oninput=()=>{
       if(draftTrack!==uri||!safeItem())return;
+      cancelFileReads();
       if(!draftTiming.has(uri))rememberTiming();
       drafts.set(uri,draft.value);
       draftStatus();
       q('.reset-draft').disabled=false;
       notice.textContent='Черновик ещё не сохранён.';
     };
+    // Distinct voices can sing identical text at the same instant. Consume matches
+    // in stable document order, not one last-write-wins Map entry per timestamp.
+    const editCueKey=(time,text)=>Math.round(time)+'\n'+text;
+    function savedCueReader(original){
+      const groups=new Map();
+      for(const row of original){
+        if(!Number.isFinite(row.time))continue;
+        const key=editCueKey(row.time,row.text);
+        let g=groups.get(key);
+        if(!g){g={next:0,rows:[]};groups.set(key,g);}
+        g.rows.push(row);
+      }
+      return (time,text)=>{const g=groups.get(editCueKey(time,text));return g?.rows[g.next++];};
+    }
     function setLineTime(step){
       if(!safeItem()||draftTrack!==uri||draft.disabled)return;
       const raw=draft.value,pos=draft.selectionStart,begin=raw.slice(0,pos).lastIndexOf('\n')+1;
       const next=raw.indexOf('\n',pos),end=next<0?raw.length:next;
       const line=raw.slice(begin,end),tag=/^\s*\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]\s*/.exec(line);
       const content=line.slice(tag?.[0].length||0);
-      if(!content.trim()||/^\s*\[/.test(content)){notice.textContent='Выбери строку песни с одной меткой времени или без неё.';return;}
-      const old=tag?ms(tag[1]):progressMs();
-      const value=clamp(step===0?progressMs():old+step,0,durationMs()||86400000),delta=value-old;
-      const changed='['+stamp(value)+'] '+content.replace(/<(\d+:\d{1,2}(?:[.:]\d{1,3})?)>/g,(_,t)=>'<'+stamp(ms(t)+delta)+'>');
+      if(!content.trim()||/^\s*\[(?:\d+:|[a-z]+:)/i.test(content)){notice.textContent='Выбери строку песни с одной меткой времени или без неё.';return;}
+      const position=Math.round(progressMs()),old=tag?ms(tag[1]):position;
+      if(!Number.isFinite(old)){notice.textContent='Проверь формат и содержимое файла.';return;}
+      const value=Math.round(clamp(step===0?position:old+step,0,durationMs()||86399999)),delta=value-old;
+      const changed='['+stamp(value)+'] '+content.replace(/<(\d+:\d{1,2}(?:[.:]\d{1,3})?)>/g,(match,t)=>Number.isFinite(ms(t))?'<'+stamp(ms(t)+delta)+'>':match);
       if(raw.length+changed.length-line.length>512000){notice.textContent='Текст слишком большой.';return;}
       const original=draftTiming.get(uri)||currentLines;
       if(tag){
         const shift=row=>({...row,time:Math.max(0,row.time+delta),
           ...(Number.isFinite(row.end)?{end:Math.max(0,row.end+delta)}:{}),
           ...(row.words?{words:row.words.map(shift)}:{}),...(row.backing?{backing:row.backing.map(shift)}:{})});
-        const timed=original.map(row=>row.time===old&&row.text===content.trim()?shift(row):row);
+        let occurrence=0;
+        const clean=content.trim();
+        for(const previous of raw.slice(0,begin).split('\n')){
+          const m=/^\s*\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]\s*(.+)$/.exec(previous);
+          if(m&&ms(m[1])===old&&m[2].trim()===clean)occurrence++;
+        }
+        const timed=original.map(row=>Number.isFinite(row.time)&&Math.round(row.time)===old&&row.text===clean&&occurrence--===0?shift(row):row);
         if(original===choicesForTrack.unison&&details.unison?.credit&&timed[0])timed[0]={...timed[0],unisonCredit:details.unison.credit};
         draftTiming.set(uri,timed);
       }
@@ -6466,15 +6787,16 @@
     q('.stamp-now').onclick=()=>setLineTime(0);
     q('.save-draft').onclick=()=>{
       if(!safeItem()||draftTrack!==uri)return;
+      cancelFileReads();
       const raw=draft.value, data=parseText(raw);
       if(!data.length||data.length>3000){notice.textContent='Введи от 1 до 3000 строк.';return;}
-      if(data[0].time!==null&&raw.split(/\r?\n/).some(s=>s.trim()&&!/^\s*\[(?:\d+:\d{1,2}(?:[.:]\d{1,3})?|[a-z]+:.*)\]/i.test(s))){
+      if(data[0].time!==null&&mixedTiming(raw)){
         notice.textContent='Есть строки без времени. Добавь метки ко всем строкам или убери их у всех.';return;
       }
       const original=draftTiming.get(uri)||currentLines;
-      const timed=new Map(original.filter(r=>r.time!==null).map(row=>[Math.round(row.time)+'\n'+row.text,row]));
+      const nextCue=savedCueReader(original);
       for(const row of data)if(row.time!==null){
-        const saved=timed.get(row.time+'\n'+row.text);
+        const saved=nextCue(row.time,row.text);
         if(!saved)continue;
         if(!row.words.length)row.words=saved.words||[];
         for(const k of ['voice','end','backing'])if(saved[k]!=null)row[k]=saved[k];
@@ -6487,28 +6809,30 @@
     };
     q('.reset-draft').onclick=()=>{
       if(!safeItem()||draftTrack!==uri)return;
+      cancelFileReads();
       if(!localWrite(lyricKey(uri),null))return;
       draftTiming.delete(uri);drafts.delete(uri);imports.delete(uri);lastSource=null;refresh();syncTrack();notice.textContent='Восстановлен исходный текст.';
     };
     const draftFile=q('.draft-file');
-    let uploadFor='';
-    q('.load-draft').onclick=()=>{uploadFor=uri;draftFile.value='';draftFile.click();};
+    q('.load-draft').onclick=()=>{cancelFileReads();uploadFor=uri;draftFile.value='';draftFile.click();};
     draftFile.onchange=()=>readDraftFile(draftFile.files[0],uploadFor);
     async function readDraftFile(f,track){
       if(!f||!safeItem()||track!==uri||track!==draftTrack)return;
+      const revision=++fileRevision;
       if(!/\.(lrc|txt|ttml|yrc)$/i.test(f.name)){notice.textContent='Выбери файл LRC, TXT, TTML или YRC.';return;}
       if(f.size>512000){notice.textContent='Выбери файл до 500 КБ.';return;}
       const before=draft.value;
+      const valid=()=>!stopped&&revision===fileRevision&&safeItem()&&track===uri&&track===draftTrack&&draft.value===before;
       try{
         const raw=await f.text();
-        if(stopped||!safeItem()||track!==uri||track!==draftTrack||draft.value!==before)return;
+        if(!valid())return;
         const structured=/\.(ttml|yrc)$/i.test(f.name);
         const parsed=parseFile(f.name,raw);
         if(!parsed.length||parsed.length>3000){notice.textContent='В файле должно быть от 1 до 3000 строк.';return;}
         draftTiming.set(uri,parsed);
         draft.value=structured?asText(parsed):raw;
         draft.oninput();
-      }catch{notice.textContent='Не удалось прочитать файл.';}
+      }catch{if(valid())notice.textContent='Не удалось прочитать файл.';}
     }
     function rememberTiming(){
       const rows=currentLines.slice();
@@ -6541,17 +6865,21 @@
     // Preserve measured word times when a line is unchanged. Do not invent timing for TXT.
     function draftForExport(){
       const timing=draftTiming.get(uri)||currentLines;
-      const byLine=new Map(timing.filter(row=>row.words?.length&&Number.isFinite(row.time))
-        .map(row=>[stamp(row.time)+'\n'+row.text,row]));
+      const nextCue=savedCueReader(timing);
       return draft.value.split(/\r?\n/).map(line=>{
         const tag=/^\s*\[(\d+:\d{1,2}(?:[.:]\d{1,3})?)\]\s*(.+)$/.exec(line);
-        if(!tag||/<\d+:/.test(tag[2]))return line;
-        const row=byLine.get(stamp(ms(tag[1]))+'\n'+tag[2].trim());
-        if(!row)return line;
+        if(!tag)return line;
+        const plain=tag[2].replace(/<\d+:\d{1,2}(?:[.:]\d{1,3})?>/g,'').trim();
+        const row=nextCue(ms(tag[1]),plain);
+        if(!row?.words?.length||/<\d+:/.test(tag[2]))return line;
         const cuts=segments(row,row.end);
         if(cuts.length!==row.words.length||cuts.some((x,i)=>x.start!==row.words[i].time))return line;
-        let text=row.text;
-        for(const c of cuts.reverse())text=text.slice(0,c.a)+'<'+stamp(c.start)+'>'+text.slice(c.a);
+        let text='',cursor=0;
+        for(const c of cuts){
+          text+=row.text.slice(cursor,c.a)+'<'+stamp(c.start)+'>';
+          cursor=c.a;
+        }
+        text+=row.text.slice(cursor);
         const end=row.words.at(-1).end;
         return '['+stamp(row.time)+'] '+text+(Number.isFinite(end)?'<'+stamp(end)+'>':'');
       }).join('\n');
@@ -6571,6 +6899,12 @@
     const languageCode=value=>Object.hasOwn(languageNames,value)?value:'ru';
     let uiLanguage=languageCode(localRead(languageKey));
     const labelTables={en:()=>({
+  "Использовать тему большого плеера": "Use the full player theme",
+  "Тема всего расширения": "Whole-app theme",
+  "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "One theme for every screen. Choose Custom to style them separately.",
+  "Тема меню настроек": "Settings menu theme",
+  "Цитаты": "Quotes",
+  "Комната": "Room",
   "Поделиться текстом": "Share lyrics",
   "У этого трека пока нет текста": "No lyrics available yet",
   "Текущая строка": "Current line",
@@ -7404,6 +7738,12 @@
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
   "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
 }),pt:()=>({
+  "Использовать тему большого плеера": "Usar o tema do player grande",
+  "Тема всего расширения": "Tema do aplicativo inteiro",
+  "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "Um tema para todas as telas. Escolha Custom para ajustar cada uma.",
+  "Тема меню настроек": "Tema do menu de ajustes",
+  "Цитаты": "Citações",
+  "Комната": "Sala",
   "Поделиться текстом": "Compartilhar letra",
   "У этого трека пока нет текста": "Ainda não há letra para esta faixa",
   "Текущая строка": "Linha atual",
@@ -8300,6 +8640,12 @@
   "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
   "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
 }),ja:()=>({
+  "Использовать тему большого плеера": "フルプレーヤーのテーマを使う",
+  "Тема всего расширения": "拡張機能全体のテーマ",
+  "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "全画面に同じテーマを適用します。Custom なら個別に設定できます。",
+  "Тема меню настроек": "設定メニューのテーマ",
+  "Цитаты": "引用",
+  "Комната": "ルーム",
   "Поделиться текстом": "歌詞をシェア",
   "У этого трека пока нет текста": "この曲にはまだ歌詞がありません",
   "Текущая строка": "現在の行",
@@ -9203,6 +9549,33 @@
     const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
     // Additional phrases whose parts include names, version numbers or key hints.
     const uiPhrases={
+      'Spotify не смог выполнить команду.':['Spotify could not complete the action.','O Spotify não conseguiu concluir a ação.','Spotify で操作を完了できませんでした。'],
+      'Эквалайзер':['Equalizer','Equalizador','イコライザー'],
+      'Профили звука':['Sound presets','Predefinições de som','サウンドプリセット'],
+      'Ровно':['Flat','Neutro','フラット'],
+      'Бас +':['Bass +','Graves +','低音 +'],
+      'Вокал':['Vocals','Vocais','ボーカル'],
+      'Высокие':['Treble','Agudos','高音'],
+      'Тепло':['Warm','Quente','ウォーム'],
+      'Мой':['Mine','Meu','マイ設定'],
+      'Вернуть исходные':['Restore previous','Restaurar original','元に戻す'],
+      'Сохранить как «Мой»':['Save as Mine','Salvar como Meu','マイ設定に保存'],
+      'Настройки Spotify':['Spotify settings','Configurações do Spotify','Spotify の設定'],
+      'Профиль «Мой» сохранён на этом устройстве.':['Your preset is saved on this device.','Sua predefinição foi salva neste dispositivo.','このデバイスにマイ設定を保存しました。'],
+      'Читаю настройки звука…':['Reading sound settings…','Lendo as configurações de som…','サウンド設定を読み込み中…'],
+      'Бас регулируют 60 и 150 Гц. Двойной щелчок сбрасывает полосу.':[
+        'Adjust bass at 60 and 150 Hz. Double-click a band to reset it.',
+        'Ajuste os graves em 60 e 150 Hz. Clique duas vezes para zerar uma faixa.',
+        '60 Hz と 150 Hz で低音を調整。ダブルクリックでバンドをリセットします。'],
+      'Включи эквалайзер для настройки звука.':['Turn on the equalizer to adjust sound.','Ative o equalizador para ajustar o som.','イコライザーをオンにして音を調整します。'],
+      'Эквалайзер недоступен в этой версии Spotify.':['The equalizer is unavailable in this version of Spotify.','O equalizador não está disponível nesta versão do Spotify.','このバージョンの Spotify ではイコライザーが使えません。'],
+      'Для настройки звука выбери этот компьютер в Spotify Connect.':['Choose this computer in Spotify Connect to adjust sound.','Selecione este computador no Spotify Connect para ajustar o som.','Spotify Connect でこのコンピューターを選択してください。'],
+      'Spotify не подтвердил изменения. Проверь настройки звука.':['Spotify did not confirm the changes. Check sound settings.','O Spotify não confirmou as alterações. Verifique as configurações de som.','変更を確認できませんでした。Spotify のサウンド設定を確認してください。'],
+      'Частота подсветки, кадр/с':['Highlight frame rate (fps)','Taxa de quadros do destaque (fps)','ハイライトのフレームレート（fps）'],
+      '30 снижает нагрузку. 120 доступно в большом плеере. Частота фона blou меняется вместе с подсветкой.':[
+        '30 uses less power. 120 is available in the large player. The blou background adjusts to this setting.',
+        '30 reduz o consumo. 120 está disponível no player grande. O fundo blou acompanha este ajuste.',
+        '30 で負荷を軽減できます。120 は大型プレーヤーで利用できます。blou の背景もこの設定に合わせて変化します。'],
       'Текущее и выбранное качество видео':['Current and selected video quality','Qualidade de vídeo atual e selecionada','現在の画質と選択した画質'],
       'Ангел':['Angel','Anjo','Angel'],
       'Плотность фона · Shift + клик по кнопке мини-окна в боковой панели для прозрачной карточки':[
@@ -9349,7 +9722,7 @@
     function previewWords(){
       demoStart=null;
       if(!editing||motionPage!=='words'||!wordPlay.offsetWidth)return;
-      if(look.sweep&&!quiet())demoStart=performance.now();
+      if(look.sweep&&!quiet()){demoStart=performance.now();wakePaint();}
       paintWordDemo(performance.now(),true);
     }
     function paintWordDemo(now,force=false){
@@ -9432,7 +9805,8 @@
       const pulse=moving?attack*release*(.48+.52*sustain):0;
       const amplitude=look.lift&&!calm?look.liftPower/100*power*(wide||demo?1:.58):0;
       const lift=amplitude*pulse;
-      let y=-.092*lift,sx=1+lift*Math.min(.046,.27/el.textContent.length),sy=1+.058*lift;
+      const length=w.length??el.textContent.length;
+      let y=-.092*lift,sx=1+lift*Math.min(.046,.27/length),sy=1+.058*lift;
       let light=look.glow?pulse*look.glowPower/100*power:0;
       const phase=progress*Math.PI*rate;
       switch(fx){
@@ -9449,11 +9823,11 @@
         case 'glitch':style.setProperty('--split',.052*lift*Math.sin(phase*5)+'em');y=0;break;
         case 'wave':y=wave?-.065*amplitude*Math.sin(elapsed*rate/174):0;sx=sy=1;break;
         case 'ink':style.setProperty('--diffuse',.13*power*(1-progress)+'em');y=0;break;
-        case 'stretch':sx=1+lift*Math.min(.21,.56/el.textContent.length)*(.45+.55*sustain);sy=1;y=0;break;
+        case 'stretch':sx=1+lift*Math.min(.21,.56/length)*(.45+.55*sustain);sy=1;y=0;break;
         case 'echo':style.setProperty('--echo-x',.22*lift+'em');y*=.65;break;
       }
       style.setProperty('--rise',clamp(y,-.34,.19).toFixed(4)+'em');
-      style.setProperty('--stretch',Math.min(sx,1+Math.min(.3,.55/el.textContent.length)).toFixed(4));
+      style.setProperty('--stretch',Math.min(sx,1+Math.min(.3,.55/length)).toFixed(4));
       style.setProperty('--height',Math.min(sy,1.3).toFixed(4));
       style.setProperty('--light',clamp(light*.4,0,1).toFixed(3));
       style.setProperty('--pulse',clamp(power*pulse,0,1).toFixed(3));
@@ -9462,7 +9836,7 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Отдельные цвета фона Apple и blou. В blou теперь есть волны, вихрь и цифры.", "Меньше пустого места над первой строкой и мягкое свечение на карточках с текстом."], "en": ["Separate Apple and blou colors. Try Waves, Vortex or Digits in blou.", "Less space above the first line and a soft glow on shared lyrics."], "pt": ["Cores separadas para Apple e blou. Experimente ondas, vórtice ou números no blou.", "Menos espaço acima da primeira linha e um brilho suave nas letras compartilhadas."], "ja": ["Apple と blou の背景色を個別に設定できます。blou には波、渦、数字の3種類の背景があります。", "歌詞の先頭の余白を縮め、共有する歌詞に柔らかな光を加えました。"]};
+    const installedNotes={"ru": ["Эквалайзер Spotify в меню «Ещё» или по клавише E. Настрой бас, вокал и высокие частоты.", "Выбирай 30, 60 или 120 кадров/с для подсветки. Исправлен импорт LRC, TTML и YRC."], "en": ["Open Spotify’s equalizer from More or press E. Adjust bass, vocals and treble.", "Choose 30, 60 or 120 fps for highlighting. Improved LRC, TTML and YRC imports."], "pt": ["Use o equalizador do Spotify em Mais ou pressione E. Ajuste graves, vocais e agudos.", "Escolha 30, 60 ou 120 fps para o destaque. Importação de LRC, TTML e YRC aprimorada."], "ja": ["「その他」または E キーで Spotify のイコライザーを開き、低音、ボーカル、高音を調整できます。", "ハイライトを 30、60、120 fps から選べます。LRC、TTML、YRC の読み込みも改善しました。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -10007,7 +10381,7 @@
       for(const key of ['width','height','--mini-x','--mini-y','--mini-alpha'])host.style.removeProperty(key);
       label(popout,miniHint);popout.setAttribute('aria-pressed','false');
       if(!stopped){
-        restoreCard();layout();paint();
+        restoreCard();together.move();layout();paint();
         popout.focus({preventScroll:true});
       }
       if(win&&!win.closed)win.close();
@@ -10051,7 +10425,7 @@
         win.document.addEventListener('visibilitychange',visibilityChanged);
         lastFrame=-Infinity;
       }
-      detachCard(pip?pip.document.body:document.body);
+      detachCard(pip?pip.document.body:document.body);together.move();
       if(pip&&look.cardFont)loadFamily(look.face);
       if(spacer)spacer.hidden=true;
       host.classList.toggle('mini',true);host.classList.toggle('floating',!pip);
@@ -10705,7 +11079,8 @@
     }
     // Use the original controls so shortcuts, playback state and focus stay in sync.
     const actionRow=q('.stage-actions');
-    const actionItems=[q('.track-tools'),q('.video-trigger'),swap,q('.quote-open'),popout,edit,full,expand];
+    const actionItems=[q('.track-tools'),q('.video-trigger'),swap,q('.open-room'),q('.quote-open'),popout,edit,full,expand];
+    const roomOverflow=window.matchMedia('(max-width:559px)');
     function placeTrackOptions(){
       if(!wide||options.hidden)return;
       const r=more.getBoundingClientRect(),below=innerHeight-r.bottom>r.top;
@@ -10724,7 +11099,8 @@
       const framed=desktop&&!solo&&look.stage==='framed';
       const cinema=solo||desktop&&!skin&&look.stage!=='side'&&!framed;
       const sleeve=cinema&&!solo&&['poster','mono'].includes(look.stage);
-      const next=wide?'wide:'+(solo?'solo':skin||(cinema||framed?look.stage:'inline')):'card';
+      const roomInMenu=wide&&roomOverflow.matches;
+      const next=wide?'wide:'+(solo?'solo':skin||(cinema||framed?look.stage:'inline'))+(roomInMenu?':room-menu':''):'card';
       host.classList.toggle('text-only',!solo&&cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
@@ -10760,7 +11136,10 @@
         if(!cinema){
           move(q('.song-translate'),actionRow);move(q('.song-rate'),actionRow);
         }
-        for(const el of actionItems)move(el,actionRow);
+        for(const el of actionItems){
+          if(el===q('.open-room')&&roomInMenu)move(el,options,options.firstElementChild);
+          else move(el,actionRow);
+        }
       }
       if(activePane!=='lyrics')setPane('lyrics');
       syncVideo();syncPanel();
@@ -11236,9 +11615,17 @@
     const nativeMediaTracks=new WeakMap(),retiredMedia=new WeakSet(),previewMedia=new WeakSet();
     const clipTimeoutMessage='Клип не загрузился. Повтори попытку или включи его в Spotify.';
     const audioFallbackMessage='Обложка показана. Переключись на аудио в плеере Spotify.';
-    const videoMode=()=>videoModes.get(uri)||'auto';
-    const fileForSong=()=>videoFiles.get(uri);
+    // The file picker previews at most one candidate. Transfer and the bounded
+    // session cache contain decoded files only, so interruption cannot evict one.
+    let filePreview=null;
+    const previewForSong=()=>filePreview?.track===uri?filePreview.entry:null;
+    const videoMode=()=>previewForSong()?'file':videoModes.get(uri)||'auto';
+    const fileForSong=()=>previewForSong()||videoFiles.get(uri);
     function storeVideoMode(mode){
+      if(previewForSong()){
+        if(mode==='file')return;
+        filePreview=null;
+      }
       if(mode==='auto')videoModes.delete(uri);else videoModes.set(uri,mode);
       if(videoModes.size>100)videoModes.delete(videoModes.keys().next().value);
     }
@@ -11573,7 +11960,7 @@
       stopFilmWait();
       if(videoZoom)endFilmZoom();
       if(!internal){
-        cancelNativeIntent();videoPicking='';
+        cancelNativeIntent();videoPicking='';filePreview=null;
         if(stopped){
           document.removeEventListener('click',nativeSwitchClick,true);
           for(const type of filmEvents)document.removeEventListener(type,mediaResourceEvent,true);
@@ -11590,10 +11977,10 @@
     }
     function fileFailure(film,why){
       if(localFilm!==film)return;
-      const rollback=fileForSong()?.rollback;
-      detachFilm();
-      if(rollback?.entry)videoFiles.set(uri,rollback.entry);else videoFiles.delete(uri);
-      setVideoMode(rollback?.mode||'art');videoError(why);
+      const rejectedPreview=!!previewForSong();
+      detachFilm();filePreview=null;
+      if(!rejectedPreview)videoFiles.delete(uri);
+      setVideoMode(rejectedPreview?videoMode():'art');videoError(why);
       if(videoTrigger.hidden)info(why);else if(videoMenu.hidden&&wide)openVideoMenu();
     }
     function startFilm(entry){
@@ -11614,7 +12001,14 @@
       };
       film.onloadeddata=()=>{
         if(film!==localFilm)return;
-        delete entry.rollback; // The replacement decoded its first frame; release the old file.
+        if(previewForSong()===entry){
+          filePreview=null;
+          videoFiles.delete(uri);videoFiles.set(uri,entry);storeVideoMode('file');
+          if(videoFiles.size>12){
+            const oldest=videoFiles.keys().next().value;
+            videoFiles.delete(oldest);videoModes.delete(oldest);
+          }
+        }
         if(prepareFilmBounds(film))return;
         host.classList.add('video-ready');positionVideo(true);
         if(!videoMenu.hidden)renderVideoMenu();
@@ -11631,6 +12025,10 @@
       ['2k',1080],['qhd',1440],['uhd',2160],['fuhd',4320]]);
     const qualityBadge=q('.video-quality');
     let filmQuality=null;
+    function showFilmQuality(text){
+      if(qualityBadge.textContent!==text)qualityBadge.textContent=text;
+      if(qualityBadge.hidden!==!text)qualityBadge.hidden=!text;
+    }
     function chooseFilmQuality(api,tier){
       try{
         const result=api.setQuality(tier);
@@ -11642,16 +12040,16 @@
       if(!videoZoom||videoSource!=='clip'||videoTrack!==uri||!nativeFilm||!safeItem()||
          !inClipSlot(nativeFilm)||nativeFilm.readyState<2||nativeFilm.error||stopped)return;
       const api=read(()=>S.Platform.VideoAPI);
-      if(!api||typeof api.getQuality!=='function'||typeof api.setQuality!=='function')return;
+      if(!api||typeof api.getQuality!=='function'||typeof api.setQuality!=='function')return showFilmQuality('');
       const state=read(()=>api.getQuality());
-      if(!Array.isArray(state?.available)||!state.available.length)return;
+      if(!Array.isArray(state?.available)||!state.available.length)return showFilmQuality('');
       const best=state.available.reduce((top,tier)=>
         (filmTiers.get(tier)||0)>(filmTiers.get(top)||0)?tier:top,null);
-      if(!best||state.selected!=='auto'&&!filmTiers.has(state.selected))return;
+      if(!best||state.selected!=='auto'&&!filmTiers.has(state.selected))return showFilmQuality('');
       // The list can arrive after the player, or acquire a higher tier later.
       // Never fight a manual change, a rejected request or a buffering downgrade.
       const session=filmQuality??={api,track:uri,original:state.selected,target:null,manual:false};
-      if(session.api!==api||session.track!==uri)return;
+      if(session.api!==api||session.track!==uri)return showFilmQuality('');
       let selected=state.selected;
       if(selected!==(session.target??session.original))session.manual=true;
       if(!session.manual&&best!==selected&&(!session.target||filmTiers.get(best)>filmTiers.get(session.target))){
@@ -11664,12 +12062,11 @@
       const current=filmTiers.get(state.current),target=filmTiers.get(selected);
       const actual=current?current+'p':'';
       const text=target&&target!==current?(actual||'…')+' → '+target+'p':actual;
-      if(qualityBadge.textContent!==text)qualityBadge.textContent=text;
-      qualityBadge.hidden=!text;
+      showFilmQuality(text);
     }
     function restoreFilmQuality(){
       const session=filmQuality;
-      filmQuality=null;qualityBadge.hidden=true;qualityBadge.textContent='';
+      filmQuality=null;showFilmQuality('');
       if(!session?.target||session.manual||session.track!==uri||!safeItem())return;
       const {api,original,target}=session;
       if(api===read(()=>S.Platform.VideoAPI)&&read(()=>api.getQuality().selected)===target){
@@ -12108,11 +12505,7 @@
         if(videoMenu.hidden)info(videoMessage);else renderVideoMenu();
         return;
       }
-      const old=fileForSong(),mode=videoMode();
-      // Keep the last working selection until we decode the replacement. Never chain pending files.
-      const rollback={entry:old?.rollback?old.rollback.entry:old,mode:old?.rollback&&mode==='file'?old.rollback.mode:mode};
-      videoFiles.delete(uri);videoFiles.set(uri,{file,offset:0,blocked:false,rollback});
-      if(videoFiles.size>12){const first=videoFiles.keys().next().value;videoFiles.delete(first);videoModes.delete(first);}
+      filePreview={track:uri,entry:{file,offset:0,blocked:false}};
       setVideoMode('file');
       if(videoMenu.hidden)openVideoMenu();
     };
@@ -12557,7 +12950,7 @@
         rewind5:'Назад на 5 секунд',forward5:'Вперёд на 5 секунд',rewind:'Назад на 10 секунд',forward:'Вперёд на 10 секунд',
         rewind30:'Назад на 30 секунд',forward30:'Вперёд на 30 секунд',restart:'К началу трека',
         prevLine:'Предыдущая строка',replayLine:'Повторить строку',nextLine:'Следующая строка',
-        quieter:'Тише на 5 %',louder:'Громче на 5 %',halfVolume:'Громкость 50 %',
+        quieter:'Тише на 5 %',louder:'Громче на 5 %',halfVolume:'Громкость 50 %','open-eq':'Эквалайзер',
         earlier:'Сдвиг текста −100 мс',later:'Сдвиг текста +100 мс','offset-value':'Сбросить сдвиг',
         source:'Источник текста',lyricsTab:'Править текст',colorsTab:'Цвета',motionTab:'Движение строк',
         galleryTab:'Галерея стилей',panelEdit:'Настроить панель',swap:'Переместить обложку',edit:'Открыть редактор',full:'Полный экран',expand:'Закрыть плеер'};
@@ -12635,7 +13028,7 @@
     q('.panel-reset').onclick=()=>adjust('customPanel',null);
     // Reuse a timed lyric's own seek handler, including track and offset checks.
     function panelLine(action){
-      if(!safeItem()||!rows.length||box.classList.contains('plain'))return null;
+      if(!safeItem()||!rows.length||typeof player()?.seek!=='function'||box.classList.contains('plain'))return null;
       const time=rows[active]?.time;
       if(action==='replayLine')return Number.isFinite(time)?rows[active]:null;
       const step=action==='prevLine'?-1:1;
@@ -12649,15 +13042,16 @@
       if(action==='panelEdit'){syncPanelSettings();q('.panel-open').click();return;}
       if(lineActions.includes(action))panelLine(action)?.b.click();
       else if(Object.hasOwn(panelJumps,action)){
-        if(!safeItem()||!durationMs())return;
+        if(!safeItem()||!durationMs()||typeof player()?.seek!=='function')return;
         clipSync.cancel();
         const target=action==='restart'?0:progressMs()+panelJumps[action]*1000;
         drag=false;manual=0;box.classList.toggle('manual',false);
-        player()?.seek(clamp(target,0,durationMs()));layout();
+        playerCommand('seek',Math.round(clamp(target,0,durationMs())));layout();
       }else if(volumeActions.includes(action)){
-        const value=Number(player()?.getVolume?.()??volume.value);
+        const level=read(()=>Number(player()?.getVolume?.()));
+        const value=Number.isFinite(level)?level:Number(volume.value);
         const delta=action==='louder' ? 0.05 : -0.05;
-        player()?.setVolume?.(action==='halfVolume' ? 0.5 : clamp(value+delta,0,1));
+        playerCommand('setVolume',action==='halfVolume' ? 0.5 : clamp(value+delta,0,1));
       }else q('.'+action).click();
       lastControls=-Infinity;
     }
@@ -14022,10 +14416,11 @@ SOFTWARE.
     }
     // A separate surface survives the Spotify sidebar being unmounted or replaced.
     const together=(()=>{
-      let panel,view,listenButton,menu,inviteMenu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
+      let panel,view,menu,inviteMenu,room,state,received=0,ticker=0,flash=0,returnTo,noticeKey='';
       let listeningAs='',inboxError='',contacts=[],loading=false,showFriends=false;
       const statuses=new Map();
-      const icon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="8" cy="8" r="3.3"/><path d="M1.8 20c0-8.3 13-8.3 13 0M18 13V4l4 1.4"/><ellipse cx="15.7" cy="13.8" rx="2.4" ry="1.9" fill="currentColor"/></svg>';
+      const trigger=q('.open-room'),triggerText=trigger.querySelector('span');
+      const surface=()=>ownsFull()?root:(host.ownerDocument||document).body;
       const labels={
         title:['Слушать вместе','Listen together'],close:['Свернуть','Minimize'],setup:['Музыка на двоих и не только','Bring your friends along'],
         intro:['До 8 человек. Пригласи друзей прямо из Spotify или поделись кодом комнаты.','Invite up to 7 friends directly from Spotify or share a room code.'],
@@ -14138,10 +14533,7 @@ SOFTWARE.
         get('.lobby').hidden=!!room;get('.session').hidden=!state;
         get('.connecting').hidden=!room||!!state;
         get('.status').classList.toggle('on',!!state);
-        if(listenButton?.element){
-          listenButton.element.style.color=state?'#1ed760':'';
-          listenButton.element.style.background=state?'#1ed76020':'';
-        }
+        syncTrigger();
         if(!state||!visible())return;
         const {song,playing,users,queue,allow}=state;
         get('.invite b').textContent=room.invite;
@@ -14173,9 +14565,18 @@ SOFTWARE.
         toggle.querySelector('path').setAttribute('d',playing?pauseShape:playShape);
         label(toggle,t(playing?'pause':'play'));progress();
       }
+      function syncTrigger(){
+        const name=t('title'),count=state?.users?.length||0;
+        const hint=count?name+' · '+t('listen')+': '+count:name;
+        if(trigger.title!==hint)label(trigger,hint);
+        if(triggerText.textContent!==name)triggerText.textContent=name;
+        trigger.classList.toggle('room-active',count>0);
+        const expanded=String(visible());
+        if(trigger.getAttribute('aria-expanded')!==expanded)trigger.setAttribute('aria-expanded',expanded);
+      }
       function language(){
         const title='DRP · '+t('title');
-        if(listenButton)read(()=>{listenButton.label=title;listenButton.element.setAttribute('aria-label',title);});
+        syncTrigger();
         if(menu)read(()=>{menu.name=t('add');});
         if(inviteMenu)read(()=>{inviteMenu.name=t('inviteUser');});
         if(!view)return;
@@ -14208,7 +14609,7 @@ SOFTWARE.
           get('.accept').textContent=t(request.accepted?'waiting':'join');
           if(!visible()){
             panel.dataset.peek='1';panel.hidden=false;
-            (ownsFull()?root:document.body).append(panel);
+            surface().append(panel);
           }else get('.body').scrollTop=0;
         }else if(panel.dataset.peek){
           panel.remove();panel.hidden=true;delete panel.dataset.peek;
@@ -14308,7 +14709,7 @@ SOFTWARE.
       }
       function syncTheme(){
         if(!panel)return;
-        panel.setAttribute('data-interface',interfaceTheme);
+        panel.setAttribute('data-interface',themeFor('room'));
         panel.classList.toggle('calm',!!look.calm);
       }
       function build(){
@@ -14533,24 +14934,28 @@ h3{font-size:15px;margin:19px 0 10px}
       function hide(){
         if(!panel)return;
         panel.hidden=true;clearInterval(ticker);clearTimeout(flash);get('.flash').hidden=true;
-        panel.remove();if(returnTo?.isConnected)returnTo.focus({preventScroll:true});
-        returnTo=null;inboxChanged();
+        panel.remove();
+        if(returnTo?.isConnected){
+          const target=returnTo===trigger?(trigger.closest('.options[hidden]')?more:trigger.getClientRects().length?trigger:expand):returnTo;
+          target.focus({preventScroll:true});
+        }
+        returnTo=null;inboxChanged();syncTrigger();
       }
-      function toggle(){
+      function toggle(origin){
         if(stopped)return;
         if(visible()){hide();return;}
         if(!panel)build();
         syncTheme();
-        returnTo=wide?more:document.activeElement;
+        returnTo=origin||(root.activeElement||document.activeElement);
         delete panel.dataset.peek;panel.hidden=false;
-        (ownsFull()?root:document.body).append(panel);
+        surface().append(panel);
         if(!room){preview=null;showProfile();inboxChanged();loadProfile();}
         if(showFriends&&state&&room.hosting)setFriends(true);
         paint(true);ticker=setInterval(progress,500);
         get(state?'.copy':room?'.cancel':invitations.request?'.decline':'.code').focus({preventScroll:true});
       }
       function move(){
-        if(panel&&!panel.hidden)(ownsFull()?root:document.body).append(panel);
+        if(panel&&!panel.hidden)surface().append(panel);
       }
       function keys(e){
         if(!visible())return !!panel?.dataset.peek&&document.activeElement===panel;
@@ -14558,7 +14963,7 @@ h3{font-size:15px;margin:19px 0 10px}
         return true;
       }
       function install(){
-        q('.open-room').onclick=()=>{closeOptions();toggle();};
+        trigger.onclick=()=>{closeOptions();toggle(trigger);};
         // Older builds left a wrapper in Spicetify's persistent topbar set. Its
         // display:flex can override the hidden attribute after a hot update.
         const retired=S.Topbar?.drpTogetherButton;
@@ -14566,16 +14971,6 @@ h3{font-size:15px;margin:19px 0 10px}
           retired.element.style.setProperty('display','none','important');
           retired.element.hidden=true;
           retired.element.remove();
-        });
-        if(playButton?.element?.nodeType)read(()=>{
-          listenButton=new S.Playbar.Button('DRP · '+t('title'),icon,toggle);
-          const button=listenButton.element;
-          Object.assign(button.style,{display:'inline-grid',placeItems:'center',flex:'none',boxSizing:'border-box',
-            width:'32px',height:'32px',padding:'0',borderRadius:'10px',transition:'background .2s,color .2s'});
-          if(listenButton.iconElement?.style)Object.assign(listenButton.iconElement.style,{
-            display:'grid',placeItems:'center',width:'100%',height:'100%',lineHeight:'0'
-          });
-          mountButton();
         });
         if(S.ContextMenu?.Item)read(()=>{
           const selected=uris=>Array.isArray(uris)&&uris.length===1&&roomUsername(uris[0]);
@@ -14598,14 +14993,9 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function dispose(){
         hide();room?.close();invitations.reset();read(()=>inviteMenu?.deregister());read(()=>menu?.deregister());
-        read(()=>listenButton?.deregister());
+        trigger.onclick=null;
       }
-      // Spotify can rebuild the bar or register other extensions between our controls.
-      function mountButton(){
-        const anchor=playButton?.element,button=listenButton?.element;
-        if(button&&anchor?.parentElement&&anchor.previousElementSibling!==button)anchor.before(button);
-      }
-      return {mountButton,install,keys,dispose,language,move,syncTheme,busy:()=>!!room||visible()||!!invitations.request};
+      return {install,keys,dispose,language,move,syncTheme,busy:()=>!!room||visible()||!!invitations.request};
     })();
     // These preferences only affect presentation. Never replace or export the source lyrics.
     const songTools=(()=>{
@@ -14644,7 +15034,12 @@ h3{font-size:15px;margin:19px 0 10px}
       const codes=['from','to'];
       let pending=null,result=null,showing=false,source='',problem='';
       function detect(data){
-        const s=data.map(line=>line.text).join(' ').slice(0,12000);
+        let s='';
+        for(const line of data){
+          s+=line.text.slice(0,12000-s.length);
+          if(s.length>=12000)break;
+          s+=' ';
+        }
         if(/[\u3040-\u30ff]/u.test(s))return 'ja';
         if((s.match(/[а-яё]/gi)||[]).length>(s.match(/[a-z]/gi)||[]).length*.4)return 'ru';
         if(/[ãõç]|\b(?:você|não|eu|meu|minha|com|para|uma|que|estou|meus|seu|ela|ele|amor|obrigado)\b/i.test(s))return 'pt';
@@ -14706,6 +15101,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(response.status===429)throw Error('quota');
         if(!response.ok)throw Error('network');
         const data=await response.json();
+        signal.throwIfAborted();
         if(Number(data.responseStatus)===429||data.quotaFinished)throw Error('quota');
         const text=data.responseData?.translatedText;
         if(Number(data.responseStatus)!==200||typeof text!=='string'||text.length>5000)throw Error('invalid');
@@ -14870,6 +15266,7 @@ h3{font-size:15px;margin:19px 0 10px}
       function dismiss(e){if(!menu.hidden&&!e.composedPath().includes(menu)&&!e.composedPath().includes(speed))closeMenu();}
       root.addEventListener('pointerdown',dismiss);root.addEventListener('focusin',dismiss);
       return {linesChanged,resetSpeed,syncSpeed,
+        rate:()=>owned?.track===uri?owned.applied:null,
         position:()=>owned&&owned.track===uri&&owned.media.isConnected&&!owned.media.error&&
           owned.media.playbackRate===owned.applied&&Number.isFinite(owned.media.currentTime)?owned.media.currentTime*1000:null,
         keys(e){
@@ -15253,6 +15650,306 @@ h3{font-size:15px;margin:19px 0 10px}
       trigger.onclick=open;
       return {open,close,keys,linesChanged,hint,get opened(){return !!draft;},get disabled(){return trigger.disabled;}};
     })();
+    // Use the desktop player's own filters. Reading the panel must never turn on
+    // sound processing, overwrite a Spotify preset or reroute the audio stream.
+    const equalizer=(()=>{
+      const trigger=q('.open-eq'),storeKey=id+':equalizer:v1';
+      const hz=[60,150,400,1000,2400,15000];
+      const presets={
+        flat:['Ровно',[0,0,0,0,0,0]],
+        bass:['Бас +',[5,3.5,1,0,0,0]],
+        voice:['Вокал',[-2,-1,0.5,2,3,1]],
+        bright:['Высокие',[0,0,-0.5,0,2,3.5]],
+        warm:['Тепло',[2.5,2,1,0,-1,-2]]
+      };
+      const valid=values=>Array.isArray(values)&&values.length===hz.length&&values.every(v=>Number.isFinite(v)&&Math.abs(v)<=12);
+      // Ignore native fixed-point rounding, not meaningful sub-slider preset gains.
+      const near=(a,b)=>Math.abs(a-b)<1e-7;
+      const same=(a,b)=>a&&b&&a.every((v,i)=>near(v,b[i]));
+      const round=v=>Math.round(clamp(v,-12,12)*10)/10;
+      const device=()=>read(()=>window.Spicetify.Platform.ConnectDevicesAPI.getActiveDevice());
+      const unavailable='Эквалайзер недоступен в этой версии Spotify.';
+      const elsewhere='Для настройки звука выбери этот компьютер в Spotify Connect.';
+      const problem='Spotify не подтвердил изменения. Проверь настройки звука.';
+      let view=null;
+      function content(){
+        const unit=uiLanguage==='ru'?'Гц':'Hz';
+        const db=uiLanguage==='ru'?'дБ':'dB';
+        const bands=hz.map((freq,i)=>{
+          const label=freq>=1000?String(freq/1000).replace('.',uiLanguage==='ru'||uiLanguage==='pt'?',':'.')+(uiLanguage==='ru'?'к':'k'):freq;
+          return '<label class="eq-band"><output data-verbatim>0</output><span class="eq-track">'+
+            '<input type="range" min="-12" max="12" step="0.1" value="0" aria-orientation="vertical" aria-label="'+freq+' '+unit+'" data-eq-band="'+i+'" disabled></span>'+
+            '<b data-verbatim>'+label+'</b></label>';
+        }).join('');
+        const chips=Object.entries(presets).map(([key,[name]])=>'<button data-eq-preset="'+key+'">'+name+'</button>').join('');
+        return '<div class="eq-window">'+
+          '<div class="eq-heading"><strong id="drp-eq-title">Эквалайзер</strong>'+
+          '<button class="eq-power" type="button" role="switch" aria-checked="false" aria-label="Эквалайзер" disabled><i></i></button>'+
+          '<button class="eq-close" aria-label="Закрыть" title="Закрыть" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'+
+          '<p class="eq-message" role="status"></p>'+
+          '<div class="eq-controls" hidden>'+
+          '<div class="eq-presets" role="group" aria-label="Профили звука">'+chips+'<button data-eq-preset="mine">Мой</button></div>'+
+          '<div class="eq-chart" dir="ltr"><div class="eq-scale" aria-hidden="true"><b>'+db+'</b><span><i>+12</i><i>0</i><i>−12</i></span><b>'+unit+'</b></div>'+
+          '<div class="eq-faders"><div class="eq-graph" aria-hidden="true"><svg viewBox="0 0 600 240" preserveAspectRatio="none">'+
+          '<defs><linearGradient id="eq-wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>'+
+          '<path class="eq-fill" fill="url(#eq-wash)"/><path class="eq-curve" stroke="currentColor" fill="none" stroke-width="2.25" vector-effect="non-scaling-stroke"/></svg></div>'+bands+'</div></div>'+
+          '<div class="eq-actions"><button class="eq-undo">Вернуть исходные</button><button class="eq-save">Сохранить как «Мой»</button></div></div>'+
+          '<div class="eq-fallback" hidden><button class="eq-settings">Настройки Spotify</button><button class="eq-retry">Повторить</button></div></div>';
+      }
+      function message(d,text){
+        d.find('.eq-message').textContent=localized(text);
+      }
+      function hint(d){
+        if(d.error)return;
+        message(d,d.enabled?'Бас регулируют 60 и 150 Гц. Двойной щелчок сбрасывает полосу.':'Включи эквалайзер для настройки звука.');
+      }
+      function render(d){
+        if(view!==d||d.error||typeof d.enabled!=='boolean'||!d.values)return;
+        // getFilters() may return Spotify's cached preset before the device has
+        // reported its gains. Keep the baseline live until the first manual edit.
+        if(!d.edited)d.original={enabled:d.enabled,values:d.values.slice()};
+        if(d.switching==null)clearTimeout(d.timeout);
+        // Dismiss immediately when idle; if an edit is in flight, finish only that
+        // user-requested edit (including the power part of Undo) before detaching.
+        if(d.closeAfterWrite&&!d.busy&&!d.queue.size&&d.switching==null&&d.restorePower==null){close();return;}
+        const off=!d.enabled||d.switching!=null||!!d.closeAfterWrite;
+        const power=d.find('.eq-power');
+        power.disabled=!!d.closeAfterWrite||d.switching!=null||d.busy||!!d.queue.size;
+        power.setAttribute('aria-checked',String(d.enabled));
+        d.find('.eq-controls').hidden=false;
+        d.find('.eq-window').classList.toggle('eq-off',off);
+        const mine=same(d.values,d.saved);
+        for(const btn of d.buttons){
+          const key=btn.dataset.eqPreset;
+          const values=key==='mine'?d.saved:presets[key][1];
+          btn.disabled=off||!values;
+          btn.setAttribute('aria-pressed',String(mine?key==='mine':!!same(d.values,values)));
+        }
+        const points=[];
+        for(const [i,input] of d.inputs.entries()){
+          const gain=round(d.values[i]),y=120-10*gain;
+          points.push(y);
+          input.disabled=off;
+          if(+input.value!==gain)input.value=String(gain);
+          const value=(gain>0?'+':'')+String(gain).replace('.',uiLanguage==='ru'||uiLanguage==='pt'?',':'.');
+          input.setAttribute('aria-valuetext',value+(uiLanguage==='ru'?' дБ':' dB'));
+          d.outputs[i].textContent=value;
+        }
+        // A gain guide through the actual thumb positions, not an FFT or a simulated spectrum.
+        let path='M0 '+points[0]+' H50';
+        for(let i=1;i<points.length;i++){
+          const mid=i*100;
+          path+=' C'+mid+' '+points[i-1]+' '+mid+' '+points[i]+' '+(mid+50)+' '+points[i];
+        }
+        path+=' H600';
+        d.find('.eq-curve').setAttribute('d',path);
+        d.find('.eq-fill').setAttribute('d',path+' V240 H0 Z');
+        d.find('.eq-undo').disabled=!!d.closeAfterWrite||d.busy||d.switching!=null||
+          (same(d.values,d.original.values)&&d.original.enabled===d.enabled);
+        d.find('.eq-save').disabled=off||d.busy||!!d.queue.size||!!same(d.values,d.saved);
+      }
+      function disconnect(d){
+        clearTimeout(d.timer);d.timer=0;clearTimeout(d.timeout);clearTimeout(d.writing);
+        for(const cancel of d.subs.splice(0))read(cancel);
+        d.queue.clear();
+      }
+      function fail(d,text){
+        if(view!==d||d.error)return;
+        d.error=true;
+        disconnect(d);
+        d.find('.eq-power').disabled=true;
+        d.find('.eq-controls').hidden=true;
+        d.find('.eq-fallback').hidden=false;
+        d.find('.eq-settings').hidden=typeof S.Platform?.History?.push!=='function';
+        message(d,text);
+      }
+      function checkDevice(){
+        const d=view;
+        if(!d||d.error)return false;
+        const active=device();
+        if(active?.isLocal===false){fail(d,elsewhere);return false;}
+        const key=active?.deviceId||active?.id;
+        if(key&&d.deviceKey&&d.deviceKey!==key){fail(d,problem);return false;}
+        if(key)d.deviceKey=key;
+        if(d.api!==window.Spicetify?.Platform?.EqualizerAPI){fail(d,unavailable);return false;}
+        return true;
+      }
+      // Match by frequency, never by the order returned by a specific desktop build.
+      function unpack(filters){
+        if(!Array.isArray(filters))return null;
+        const bands=hz.map(n=>filters.find(f=>f?.frequency===n));
+        if(!bands.every(f=>typeof f?.key==='string'&&f.key&&Number.isFinite(f.gain)&&Math.abs(f.gain)<12.01))return null;
+        const keys=bands.map(f=>f.key);
+        // Keep Spotify's original precision for undo, including quarter-dB presets.
+        return new Set(keys).size===hz.length?{keys,values:bands.map(f=>clamp(f.gain,-12,12))}:null;
+      }
+      function trackSubscription(d,token){
+        const cancel=typeof token==='function'?token:()=>token?.cancel?.();
+        if(d.error||view!==d)read(cancel);else d.subs.push(cancel);
+      }
+      async function connect(d){
+        const api=d.api;
+        if(!checkDevice())return;
+        if(!['getFilters','setFilterGain','setEnabledState','subscribeToEnabledState'].every(k=>typeof api?.[k]==='function')){
+          fail(d,unavailable);return;
+        }
+        try{
+          d.timeout=setTimeout(()=>fail(d,unavailable),5000);
+          if(api.isSupported&&!(await api.isSupported())){fail(d,unavailable);return;}
+          if(view!==d||!checkDevice())return;
+          trackSubscription(d,api.subscribeToEnabledState(value=>{
+            if(view!==d||d.error||typeof value!=='boolean')return;
+            d.enabled=value;
+            if(value===d.switching)d.switching=null;
+            if(!value){clearTimeout(d.timer);d.timer=0;d.queue.clear();}
+            hint(d);render(d);
+          }));
+          let reading=false,pushed=null;
+          if(typeof api.subscribeToPresetChange==='function'){
+            trackSubscription(d,api.subscribeToPresetChange(preset=>{
+              if(view!==d||d.error||d.busy||d.queue.size)return;
+              const state=unpack(preset?.filters);
+              // A live push during the initial read supersedes its older snapshot.
+              // An immediate cached push on subscription does not.
+              if(!d.values){if(reading&&state)pushed=state;return;}
+              if(state){Object.assign(d,state);render(d);}
+            }));
+          }
+          reading=true;
+          const fetched=await api.getFilters();
+          reading=false;
+          const state=pushed||unpack(fetched);
+          if(view!==d||!checkDevice())return;
+          if(!state){fail(d,unavailable);return;}
+          Object.assign(d,state);
+          render(d);
+        }catch{fail(d,unavailable);}
+      }
+      function power(d,wanted){
+        if(view!==d||!checkDevice()||d.switching!=null||d.busy||wanted===d.enabled)return;
+        d.edited=true;d.switching=wanted;
+        d.timeout=setTimeout(()=>fail(d,problem),4000);
+        render(d);
+        try{Promise.resolve(d.api.setEnabledState(wanted)).catch(()=>fail(d,problem));}
+        catch{fail(d,problem);}
+      }
+      // At most one batch in flight. A slow acknowledgement cannot snap a thumb
+      // back over newer input. Read the actual settings after the last write.
+      async function flush(d){
+        clearTimeout(d.timer);d.timer=0;
+        if(view!==d||d.busy||!d.queue.size||!checkDevice())return;
+        const batch=[...d.queue];
+        d.queue.clear();d.busy=true;render(d);
+        d.writing=setTimeout(()=>fail(d,problem),5000);
+        try{
+          await Promise.all(batch.map(([i,value])=>d.api.setFilterGain(d.keys[i],value)));
+          if(view!==d||!checkDevice())return;
+          if(!d.queue.size){
+            const state=unpack(await d.api.getFilters());
+            if(view!==d||!checkDevice())return;
+            if(!state){fail(d,problem);return;}
+            if(!d.queue.size){
+              if(!same(d.values,state.values))message(d,problem);
+              Object.assign(d,state);
+            }
+          }
+          clearTimeout(d.writing);d.busy=false;
+          if(d.queue.size){flush(d);return;}
+          if(d.restorePower!=null){
+            const wanted=d.restorePower;d.restorePower=null;power(d,wanted);
+          }
+          render(d);
+        }catch{fail(d,problem);}
+      }
+      function adjust(d,changes,immediate=false,restore=false){
+        if(view!==d||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||!d.values)return;
+        d.edited=true;d.restorePower=restore?d.original.enabled:null;
+        for(const [i,n] of changes){
+          const gain=clamp(n,-12,12);
+          if(!Number.isFinite(gain)||near(gain,d.values[i]))continue;
+          d.values[i]=gain;
+          d.queue.set(i,gain);
+        }
+        hint(d);render(d);
+        if(restore&&!d.queue.size){d.restorePower=null;power(d,d.original.enabled);return;}
+        if(immediate)flush(d);
+        else if(!d.timer)d.timer=setTimeout(()=>{d.timer=0;flush(d);},75);
+      }
+      function close(focus=true){
+        const d=view;
+        if(!d)return;
+        if(focus&&!d.error&&(d.busy||d.queue.size||d.switching!=null)){
+          d.closeAfterWrite=true;
+          if(d.queue.size&&!d.busy)flush(d);else render(d);
+          return;
+        }
+        view=null;
+        disconnect(d);
+        if(d.layer.open)d.layer.close?.();
+        d.layer.remove();
+        trigger.setAttribute('aria-expanded','false');
+        if(focus&&wide){wakeControls();more.focus?.({preventScroll:true});}
+      }
+      function keys(e){
+        e.stopImmediatePropagation();
+        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)close();return;}
+        if(e.key!=='Tab')return;
+        const tabs=[...view.layer.querySelectorAll('button:enabled,input:enabled')].filter(el=>el.getClientRects().length);
+        const i=tabs.indexOf(root.activeElement);
+        if(i===-1||i===(e.shiftKey?0:tabs.length-1)){
+          e.preventDefault();(e.shiftKey?tabs.at(-1):tabs[0])?.focus();
+        }
+      }
+      function open(){
+        if(view||!wide||editing||panelDraft||videoZoom||closingStage||lyricShare.opened)return;
+        closeOptions();closeVideoMenu();wakeControls();
+        const layer=document.createElement('dialog');
+        layer.className='eq-layer';layer.setAttribute('aria-labelledby','drp-eq-title');
+        layer.setAttribute('aria-modal','true');layer.innerHTML=content();
+        const find=s=>layer.querySelector(s),list=s=>Array.from(layer.querySelectorAll(s));
+        const saved=read(()=>JSON.parse(localRead(storeKey)));
+        const d=view={layer,find,inputs:list('[data-eq-band]'),outputs:list('output'),buttons:list('[data-eq-preset]'),
+          saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false};
+        find('.eq-power').onclick=()=>{if(d.queue.size)flush(d);else power(d,!d.enabled);};
+        for(const [i,input] of d.inputs.entries()){
+          input.oninput=()=>adjust(d,[[i,Number(input.value)]]);
+          input.onchange=()=>flush(d);
+          input.ondblclick=()=>adjust(d,[[i,0]],true);
+        }
+        for(const button of d.buttons)button.onclick=()=>{
+          const key=button.dataset.eqPreset;
+          const values=key==='mine'?d.saved:presets[key][1];
+          if(values)adjust(d,values.entries(),true);
+        };
+        find('.eq-undo').onclick=()=>adjust(d,d.original.values.entries(),true,true);
+        find('.eq-save').onclick=()=>{
+          if(!valid(d.values)||!checkDevice())return;
+          if(!localWrite(storeKey,JSON.stringify(d.values))){message(d,'Spotify не смог сохранить изменения на этом устройстве.');return;}
+          d.saved=d.values.slice();render(d);
+          message(d,'Профиль «Мой» сохранён на этом устройстве.');
+        };
+        find('.eq-settings').onclick=()=>{
+          close(false);closeStage();read(()=>S.Platform.History.push('/preferences'));
+        };
+        find('.eq-retry').onclick=()=>{close(false);open();};
+        find('.eq-close').onclick=()=>close();
+        layer.oncancel=e=>{e.preventDefault();if(view===d)close();};
+        layer.onclick=e=>{if(e.target===layer&&view===d)close();};
+        message(d,'Читаю настройки звука…');
+        translateTree(layer);root.append(layer);
+        trigger.setAttribute('aria-expanded','true');
+        if(layer.showModal)layer.showModal();else layer.setAttribute('open','');
+        find('.eq-close').focus({preventScroll:true});
+        connect(d);
+      }
+      function menuHint(){
+        q('.open-eq kbd').hidden=!look.playerKeys;
+        if(look.playerKeys)trigger.setAttribute('aria-keyshortcuts','E');
+        else trigger.removeAttribute('aria-keyshortcuts');
+      }
+      trigger.onclick=open;
+      return {open,close,keys,checkDevice,hint:menuHint,get opened(){return !!view;}};
+    })();
     // One decorative surface for the visible layer. It never samples the player,
     // reads audio, moves lyrics or requests a media file. Apple uses CSS only.
     const themeFlow=(()=>{
@@ -15277,13 +15974,16 @@ h3{font-size:15px;margin:19px 0 10px}
       function sync(now){
         const centered=editing&&editorPositions[interfaceTheme]==='center';
         const theme=centered?interfaceTheme:themeFor('player');
-        if(!wide||!flowEnabled||quiet()||videoZoom||lyricShare.opened||document.hidden||
+        if(!wide||!flowEnabled||quiet()||videoZoom||lyricShare.opened||equalizer.opened||document.hidden||
           theme==='default'||(!centered&&(!look.backdrop||service||look.theme==='black'))){
           if(target)stop();
           return;
         }
         const layer=centered?shade:light;
-        if(layer===target&&kind===theme)return;
+        if(layer===target&&kind===theme){
+          if(surface)clock(now);
+          return;
+        }
         if(theme!=='blou'||kind!=='blou')stop();
         else target.removeAttribute('data-flow');
         target=layer;kind=theme;
@@ -15298,12 +15998,12 @@ h3{font-size:15px;margin:19px 0 10px}
             const ctx=canvas.getContext('2d',{alpha:true});
             if(!ctx?.createImageData){unavailable=true;return;}
             surface={canvas,ctx,frame:0,last:now,due:now};
-            tick(now);
           }
           if(surface){
             layer.append(surface.canvas);
+            clock(now);
             // Reparenting an existing canvas must not replay a CSS entrance.
-            if(fresh)surface.canvas.animate?.([{opacity:0},{}],{duration:420,easing:'ease-out'});
+            if(fresh&&surface)surface.canvas.animate?.([{opacity:0},{}],{duration:420,easing:'ease-out'});
           }
         }catch{unavailable=true;stop();}
       }
@@ -15595,6 +16295,7 @@ h3{font-size:15px;margin:19px 0 10px}
       // Switching the motif reuses the visible canvas and timebase, keeping
       // working buffers only for the selected motif. Palette changes stay cheap.
       function draw(layer,t){
+        layer.viewW=innerWidth;layer.viewH=innerHeight;
         const digits=blouPattern==='digits',points=blouPattern==='vortex';
         const scale=Math.min(1.25,(digits?1152:points?1024:960)/Math.max(innerWidth,innerHeight),
           (digits?768:points?672:608)/Math.max(1,Math.min(innerWidth,innerHeight)));
@@ -15629,17 +16330,33 @@ h3{font-size:15px;margin:19px 0 10px}
         else if(blouPattern==='vortex')drawVortex(s,t,w,h);
         else waves(s,t,w,h);
       }
+      // A paused player keeps its last frame, not another animation loop.
+      // Editor previews remain live even when there is no playing track.
+      function clock(now){
+        const s=surface;
+        if(editing||signalOn){
+          if(!s.frame){s.due=s.last=now;tick(now);}
+          return;
+        }
+        if(s.frame){cancelAnimationFrame(s.frame);s.frame=0;}
+        // A window resize, tint or motif change still repaints a paused scene once.
+        if(!s.scene||s.viewW!==innerWidth||s.viewH!==innerHeight||
+          s.scene.pattern!==blouPattern||s.scene.ink!==flowInk.blou){
+          try{draw(s,phase);}catch{unavailable=true;stop();}
+        }
+      }
       function tick(now){
         if(!surface)return;
-        if(stopped||!wide||!host.isConnected||document.hidden||videoZoom||lyricShare.opened||!flowEnabled||quiet()){
+        if(stopped||!wide||!host.isConnected||document.hidden||videoZoom||lyricShare.opened||equalizer.opened||!flowEnabled||quiet()){
           stop();return;
         }
         try{
           // Accumulate deadlines, not frame counts. Rounding each interval up
           // dropped 24 Hz to 20 on 60 Hz displays. Never replay missed frames.
-          const interval=1000/60;
+          const interval=1000/(effectRate===120?60:effectRate===30?20:30);
           if(now>=surface.due-.75){
-            phase+=clamp(now-surface.last,0,42)*.00048;
+            // The slowest mode has a 50 ms interval. Preserve animation speed.
+            phase+=clamp(now-surface.last,0,Math.max(75,interval*1.5))*.00048;
             surface.last=now;
             surface.due=Math.max(surface.due,now-interval*.5)+interval;
             draw(surface,phase);
@@ -15869,7 +16586,7 @@ h3{font-size:15px;margin:19px 0 10px}
       finishSlide();
       closeOptions();
       volumeDrag=false;
-      if(!on){themeFlow.stop();lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
+      if(!on){themeFlow.stop();equalizer.close(false);lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
       wide=on;dismissed=!on;revision++;
       heldPointer=null;keyboardNav=false;setControlsHidden(false);
       if(on)wakeControls();
@@ -15905,7 +16622,7 @@ h3{font-size:15px;margin:19px 0 10px}
     const artistURI=()=>trackInfo()?.metadata?.artist_uri;
     q('.title').onclick=()=>route(albumURI()||uri);
     q('.artist').onclick=()=>route(artistURI());
-    like.onclick=save.onclick=()=>{if(safeItem()&&uri.startsWith('spotify:track:'))player()?.toggleHeart?.();};
+    like.onclick=save.onclick=()=>{if(safeItem()&&uri.startsWith('spotify:track:'))playerCommand('toggleHeart');};
     expand.onclick=toggleStage;
     full.onclick=toggleFull;
     function closeOptions(focus=false){
@@ -15933,6 +16650,7 @@ h3{font-size:15px;margin:19px 0 10px}
     // On a cold start Spotify can restore the paused track to the native bar
     // before Spicetify has a playback clock. Only consult the bar in that gap.
     let restored={uri:'',pos:0,duration:0,stamp:-Infinity};
+    const validLength=n=>Number.isFinite(n)&&n>0&&n<=86400000;
     function restoredClock(){
       const stamp=performance.now();
       if(uri===restored.uri&&stamp-restored.stamp<200)return restored;
@@ -15947,19 +16665,22 @@ h3{font-size:15px;margin:19px 0 10px}
       const label=bar?.textContent?.trim()||'';
       const fromBar=Number(bar?.getAttribute('data-test-position'))||parseTime(position?.textContent);
       const length=parseTime(label)+(/^[-−]/.test(label)?fromBar:0);
-      const ms=Number(item?.duration?.milliseconds||item?.metadata?.duration_ms);
+      const ms=Number(item?.duration?.milliseconds),meta=Number(item?.metadata?.duration_ms);
       const nativeMax=Number(slider?.max),sliderInMs=nativeMax>1000&&(!length||Math.abs(nativeMax-length)<1500);
-      const duration=ms>0?ms:sliderInMs?nativeMax:length;
+      const duration=validLength(ms)?ms:validLength(meta)?meta:sliderInMs&&validLength(nativeMax)?nativeMax:validLength(length)?length:0;
       const pos=sliderInMs?Number(slider.value):fromBar;
       restored={uri,stamp,duration,pos:duration>0&&pos<=duration+1000?clamp(pos,0,duration):0};
       return restored;
     }
-    const durationMs=()=>Number(read(()=>player()?.getDuration(),0))||restoredClock().duration;
+    function durationMs(){
+      const d=read(()=>Number(player()?.getDuration()),0);
+      return validLength(d)?d:restoredClock().duration;
+    }
     // The desktop wrapper extrapolates one millisecond per wall-clock
     // millisecond even when Spotify is buffering or playing at another rate.
     // Only correct that specific estimate, never a native media clock.
     function spotifyPosition(p){
-      const pos=Number(read(()=>p?.getProgress(),0));
+      const pos=read(()=>Number(p?.getProgress()),0);
       const state=read(()=>p?.origin?._state);
       if(!uri||state?.item?.uri!==uri)return pos;
       const {positionAsOfTimestamp:base,timestamp,isPaused,isBuffering,speed}=state;
@@ -15973,18 +16694,21 @@ h3{font-size:15px;margin:19px 0 10px}
     function progressMs(){
       const pos=songTools.position()??spotifyPosition(player());
       if(Number.isFinite(pos)&&pos>0&&pos<86400000)return pos;
-      if(read(()=>player()?.getDuration(),0)>0)return 0;
+      const d=read(()=>Number(player()?.getDuration()),0);
+      if(d>0&&d<=86400000)return 0;
       return restoredClock().pos;
     }
     const clock=n=>{const s=Math.max(0,Math.floor(n/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
     function fill(input){
       const frac=clamp(Number(input.value)/(Number(input.max)||1),0,1);
-      input.style.setProperty('--pos',(frac*100).toFixed(2)+'%');
+      const percent=(frac*100).toFixed(2)+'%';
+      if(input.style.getPropertyValue?.('--pos')!==percent)input.style.setProperty('--pos',percent);
     }
     function timing(t,d){
       fill(seek);
-      idleProgress.hidden=!(d>0&&Number.isFinite(d)&&safeItem());
-      idleProgress.style.setProperty('--played-share',String(clamp(t/(d||1),0,1)));
+      const hidden=!d||!safeItem(),share=String(clamp(t/(d||1),0,1));
+      if(idleProgress.hidden!==hidden)idleProgress.hidden=hidden;
+      if(idleProgress.style.getPropertyValue?.('--played-share')!==share)idleProgress.style.setProperty('--played-share',share);
       const elapsed=clock(t),left=clock(Math.max(0,d-t));
       if(q('.elapsed').textContent!==elapsed)q('.elapsed').textContent=elapsed;
       const end=look.timeMode==='percent'?Math.round(clamp(100*t/(d||1),0,100))+'%':
@@ -15993,16 +16717,20 @@ h3{font-size:15px;margin:19px 0 10px}
       const description=elapsed+' '+localized('из')+' '+clock(d);
       if(seek.getAttribute('aria-valuetext')!==description)seek.setAttribute('aria-valuetext',description);
       if(service==='cloud'){
-        slim.disabled=seek.disabled;slim.max=seek.max;slim.value=seek.value;fill(slim);
+        if(slim.disabled!==seek.disabled)slim.disabled=seek.disabled;
+        if(slim.max!==seek.max)slim.max=seek.max;
+        if(slim.value!==seek.value)slim.value=seek.value;
+        fill(slim);
         if(slim.getAttribute('aria-valuetext')!==description)slim.setAttribute('aria-valuetext',description);
         if(q('.slim-start').textContent!==elapsed)q('.slim-start').textContent=elapsed;
         if(q('.slim-end').textContent!==end)q('.slim-end').textContent=end;
       }
     }
     function syncSeek(t,d){
-      if(seek.disabled!==!d)seek.disabled=!d;
+      const disabled=!d||!safeItem()||typeof player()?.seek!=='function';
+      if(seek.disabled!==disabled)seek.disabled=disabled;
       if(seek.max!==String(d||1))seek.max=String(d||1);
-      const position=String(clamp(t,0,d||0));
+      const position=String(Math.round(clamp(t,0,d||0)));
       if(seek.value!==position)seek.value=position;
       timing(t,d);
     }
@@ -16010,6 +16738,8 @@ h3{font-size:15px;margin:19px 0 10px}
     const transportActions=Object.entries({play:'togglePlay',next:'next',prev:'back',mute:'toggleMute',repeat:'toggleRepeat',shuffle:'toggleShuffle'})
       .map(([key,fn])=>({fn,button:q('.'+key),editor:q('[data-editor-action='+key+']')}));
     function syncTransport(p){
+      const unavailable=typeof p?.setVolume!=='function';
+      if(volume.disabled!==unavailable)volume.disabled=unavailable;
       for(const {fn,button,editor} of transportActions){
         const disabled=typeof p?.[fn]!=='function';
         if(button.disabled!==disabled)button.disabled=disabled;
@@ -16026,7 +16756,7 @@ h3{font-size:15px;margin:19px 0 10px}
       if(!action&&!pendingPlay)return;
       if(!p||typeof playing!=='boolean'||!key){
         pendingPlay=null;
-        if(action==='toggle')p?.togglePlay?.();
+        if(action==='toggle')playerCommand('togglePlay');
         return;
       }
       const wanted=action==='toggle'?!(pendingPlay?.wanted??playing):action==='pause'?false:pendingPlay.wanted;
@@ -16065,7 +16795,9 @@ h3{font-size:15px;margin:19px 0 10px}
       videoTime(t,playing);
       if(!drag)syncSeek(t,d);
       if(!volumeDrag){
-        volume.value=String(read(()=>player()?.getVolume(),.5));fill(volume);
+        const level=read(()=>Number(player()?.getVolume()));
+        if(Number.isFinite(level)&&Number(volume.value)!==clamp(level,0,1))volume.value=String(clamp(level,0,1));
+        fill(volume);
       }
       for(const [k,fn] of stateButtons){
         const state=read(()=>player()?.[fn](),false),el=q('.'+k),pressed=String(!!state);
@@ -16087,7 +16819,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(fn==='togglePlay')requestPlayback('toggle');
         else{
           if(fn==='next'||fn==='back')pendingPlay=null;
-          p[fn]();
+          playerCommand(fn);
         }
         lastControls=-Infinity;
         wakeControls();wakePaint();
@@ -16097,30 +16829,37 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     volume.onpointerdown=()=>{volumeDrag=true;};
     volume.onchange=volume.onpointerup=volume.onblur=volume.onpointercancel=()=>{volumeDrag=false;};
-    volume.oninput=()=>{fill(volume);if(wide)player()?.setVolume(clamp(Number(volume.value),0,1));};
+    volume.oninput=()=>{fill(volume);if(wide)playerCommand('setVolume',clamp(Number(volume.value),0,1));};
     seek.oninput=()=>{drag=true;timing(Number(seek.value),Number(seek.max));};
-    seek.onchange=()=>{drag=false;if(wide&&safeItem()){clipSync.cancel();manual=0;layout();player()?.seek(Math.round(Number(seek.value)));}};
+    seek.onchange=()=>{drag=false;if(wide&&safeItem()&&typeof player()?.seek==='function'){
+      const d=durationMs();
+      if(d){clipSync.cancel();manual=0;layout();playerCommand('seek',Math.round(clamp(Number(seek.value),0,d)));}
+    }};
     seek.onblur=seek.onpointercancel=()=>{drag=false;seekTip.hidden=true;};
     slim.oninput=()=>{seek.value=slim.value;seek.oninput();};
     slim.onchange=()=>{seek.value=slim.value;seek.onchange();};
     slim.onblur=slim.onpointercancel=seek.onblur;
-    importAction.onclick=()=>{closeOptions(true);if(safeItem()){fileFor=uri;file.value='';file.click();}};
+    importAction.onclick=()=>{closeOptions(true);if(safeItem()){cancelFileReads();fileFor=uri;file.value='';file.click();}};
     file.onchange=async()=>{
       const f=file.files[0], target=fileFor;
-      if (!f) return;
+      if(!f||!target||target!==uri||!safeItem())return;
+      const ticket=++fileRevision;
+      const valid=()=>!stopped&&ticket===fileRevision&&target===uri&&safeItem();
       if (f.size>512000) return info('Выбери файл до 500 КБ');
       try{
         const raw=await f.text();
+        if(!valid())return;
         const data=parseFile(f.name,raw);
-        if (target!==uri || !safeItem()) return info('Трек сменился. Выбери файл заново.');
         if (!data.length || data.length>3000) return info('Проверь формат и содержимое файла.');
+        if(!/\.(?:ttml|yrc)$/i.test(f.name)&&data[0].time!==null&&mixedTiming(raw))
+          return info('Есть строки без времени. Добавь метки ко всем строкам или убери их у всех.');
         imports.set(uri,data); if(imports.size>20) imports.delete(imports.keys().next().value);
         refresh();
-      }catch{ info('Не удалось прочитать файл'); }
+      }catch{if(valid())info('Не удалось прочитать файл');}
     };
     function refresh() {
       const item=trackInfo(), next=item?.uri||'', m=item?.metadata||{};
-      if(next!==uri){pendingPlay=null;releaseSamples();}
+      if(next!==uri){pendingPlay=null;cancelFileReads();releaseSamples();}
       if (next!==uri) {songTools.resetSpeed();endSample();listen.newTrack();seekTip.hidden=true;closeVideoMenu();clearVideo();videoMessage='';failedFilm=null;closeOptions();cancelLookup();uri=next;lastControls=-Infinity;lastSource=null;lastMeta='';manual=0;drag=false;draw([]);}
       const ok=safeItem();
       clipSync.observe(item);
@@ -16142,12 +16881,14 @@ h3{font-size:15px;margin:19px 0 10px}
         showArt(covers);
         if(editing)syncTrack();
       }
-      like.disabled=save.disabled=!ok||!uri.startsWith('spotify:track:');
-      importAction.disabled=more.disabled=!ok;
+      const noHeart=!ok||!uri.startsWith('spotify:track:')||typeof player()?.toggleHeart!=='function';
+      if(importAction.disabled!==!ok)importAction.disabled=!ok;
+      if(more.disabled!==!ok)more.disabled=!ok;
       const liked=ok&&!!read(()=>player()?.getHeart());
+      const msg=localized(liked?'Убрать из любимых треков':'Добавить в любимые треки');
       for(const btn of [like,save]){
+        if(btn.disabled!==noHeart)btn.disabled=noHeart;
         if(btn.getAttribute('aria-pressed')!==String(liked))btn.setAttribute('aria-pressed',String(liked));
-        const msg=liked?'Убрать из любимых треков':'Добавить в любимые треки';
         if(btn.title!==msg)label(btn,msg);
       }
       if(ok)resolveLyrics(item);
@@ -16155,30 +16896,39 @@ h3{font-size:15px;margin:19px 0 10px}
     }
     // Match the timing tokens to the original characters, including punctuation,
     // repeated syllables, spaces and non-Latin text. Never reconstruct the lyric.
-    function segments(line,until){
+    function segments(line,until,limit=Infinity){
       const text=line.text, words=(line.words||[]).filter(w=>w&&Number.isFinite(w.time)&&typeof w.text==='string'&&w.text.trim());
       const clean=s=>s.replace(/\s+/gu,'');
-      const positions=[];
-      for(let i=0;i<text.length;i++)if(!/\s/u.test(text[i]))positions.push(i);
-      if(words.length&&clean(words.map(w=>w.text).join(''))===clean(text)){
+      const ink=clean(text),parts=[];
+      if(words.length&&clean(words.map(w=>w.text).join(''))===ink){
+        const positions=[];
+        for(let i=0;i<text.length;i++)if(!/\s/u.test(text[i]))positions.push(i);
+        const step=Math.max(1,Math.ceil(words.length/limit));
         let cursor=0;
-        return words.map((w,i)=>{
+        for(let i=0;i<words.length;i++){
+          const w=words[i];
           const a=positions[cursor];cursor+=clean(w.text).length;
           const z=positions[cursor-1]+1;
           const next=words[i+1]?.time??until;
           const end=w.end>w.time?w.end:next>w.time?next:w.time+750;
-          return {a,z,start:w.time,end};
-        });
+          if(i%step===0)parts.push({a,z,start:w.time,end});
+          else{const last=parts.at(-1);last.z=z;last.end=end;}
+        }
+        return parts;
       }
       // A line-only LRC has no measured word timings. Sweep across its glyphs.
       const duration=until>line.time?until-line.time:2500;
-      let n=0;
-      return [...text.matchAll(/\S+/gu)].map(m=>{
+      let n=0,bucket=-1;
+      for(const m of text.matchAll(/\S+/gu)){
         const a=m.index,z=a+m[0].length;
-        const start=line.time+duration*n/positions.length;
+        const start=line.time+duration*n/ink.length;
+        const slot=ink.length>limit?Math.floor(n*limit/ink.length):n;
         n+=m[0].length;
-        return {a,z,start,end:line.time+duration*n/positions.length};
-      });
+        const end=line.time+duration*n/ink.length;
+        if(slot===bucket){const last=parts.at(-1);last.z=z;last.end=end;}
+        else{parts.push({a,z,start,end});bucket=slot;}
+      }
+      return parts;
     }
     let lastPos=null, lastY=0, motions=[], band=[], follow=null,overlap=[];
     // In arbitrary row order, suffix minima are nondecreasing. Their last
@@ -16497,6 +17247,12 @@ h3{font-size:15px;margin:19px 0 10px}
         (s.snow.lastSnow===-Infinity||(!quiet()&&now-s.snow.lastSnow>=33)))
         drawSnow(s.canvas,s.snow,false,quiet(),now);
     }
+    // Let clicks and keyboard activation bubble, including translated words.
+    // The row identity check in seekCue also rejects obsolete track buttons.
+    lines.onclick=event=>{
+      const button=event.target?.closest?.('.row');
+      if(button)seekCue.call(button,event);
+    };
     function draw(data) {
       currentLines=data;
       if(editing)syncTrack();
@@ -16514,7 +17270,7 @@ h3{font-size:15px;margin:19px 0 10px}
           b.setAttribute('data-voice',line.voice);
           b.title={left:'Первый голос',right:'Второй голос',both:'Вместе'}[line.voice];
         }
-        if(!b.disabled){b.drpCue=i;b.onclick=seekCue;}
+        if(!b.disabled)b.drpCue=i;
         const nextTime=b.disabled?0:(data[i+1]?.time??(fallbackDuration??=durationMs()));
         const finish=Number.isFinite(line.time)?phraseFinish(line):0;
         voicesUntil=Math.max(voicesUntil,finish);
@@ -16551,9 +17307,17 @@ h3{font-size:15px;margin:19px 0 10px}
         info('Сдвиг текста сохранён для этого трека.');
         return;
       }
+      if(typeof player()?.seek!=='function')return;
       clipSync.cancel();manual=0;box.classList.toggle('manual',false);layout();
       const target=row.time-readingOffset;
-      player()?.seek(clamp(Math.round(target+clipSync.delay(target)),0,durationMs()||36000000));
+      playerCommand('seek',clamp(Math.round(target+clipSync.delay(target)),0,durationMs()||36000000));
+    }
+    // Platform methods can vanish or reject during a device handoff.
+    function playerCommand(method,...args){
+      const p=player();
+      if(typeof p?.[method]!=='function'||!args.every(Number.isFinite))return;
+      const failed=()=>{if(!stopped)info('Spotify не смог выполнить команду.');};
+      try{p[method](...args)?.catch?.(failed);}catch{failed();}
     }
     // Keep every original line selectable, accessible and scrollable. Only the
     // animation band needs a separate element and timing state for each word.
@@ -16562,16 +17326,17 @@ h3{font-size:15px;margin:19px 0 10px}
       const line=currentLines[row.i],container=row.original||row.b;
       if(row.detailed!==undefined)container.replaceChildren();
       row.detailed=detailed;
-      row.spans.length=0;
+      row.spans.length=0;row.sweepState=null;
       function put(part,target){
         let cursor=0;
-        if(detailed)for(const {a,z,start,end} of segments(part,part.end??row.until)){
+        // Bound DOM growth for a pasted wall of text. Exports keep every cue.
+        if(detailed)for(const {a,z,start,end} of segments(part,part.end??row.until,1024)){
           if(a>cursor)target.append(part.text.slice(cursor,a));
-          const el=document.createElement('span');
-          el.className='word';el.textContent=part.text.slice(a,z);el.setAttribute('data-ink',el.textContent);
+          const el=document.createElement('span'),ink=part.text.slice(a,z);
+          el.className='word';el.textContent=ink;el.setAttribute('data-ink',ink);
           target.append(el);cursor=z;
-          if(/^[^\p{L}]*[\u0590-\u08ff]/u.test(el.textContent))el.style.setProperty('--flow','270deg');
-          row.spans.push({el,start,end,percent:-1});
+          if(/^[^\p{L}]*[\u0590-\u08ff]/u.test(ink))el.style.setProperty('--flow','270deg');
+          row.spans.push({el,start,end,percent:-1,length:ink.length});
         }
         if(cursor<part.text.length)target.append(part.text.slice(cursor));
       }
@@ -16580,7 +17345,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(typeof bg?.text!=='string'||!Number.isFinite(bg.time))continue;
         const el=document.createElement('span');el.className='backing';
         put(bg,el);container.append(el);
-        row.last=Math.max(row.last,bg.end||bg.words?.at(-1)?.end||0);
+        row.last=Math.max(row.last,bg.end||0,bg.words?.at(-1)?.end||0);
       }
     }
     // Give the upcoming phrase its final geometry without faking a cue or lighting words early.
@@ -16804,30 +17569,77 @@ h3{font-size:15px;margin:19px 0 10px}
       lastSweepRow=rows[i];lastSweepTime=t;lastSweepGeneration=wordGeneration;
       // No media-query reads between writes to individual word styles.
       const calm=quiet();
-      for(const w of rows[i].spans)paintWord(w,t,false,calm);
-      for(const row of overlap)for(const w of row.spans)paintWord(w,t,false,calm);
+      paintRowWords(rows[i],t,calm);
+      for(const row of overlap)paintRowWords(row,t,calm);
     }
-    let editorDue=0;
+    function paintRowWords(row,t,calm){
+      const spans=row.spans,n=spans.length;
+      let first=0,limit=n;
+      // A word before onset or beyond its 180 ms release is static. For long
+      // ordered verses, visit only words touched since this row's last sample.
+      // Moving backwards spans the same interval and leaves no stale ink.
+      if(n>=24){
+        let s=row.sweepState;
+        if(!s){
+          const ordered=spans.every((w,j)=>Number.isFinite(w.start)&&Number.isFinite(w.end)&&
+            (!j||w.start>=spans[j-1].start&&w.end>=spans[j-1].end));
+          s=row.sweepState={ordered,t:NaN};
+        }
+        // The wave deliberately keeps moving after each word. Overlaid or
+        // unordered voices keep their original DOM order and full sampling.
+        if(s.ordered&&s.generation===wordGeneration&&s.calm===calm&&Number.isFinite(s.t)&&
+            (calm||look.wordMotion!=='wave'||!look.lift)){
+          const from=Math.min(s.t,t)-180,to=Math.max(s.t,t);
+          let a=0,b=n;
+          while(a<b){
+            const m=(a+b)>>>1,w=spans[m];
+            if(Math.max(w.end,w.start+1)<from)a=m+1;else b=m;
+          }
+          first=a;b=n;
+          while(a<b){
+            const m=(a+b)>>>1;
+            if(spans[m].start<=to)a=m+1;else b=m;
+          }
+          limit=a;
+        }
+        s.generation=wordGeneration;s.calm=calm;s.t=t;
+      }
+      for(let j=first;j<limit;j++)paintWord(spans[j],t,false,calm);
+    }
+    let paintDue=0;
     function animate(ts){
       frame=0;
       if(!paintVisible())return;
-      // Bound high-refresh displays and headless webviews while keeping
-      // the real playback position authoritative, including after a seek.
-      // Preserve the sidebar's usual one draw per 60 Hz frame. A 13 ms
-      // interval over-polls the player on high-refresh displays.
-      // The editor's previews run at up to 60 Hz. Don't poll the Spotify
-      // bridge on every hardware refresh. Explicit controls wake immediately.
-      const due=editing?ts>=editorDue-.75:ts<responsiveUntil||ts-lastFrame>=(wide?6:15);
-      if(dirty||lastFrame===-Infinity||due){
-        if(editing)editorDue=clamp(editorDue,ts-8,ts)+1000/60;
-        const previous=lastPos,layoutPending=dirty;
+      // Keep fractional deadlines on 60/90/144/240 Hz displays. After a stall
+      // or a switch to the PiP clock, sample the actual position just once.
+      const interval=1000/(wide&&!editing?effectRate:Math.min(60,effectRate));
+      const reset=lastFrame===-Infinity||ts<lastFrame;
+      if(dirty||reset||ts>=paintDue-.75){
+        paintDue=(reset?ts:clamp(paintDue,ts-interval*.5,ts+.75))+interval;
+        const previous=lastPos;
         lastFrame=ts;paint();
+        // Bring the next sample forward near a cue, even in the 30 fps mode.
+        // Only paint() can activate it, using a fresh player clock. Never
+        // extrapolate through a buffering hold or replay skipped frames.
+        if(signalOn&&lastPos!==previous&&lastPos!==null){
+          const remaining=cueFloors[active+1]-lastPos-readingOffset;
+          if(remaining>0&&remaining<interval*4){
+            const rate=songTools.rate()??read(()=>player()?.origin?._state?.speed,1);
+            paintDue=Math.min(paintDue,ts+remaining/(rate>0&&rate<=4?rate:1));
+          }
+        }
         // Spotify can send several positions during a paused scrub without
         // a play/pause event. Keep sampling through that burst and its handoff.
-        if(!signalOn&&(layoutPending||previous!==lastPos))responsiveUntil=ts+360;
+        // An initial anchor or a font/resize layout is not a scrub. It gets an
+        // immediate frame via layout(), but should not start a fast idle loop.
+        if(!signalOn&&Number.isFinite(previous)&&Number.isFinite(lastPos)&&previous!==lastPos)
+          responsiveUntil=ts+360;
       }
       if(frame||stopped)return;
-      if(ts>=responsiveUntil&&(!signalOn||!wide&&!rows.length)&&!dirty&&!editing&&!videoSource&&!manual&&!winter.enabled&&
+      const staticLyrics=!rows.length||cueFloors[0]===Infinity&&(!wide||!look.autoPlain||quiet());
+      const snowMoving=winterActive&&(wide?winter.flakes:winter.cardFlakes)&&!quiet();
+      const previewing=editing&&(demoStart!==null||liveMode);
+      if(ts>=responsiveUntil&&(!signalOn||staticLyrics)&&!dirty&&!previewing&&!pendingPlay&&!videoSource&&!manual&&!snowMoving&&
           !spills.size&&!drag&&!volumeDrag&&typeof setTimeout==='function'){
         // onplaypause, layout and user input can wake us immediately.
         idleFrame=setTimeout(()=>{idleFrame=0;requestPaint();},150);
@@ -16861,6 +17673,7 @@ h3{font-size:15px;margin:19px 0 10px}
       lastFrame=-Infinity;layout();
     }
     const keydown=e=>{
+      if(equalizer.opened){equalizer.keys(e);return;}
       if(lyricShare.opened){lyricShare.keys(e);return;}
       if(together.keys(e))return;
       if(songTools.keys(e))return;
@@ -16882,6 +17695,11 @@ h3{font-size:15px;margin:19px 0 10px}
           !grip&&!drag&&!volumeDrag&&heldPointer===null&&safeItem()&&
           !target?.closest?.('input,select,textarea,[role=slider],[role=textbox],a')&&
           !(keyboardNav&&target?.closest?.('button'))){
+        if((e.code==='KeyE'||k==='e')&&q('.song-rates').hidden){
+          e.preventDefault();e.stopImmediatePropagation();
+          if(!e.repeat)equalizer.open();
+          return;
+        }
         if((e.code==='KeyS'||k==='s')&&!lyricShare.disabled&&q('.song-rates').hidden){
           e.preventDefault();e.stopImmediatePropagation();
           if(!e.repeat)lyricShare.open();
@@ -16889,13 +17707,13 @@ h3{font-size:15px;margin:19px 0 10px}
         }
         const skip=k==='ArrowLeft'?-5000:k==='ArrowRight'?5000:0;
         const space=k===' '||e.code==='Space';
-        if(space||(skip&&durationMs()>0)){
+        if(space||(skip&&durationMs()>0&&typeof player()?.seek==='function')){
           e.preventDefault();e.stopImmediatePropagation();
           if(space){if(!e.repeat)q('.play').click();}
           else {
             const d=durationMs(),targetMs=clamp(progressMs()+skip,0,d);
             // A focused slider can receive the next key before the next animation frame.
-            clipSync.cancel();manual=0;player()?.seek(targetMs);syncSeek(targetMs,d);layout();
+            clipSync.cancel();manual=0;playerCommand('seek',Math.round(targetMs));syncSeek(targetMs,d);layout();
           }
           lastControls=-Infinity;
           return;
@@ -16942,6 +17760,7 @@ h3{font-size:15px;margin:19px 0 10px}
         lastControls=-Infinity;wakePaint();return;
       }
       mount();refresh();settings();syncVideo();songTools.syncSpeed();
+      if(equalizer.opened)equalizer.checkDevice();
       checkMissing();
       if(paintVisible()){paint();if(!idleFrame)requestPaint();}
     };
@@ -16955,7 +17774,6 @@ h3{font-size:15px;margin:19px 0 10px}
     let timer=0,observer=null;
     let subscribed=null;
     function syncPlayer(){
-      together.mountButton();
       const p=player();
       if(p===subscribed)return;
       // Do not mutate Spicetify's listener list inside a songchange dispatch.
@@ -16971,6 +17789,7 @@ h3{font-size:15px;margin:19px 0 10px}
       if(stopped)return;
       pendingPlay=null;
       commitTones();
+      equalizer.close(false);
       lyricShare.close(false);
       songTools.dispose();
       stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPageEffects();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
