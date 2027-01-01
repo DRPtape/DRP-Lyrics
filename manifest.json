@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-fRyrLQFuC8nZWGpSyg7BZUNzP4P5hZtr7LWPNcD6FL/KtfdJ/pUh6knZbOW5YRKB",
+  "drpIntegrity": "sha384-OBVPbAX4A4W716lBKW5WJiCA1z1pT2IXxl/oVz7nGv4HIJqqj874cI2C9lbhU/rv",
   "drpNotes": [
-    "DRP · Six-band Spotify equalizer, adjustable highlight frame rate and more reliable lyric imports."
+    "DRP - Responsive settings, a customizable toolbar, audio-reactive visuals and optional Spotify Clean mode."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Эквалайзер Spotify в меню «Ещё» или по клавише E. Настрой бас, вокал и высокие частоты.",
-      "Выбирай 30, 60 или 120 кадров/с для подсветки. Исправлен импорт LRC, TTML и YRC."
+      "Масштабируемые настройки, быстрый переход между разделами и настраиваемые кнопки плеера.",
+      "Фон и снег реагируют на доступный аудиосигнал; Clean mode и проверка настроек эквалайзера."
     ],
     "en": [
-      "Open Spotify’s equalizer from More or press E. Adjust bass, vocals and treble.",
-      "Choose 30, 60 or 120 fps for highlighting. Improved LRC, TTML and YRC imports."
+      "Responsive settings, section navigation and customizable player actions.",
+      "Visuals react to available audio signals; optional Clean mode and verified EQ settings."
     ],
     "pt": [
-      "Use o equalizador do Spotify em Mais ou pressione E. Ajuste graves, vocais e agudos.",
-      "Escolha 30, 60 ou 120 fps para o destaque. Importação de LRC, TTML e YRC aprimorada."
+      "Configurações responsivas, navegação por seções e ações personalizáveis.",
+      "Visuais com sinal de áudio disponível, modo Clean opcional e verificação do equalizador."
     ],
     "ja": [
-      "「その他」または E キーで Spotify のイコライザーを開き、低音、ボーカル、高音を調整できます。",
-      "ハイライトを 30、60、120 fps から選べます。LRC、TTML、YRC の読み込みも改善しました。"
+      "レスポンシブ設定、セクション移動、プレーヤーボタンのカスタマイズ。",
+      "利用可能な音声信号に反応するビジュアル、任意のCleanモード、EQ設定の確認。"
     ]
   }
 }

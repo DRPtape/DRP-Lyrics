@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.40.0 · Spicetify extension
+// DRP Lyrics Native 0.41.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.40.0';
+  const drpVersion='0.41.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -186,7 +186,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.40.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.41.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -846,6 +846,15 @@
     const playShape='M6.5 5.4q0-3.1 2.9-1.5L28 14.3q2.8 1.7 0 3.4L9.4 28.1q-2.9 1.6-2.9-1.5Z';
     const pauseShape='M6 5q0-2 2-2h4q2 0 2 2v22q0 2-2 2H8q-2 0-2-2ZM18 5q0-2 2-2h4q2 0 2 2v22q0 2-2 2h-4q-2 0-2-2Z';
     // Static labels and illustrations only. Track data goes through textContent or value.
+    // Stable action IDs are separate from translated user-visible labels.
+    const toolbarActions={
+      'open-eq':'Эквалайзер','video-trigger':'Видео',swap:'Переместить плеер',
+      'open-room':'Слушать вместе','quote-open':'Поделиться текстом',popout:'Открыть мини-окно',
+      edit:'Настройки',full:'На весь экран',expand:'Закрыть плеер',
+      'song-translate':'Перевод песни','song-rate':'Скорость воспроизведения',
+      'open-album':'Открыть альбом','open-artist':'К исполнителю',import:'Загрузить текст'
+    };
+    const toolbarDefaults=['open-eq','edit','expand','open-room','quote-open','popout','full','video-trigger','swap','song-translate','song-rate'];
     const themes={
       album:['Обложка','#6355cc','#122740','#ffffff'], neon:['Неон','#d926a2','#230849','#ffd6fa'],
       minimal:['Графит','#555866','#080910','#ffffff'], ocean:['Океан','#2094b9','#051d48','#d0f9ff'],
@@ -1248,6 +1257,7 @@
     ];
     interfaceAreas.push(['equalizer','Эквалайзер','M4 17v-6m5 6V5m6 12V8m5 9v-5'],
       ['share','Цитаты','M5 5h14v11H9l-4 4Z'],['room','Комната','M3 19c0-6 7-6 7 0m3-2c0-6 7-6 7 0M5 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0m9 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0']);
+    interfaceAreas.push(['spotify','Spotify','M3 5h18v13H3zM8 21h8m-4-3v3']);
     const areaSettings='<div class="area-themes" id="drp-custom-areas"><div class="area-heading"><b>Темы экранов</b>'+
       '<button type="button" class="area-link" hidden>Связать все</button></div>'+
       interfaceAreas.map(([area,label,icon])=>
@@ -1256,6 +1266,18 @@
         [['auto','Общая'],...interfaceNames].map(([key,name])=>
           '<button type="button" data-area="'+area+'" data-area-theme="'+key+'" aria-pressed="false"'+
           (key==='auto'?' title="'+(['share','equalizer'].includes(area)?'Использовать тему большого плеера':'Использовать тему настроек')+'"':'')+'>'+name+'</button>').join('')+'</div></div>').join('')+'</div>';
+    // Device-level options, kept outside imported song profiles.
+    const cleanSwitch=(key,label)=>'<label class="setting-switch">'+label+'<input type="checkbox" role="switch" data-clean-option="'+key+'"></label>';
+    const cleanSpotifyGroup=group('Интерфейс Spotify',
+      cleanSwitch('enabled','Чистый режим Spotify')+
+      '<p>Отключи режим, чтобы вернуть привычный интерфейс Spotify.</p><div class="clean-options" hidden>'+
+      cleanSwitch('skin','Применять цвета темы DRP')+
+      cleanSwitch('promo','Скрывать промоблоки Spotify')+
+      cleanSwitch('suggestions','Скрывать подборки рекомендаций')+
+      cleanSwitch('duplicates','Скрывать дубликаты текста и полного экрана')+
+      '<p>Штатные кнопки остаются, если кнопка DRP недоступна.</p></div>',
+      'spotify clean очистить промо рекомендации нативный кнопки текст полноэкранный theme recommendations duplicates')
+      .replace('<div class="setting"','<div id="drp-spotify-clean-group" class="setting"');
     const galleryHTML='<div data-page="gallery">'+
       group('Оформление расширения',globalThemes+'<b class="interface-caption">Тема меню настроек</b><div class="interface-themes" role="group" aria-label="Тема меню настроек">'+
         interfaceNames.map(([key,label])=>
@@ -1271,6 +1293,7 @@
         '</div></div>'+areaSettings+
         '<label class="setting-switch theme-flow-setting">Анимация фона темы<input type="checkbox" class="theme-flow-switch" role="switch"></label>'+toneControls+patternControls,
         'global custom пресеты кастом интерфейс тема меню настройки положение окна расположение справа боковая панель центр отдельно экраны мини карточка blou blow obsidian mono apple эпл эппл ios macos жидкое стекло liquid glass interface theme menu sidebar side panel centered window position screens independent цвет белый серебристый чёрный фон обложка волны вихрь цифры эффект анимация background color white silver black cover waves vortex digits')+
+      cleanSpotifyGroup+
       group('Профили плеера','<div class="design-grid">'+
         '<button type="button" class="theme-tile" data-design="drp" aria-pressed="false" style="--sample:#b9b0ff">'+
         '<span class="mini-scene" aria-hidden="true">'+preview('drp',gallery.drp)+'</span><b>DRP Lyrics'+videoMark+'</b></button>'+
@@ -1353,8 +1376,8 @@
     const previewActions='<div class="panel-shortcuts"><button class="live-edit">'+glyph('M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4')+
       'Изменить и переместить</button><button data-preview="panel">'+previewEye+'Предпросмотр</button></div>';
     // One scrollable design surface. Existing panel shortcuts can still target a section directly.
-    const designParts={gallery:'Профили',look:'Текст',fonts:'Шрифт',colors:'Цвета',motion:'Движение',controls:'Макет'};
-    const designLinks='<div class="design-links" hidden><div role="group" aria-label="Перейти к разделу оформления">'+
+    const designParts={gallery:'Профили',...(galleryHTML.includes('drp-spotify-clean-group')?{spotifyClean:'Spotify'}:{}),look:'Текст',fonts:'Шрифт',colors:'Цвета',motion:'Движение',controls:'Макет'};
+    const designLinks='<div class="design-links'+(designParts.spotifyClean?' with-spotify':'')+'" hidden><div role="group" aria-label="Перейти к разделу оформления">'+
       Object.entries(designParts).map(([k,label])=>'<button type="button" data-jump="'+k+'"'+
         (k!=='gallery'&&tabs[k]?' data-tab="'+k+'"':'')+'>'+label+'</button>').join('')+'</div></div>';
     // Keep transport inside the dialog's focus order. In the centred layout
@@ -1368,8 +1391,10 @@
       '<nav aria-label="Редактор DRP Lyrics">'+Object.entries(tabs).filter(([k])=>k==='gallery'||!Object.hasOwn(designParts,k)).map(([k,t])=>'<button data-tab="'+k+'" aria-pressed="false">'+glyph(t[3])+t[0]+'</button>').join('')+'</nav>',
       '<div class="drawer-main"><div class="drawer-head"><button class="dismiss" aria-label="Закрыть редактор" title="Закрыть редактор (Esc)">'+glyph('M6 6l12 12M6 18 18 6')+'<span>Закрыть</span></button>',
       '<h2 id="drp-heading"></h2><p></p><div class="live-search"><label class="find">'+glyph('M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0')+'<input type="search" placeholder="Поиск настроек" aria-label="Поиск настроек"></label>'+
-      editorPlayback+'<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+'</div>',previewDock,
-      '<div class="drawer-scroll">',
+      editorPlayback+'<button class="live-open" title="Предпросмотр" aria-label="Предпросмотр" aria-expanded="false">'+previewEye+'<span>Предпросмотр</span></button></div>'+designLinks+
+        '<button type="button" class="outline-toggle" hidden aria-expanded="false" aria-controls="drp-section-index">'+
+          glyph('M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12')+'<span>Содержание вкладки</span><small aria-hidden="true"></small>'+glyph('m7 10 5 5 5-5')+'</button></div>',previewDock,
+      '<div class="drawer-scroll"><div class="section-index" id="drp-section-index" role="group" aria-label="Содержание вкладки" hidden></div>',
       galleryHTML,
       '<div data-page="languages">'+group('Язык интерфейса',
         '<div class="languages" role="group" aria-label="Язык интерфейса">'+Object.entries(languageNames).map(([code,name])=>
@@ -1437,6 +1462,10 @@
         '<div class="release-summary" data-verbatim><b></b><ul class="release-notes"></ul></div>'+
         '<p class="release-hint"></p><p class="release-status" role="status" aria-live="polite">Проверь, вышла ли новая версия.</p>',
         'версия скачать обновить обновления update marketplace автоматические уведомления вручную'),
+      group('Быстрые действия','<p>Отметь значки для панели. Остальные действия доступны в меню «Ещё».</p>'+
+        '<div class="toolbar-prefs-actions"><button class="toolbar-open-eq">Открыть эквалайзер</button><button class="toolbar-reset subtle">По умолчанию</button></div>'+
+        '<div class="toolbar-pins">'+Object.entries(toolbarActions).map(([key,title])=>'<label class="setting-switch"><span>'+title+'</span><input type="checkbox" data-toolbar-pin="'+key+'"></label>').join('')+'</div>',
+        'панель значки меню ещё эквалайзер кнопки закрепить toolbar pins equalizer overflow'),
       group('Быстрые стили',quickLooks,'пресеты плеер сочетания примерка сбросить стиль'),
       group('Нижняя панель','<p class="panel-status"></p><button class="panel-open primary">Настроить панель</button>'+
         '<button class="panel-reset subtle" hidden>Вернуть стандартную панель</button>'+
@@ -2310,6 +2339,32 @@
     @media(max-width:410px){
       :host(.wide.track-top:not(.cinema)) header{display:none}
     }
+
+    /* Player toolbar: real controls keep their handlers whether pinned or in More. */
+    :host(:not(.wide)) .toolbar-configure,:host(.wide) .stage-actions>.open-eq kbd{display:none}
+    :host(.wide) .stage-actions>.open-eq{display:inline-flex;align-items:center;justify-content:center}
+    :host(.wide) .stage-actions .options>button[data-toolbar-action]:not([hidden]){
+      position:static;inset:auto;order:0;display:flex;align-items:center;justify-content:flex-start;
+      width:100%;height:auto;min-height:36px;margin:0;padding:8px 10px;gap:10px;border:0;
+      background:transparent;color:inherit;box-shadow:none;border-radius:8px;opacity:1;
+      font:600 13px/1.35 var(--body);text-align:left;white-space:normal;
+    }
+    :host(.wide) .stage-actions .options>button[data-toolbar-action] svg{width:18px;height:18px;flex:none}
+    :host(.wide) .stage-actions .options>button[data-toolbar-action]:not(.open-eq,.open-room,.open-album,.open-artist,.import)::after{content:attr(aria-label);position:static;background:none;width:auto;height:auto}
+    :host(.wide) .stage-actions .options>.video-trigger span{display:none}
+    :host(.wide) .stage-actions .options>button[data-toolbar-action]:disabled{opacity:.42}
+    :host(.wide) .stage-actions .options>button[data-toolbar-action]:enabled:is(:hover,:focus-visible){background:#ffffff18}
+    :host(.wide) .stage-actions .options>.toolbar-configure{border-top:1px solid #ffffff24;border-radius:0;margin-top:4px;padding-top:12px}
+    .drawer .toolbar-pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:0 12px}
+    .drawer .toolbar-pins label{cursor:pointer;min-width:0}
+    .drawer .toolbar-prefs-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+    .drawer .toolbar-prefs-actions>button{flex:1 1 124px;width:auto;min-height:32px;padding:5px 10px;border-radius:8px;text-align:center;background:color-mix(in srgb,currentColor 9%,transparent)}
+    .drawer .toolbar-prefs-actions>.toolbar-open-eq{background:color-mix(in srgb,currentColor 16%,transparent)}
+    .drawer .toolbar-prefs-actions>button:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 23%,transparent)}
+    :host([data-interface=default]) .drawer .toolbar-pins input:checked{background:#ececed}
+    :host([data-interface=default]) .drawer .toolbar-pins input:checked:before{background:#232326}
+    :host(.wide:is(.text-only,.track-top,[data-skin=tidal])) .stage-actions .options>.swap{display:none!important}
+    @media(max-width:720px),(max-height:490px){:host(.wide) .stage-actions .options>.swap{display:none!important}}
     :host(.wide) .rows.prelude .row:first-of-type,.rows.prelude .row:first-of-type{
       color:var(--ink,#fff);opacity:.88;filter:none;transform:none
     }
@@ -3539,8 +3594,8 @@
 
     /* Use the button's round hover surface even while its background is transparent. */
     :host(.wide.snow-buttons){
-     --snow-flat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 20' preserveAspectRatio='none'%3E%3Cpath fill='%23c9e6fa' d='M1 14Q2 5 14 6Q22 2 32 2Q42 2 50 6Q62 5 63 14Q64 20 55 19Q32 18 9 19Q0 20 1 14Z'/%3E%3Cpath fill='%23f8fdff' d='M1 14Q2 5 14 6Q22 2 32 2Q42 2 50 6Q62 5 63 14Q63 17 56 16Q32 14 8 16Q1 17 1 14Z'/%3E%3C/svg%3E");
-     --snow-round:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24' preserveAspectRatio='none'%3E%3Cpath fill='%23c8e3f7' d='M1 18Q3 10 14 7Q22 2 32 2Q42 2 50 7Q61 10 63 18Q64 25 58 22Q32 9 6 22Q0 25 1 18Z'/%3E%3Cpath fill='%23f9fdff' d='M1 18Q3 10 14 7Q22 2 32 2Q42 2 50 7Q61 10 63 18Q63 21 58 18Q32 6 6 18Q1 21 1 18Z'/%3E%3C/svg%3E")
+     --snow-flat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 20' preserveAspectRatio='none'%3E%3Cpath fill='%23c9e6fa' d='M1 14Q3 8 9 8Q12 4 18 6Q24 1 32 3Q36 1 43 4Q48 3 52 7Q60 5 63 14Q64 20 55 19Q32 18 9 19Q0 20 1 14Z'/%3E%3Cpath fill='%23f8fdff' d='M1 14Q3 8 9 8Q12 4 18 6Q24 1 32 3Q36 1 43 4Q48 3 52 7Q60 5 63 14Q63 17 56 16Q32 14 8 16Q1 17 1 14Z'/%3E%3C/svg%3E");
+     --snow-round:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24' preserveAspectRatio='none'%3E%3Cpath fill='%23c8e3f7' d='M1 18Q4 10 12 9Q13 4 21 5Q25 1 32 3Q38 1 42 5Q49 4 52 9Q59 10 63 18Q64 25 58 22Q32 9 6 22Q0 25 1 18Z'/%3E%3Cpath fill='%23f9fdff' d='M1 18Q4 10 12 9Q13 4 21 5Q25 1 32 3Q38 1 42 5Q49 4 52 9Q59 10 63 18Q63 21 58 18Q32 6 6 18Q1 21 1 18Z'/%3E%3C/svg%3E")
     }
     :host(.wide.snow-buttons) :where(.transport>button,.stage-actions>button,.more,.save,.mute,.song-translate,.song-rate,.nudge,.deck-info>.source-credit){
      position:relative
@@ -3568,6 +3623,7 @@
      width:var(--snow-width,64%);height:var(--snow-height);border-radius:0;
      opacity:var(--snow-opacity,1);filter:opacity(var(--button-snow-alpha)) drop-shadow(0 1px .7px #12375755);
      background:var(--snow-shape,var(--snow-round)) center/100% 100% no-repeat;
+     scale:1 var(--snow-load,1); /* Physical depth grows outward from the rim. */
      transform:var(--snow-scale,scale(1));
      transition:var(--snow-transition,transform 1.65s cubic-bezier(.24,.56,.45,1) .25s,opacity .55s ease-in .25s)
     }
@@ -3602,6 +3658,12 @@
     .winter-card~p,.winter-options{margin-top:10px}
     .winter .flakes{position:absolute;inset:0;width:100%;height:100%}
     .winter svg.snow-banks,.winter-sky svg.snow-banks{position:absolute;width:100%;height:var(--bank-h,38%);bottom:-1px;left:0;display:block;stroke:none;filter:drop-shadow(0 -5px 16px #a5eaff39)}
+    /* Blue is an explicit seasonal option; otherwise keep banks neutral on album
+       artwork or monochrome themes instead of leaking saturated icy blue. */
+    .winter:not(.polar) .snow-banks path:nth-child(1){fill:#878b90}
+    .winter:not(.polar) .snow-banks path:nth-child(2){fill:#b5b8bc}
+    .winter:not(.polar) .snow-banks path:nth-child(3){fill:#e2e4e6}
+    .winter:not(.polar) .snow-banks path:nth-child(4){fill:#f1f2f3}
     .winter svg.snow-banks{opacity:var(--bank-alpha,.9);mask-image:linear-gradient(to right,#000,rgba(0,0,0,.4) 14%,#0001 35% 65%,rgba(0,0,0,.4) 86%,#000)}
     :host(.wide.snow-buttons.cinema) .winter svg.snow-banks{mask-image:linear-gradient(to right,#000,#0003 5%,#0001 32% 68%,#0003 95%,#000)}
     .drawer .face [data-value=softfocus] .type-sample,:host(.wide[data-font=softfocus]) .row .word,:host([data-font=softfocus].cardFont:not(.wide)) .row .word{filter:blur(.014em)}
@@ -4706,8 +4768,11 @@
     }
     :host(.wide[data-editor-position=center]) .drawer{
       --inset-x:16px;--inset-top:48px;--inset-bottom:16px;
+      /* Keep the established footprint on a laptop. On large desktops the centre
+         dialog now grows with the available window instead of staying card-sized. */
+      --fluid-w:clamp(var(--dialog-w),58vw,1600px);--fluid-h:clamp(var(--dialog-h),70vh,1080px);
       inset:var(--inset-top) var(--inset-x) var(--inset-bottom);margin:auto;
-      width:min(var(--dialog-w),100% - 2 * var(--inset-x));height:min(var(--dialog-h),100% - var(--inset-top) - var(--inset-bottom));
+      width:min(var(--fluid-w),100% - 2 * var(--inset-x));height:min(var(--fluid-h),100% - var(--inset-top) - var(--inset-bottom));
       transform-origin:center;transform:translateY(12px) scale(.97);
       transition:opacity .18s,transform .23s cubic-bezier(.22,.8,.32,1),visibility 0s .23s
     }
@@ -4721,7 +4786,7 @@
     }
     @media(min-width:920px){
       :host(.wide.editing[data-editor-position=center]) .drawer:has(.live-dock:not([hidden])){
-        left:calc(30px + var(--dock-w));width:min(var(--dialog-w),100% - var(--dock-w) - 46px)
+        left:calc(30px + var(--dock-w));width:min(var(--fluid-w),100% - var(--dock-w) - 46px)
       }
       :host([data-editor-position=center]) .drawer .live-dock{width:var(--dock-w)}
     }
@@ -4748,6 +4813,40 @@
     @media(prefers-reduced-transparency:reduce){
       :host(.wide[data-editor-position=side]) .drawer,
       :host(.wide[data-interface=default][data-editor-position=center]) .scrim{backdrop-filter:none}
+    }
+
+    /* Section outline: little room taken by the persistent affordance; the list
+       scrolls together with the settings on small windows. No viewport JS. */
+    .drawer .outline-toggle{
+      display:inline-flex;align-items:center;gap:7px;min-height:30px;max-width:100%;
+      margin:8px 0 0;padding:4px 9px;border-radius:8px;background:#ffffff0b;
+      color:inherit;font:650 12px/1.3 var(--body);text-align:left
+    }
+    .drawer .outline-toggle[hidden],.drawer .section-index[hidden]{display:none}
+    .drawer .outline-toggle svg{width:14px;height:14px;flex:none}
+    .drawer .outline-toggle small,.drawer .section-index small{opacity:.68;font-variant-numeric:tabular-nums}
+    .drawer .outline-toggle svg:last-child{width:12px}
+    .drawer .outline-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+    .drawer .section-index{
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));
+      gap:3px 9px;padding:8px 0 11px;margin:0 0 10px;border-bottom:1px solid #ffffff20
+    }
+    .drawer .section-index button{
+      display:flex;gap:9px;justify-content:flex-start;align-items:baseline;text-align:start;
+      font:550 12px/1.35 var(--body);color:inherit;min-width:0;min-height:30px;
+      padding:6px 7px;border-radius:6px;background:none
+    }
+    .drawer .section-index button span{overflow-wrap:anywhere}
+    .drawer .section-index small{font-size:10px;font-weight:650;flex:none}
+    .drawer .section-index button:focus-visible,.drawer .outline-toggle:focus-visible,.drawer .setting>h3:focus-visible{
+      outline:2px solid currentColor;outline-offset:-2px;border-radius:6px
+    }
+    .drawer .design-links.with-spotify>div{grid-template-columns:repeat(7,minmax(0,1fr))}
+    @container (max-width:490px){
+      .drawer .design-links.with-spotify>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+    }
+    @media(max-height:400px){
+      .drawer-head .outline-toggle{grid-column:1/-1;justify-self:start;min-height:24px;margin-top:3px}
     }
     .quote-open{display:none}
     :host(.wide) .stage-actions>.quote-open{display:flex}
@@ -5313,6 +5412,14 @@
         animation:drp-lagoon 16s ease-in-out -8s infinite alternate
       }
     }
+    /* Refraction follows real audio independently of the ambient transform. */
+    @media(prefers-reduced-motion:no-preference){
+      :host(.wide:not(.calm)) [data-flow=apple][data-flow-audio=live]::before,
+      :host(.wide:not(.calm)) [data-flow=apple][data-flow-audio=live]::after{
+        scale:var(--drp-audio-zoom,1);
+        translate:0 var(--drp-audio-lift,0%);
+      }
+    }
     /* Pausing freezes the existing glass position; opening the editor previews it. */
     :host(.wide:not(.signal-on,.editing,.calm)) .theme-light[data-flow=apple]::before,
     :host(.wide:not(.signal-on,.editing,.calm)) .theme-light[data-flow=apple]::after{
@@ -5449,12 +5556,13 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.3" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.7" cy="12" r="2"/></svg>
         </button>
         <div class="options" id="drp-options" role="group" aria-label="Действия с треком" hidden>
-          <button class="open-eq" aria-keyshortcuts="E" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2.5 9h5m2 6h5m2-8h5"/></svg>Эквалайзер<kbd>E</kbd></button>
-          <button class="open-album"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg>Открыть альбом</button>
-          <button class="open-artist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>К исполнителю</button>
+          <button class="open-eq" title="Эквалайзер" aria-label="Эквалайзер" aria-keyshortcuts="E" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2.5 9h5m2 6h5m2-8h5"/></svg><span>Эквалайзер</span><kbd>E</kbd></button>
+          <button class="open-album" title="Открыть альбом" aria-label="Открыть альбом"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg><span>Открыть альбом</span></button>
+          <button class="open-artist" title="К исполнителю" aria-label="К исполнителю"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg><span>К исполнителю</span></button>
           <a class="youtube-clip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Найти клип на YouTube ↗</a>
           <button class="video-local" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Выбрать видеофайл</button>
-          <button class="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Загрузить текст</button>
+          <button class="import" title="Загрузить текст" aria-label="Загрузить текст"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><span>Загрузить текст</span></button>
+          <button type="button" class="toolbar-configure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Настроить значки</button>
           <input type="file" accept=".lrc,.txt,.ttml,.yrc" hidden>
         </div>
       </div>
@@ -5529,13 +5637,14 @@
     // Both columns keep their own DOM, focus and scroll state during a swap.
     const view=q('.view'), panel=q('.meta'), cover=q('.cover'), swap=q('.swap');
     const compact=window.matchMedia('(max-width:720px),(max-height:490px)');
+    let spotifyClean=null;
     const all=selector=>Array.from(root.querySelectorAll(selector));
     const drawer=q('.drawer'),edit=q('.edit'),find=q('.find input'),draft=q('.draft'),notice=q('.notice');
     const lookKey=id+':look:v1',lyricKey=track=>id+':text:'+track,offsetKey=()=>id+':offset:'+uri;
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|theme-mode|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|effect-rate|equalizer|profiles|stage-actions|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|spotify-clean|theme-mode|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|effect-rate|equalizer|profiles|stage-actions|toolbar-pins|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -5685,6 +5794,7 @@
       if(hue===albumTone)return;
       albumTone=hue;
       for(const name of Object.keys(flowDefaults))if(flowChoice[name]==='album')syncTone(name);
+      spotifyClean?.syncPalette();
     }
     function setThemeAttr(el,key,value){
       if(el.getAttribute(key)!==value)el.setAttribute(key,value);
@@ -5780,6 +5890,7 @@
       setThemeAttr(host,'data-share-theme',themeFor('share'));
       setThemeAttr(host,'data-view-tone',flowChoice[theme]||'album');
       setThemeAttr(host,'data-editor-tone',flowChoice[interfaceTheme]||'album');
+      spotifyClean?.syncPalette();
     }
     function paintInterface(){
       setThemeAttr(host,'data-interface',interfaceTheme);
@@ -6274,6 +6385,7 @@
     overrides=validDesign(read(()=>JSON.parse(localRead(lookKey)),{}));
     function applyLook(){
       look={...defaults,...overrides};
+      spotifyClean?.syncPalette();
       const off=localRead(offsetKey());
       readingOffset=off!==''&&Number.isFinite(+off)?clamp(+off,-5000,5000):0;
       const prop=(key,val)=>host.style.setProperty('--'+key,String(val));
@@ -6430,6 +6542,50 @@
     q('.relocate').onclick=()=>{if(!compact.matches&&!trackTop){moveTo(!left);syncPrefs();}};
     const designBar=q('.design-links'),designScroll=q('.drawer-scroll'),designAnchors=all('[data-jump]');
     let designTargets=[],designWidth=0,designOffset=0;
+    // Build a small index only when entering a page, never during playback ticks.
+    // Reuse the visible headings so future settings and translations are discoverable.
+    const outlineToggle=q('.outline-toggle'),outlineList=q('.section-index');
+    let outlineHeadings=[];
+    function expandSectionIndex(expanded){
+      outlineList.hidden=!expanded;
+      outlineToggle.setAttribute('aria-expanded',String(expanded));
+    }
+    function populateSectionIndex(page){
+      outlineHeadings=page?Array.from(page.querySelectorAll(':scope > .setting:not([hidden]) > h3')):[];
+      const show=outlineHeadings.length>1;
+      outlineToggle.hidden=!show;expandSectionIndex(show);
+      if(!show){outlineList.replaceChildren();return;}
+      outlineToggle.querySelector('small').textContent=String(outlineHeadings.length);
+      outlineList.replaceChildren(...outlineHeadings.map((heading,i)=>{
+        const link=document.createElement('button'),number=document.createElement('small'),label=document.createElement('span');
+        const text=Array.from(heading.childNodes).find(node=>node.nodeType===3&&node.data.trim());
+        const caption=(text&&(uiOriginals.get(text)?.text?.original||text.data)||heading.textContent).trim();
+        // Source text, not the current translation, so locale switches remain reversible.
+        link.type='button';link.dataset.sectionNumber=String(i);
+        heading.id=heading.id||'drp-section-'+page.dataset.page+'-'+i;
+        heading.tabIndex=-1;link.setAttribute('aria-controls',heading.id);
+        number.setAttribute('aria-hidden','true');number.textContent=String(i+1).padStart(2,'0');
+        label.textContent=caption;link.append(number,label);return link;
+      }));
+      if(uiLanguage!=='ru')translateTree(outlineList);
+    }
+    outlineToggle.onclick=()=>{
+      // If the open list was scrolled offscreen, reveal it without a second click.
+      const away=designScroll.scrollTop>outlineList.offsetHeight;
+      const expand=outlineList.hidden||away;
+      expandSectionIndex(expand);
+      if(expand)designScroll.scrollTop=0;
+    };
+    outlineList.onclick=e=>{
+      const button=e.target.closest('button[data-section-number]');
+      if(!button||!outlineList.contains(button))return;
+      const heading=outlineHeadings[Number(button.dataset.sectionNumber)];
+      if(!heading)return;
+      expandSectionIndex(false);
+      designScroll.scrollTop=Math.max(0,designTop(heading)-12);
+      heading.focus({preventScroll:true});
+    };
+
     // scrollTop is in layout pixels. Viewport rectangles are temporarily scaled
     // while the dialog opens, moves or switches themes, especially in blou.
     function designTop(el){
@@ -6538,6 +6694,7 @@
         page.hidden=search?!any:design?!designSection:k!==name;
         if(!page.hidden)found++;
       }
+      populateSectionIndex(!design&&!search?q('[data-page='+name+']'):null);
       q('.reset-look').hidden=!!search;
       q('.no-results').hidden=!!found;
       const scroller=q('.drawer-scroll');
@@ -6546,7 +6703,8 @@
       if(!designBar.hidden){
         designTargets=designAnchors.map(btn=>{
           const key=btn.dataset.jump;
-          const el=key==='fonts'?q('.choice-grid.face').closest('.setting'):
+          const el=key==='spotifyClean'?q('#drp-spotify-clean-group'):
+            key==='fonts'?q('.choice-grid.face').closest('.setting'):
             key==='controls'?q('[data-page=player] .setting:not([hidden])'):q('[data-page='+key+']');
           return {key,el};
         });
@@ -6603,7 +6761,7 @@
       }else{
         drawer.inert=true;
         closePreview();stopPageEffects();stopPreview();stopSelection();trimTypeSamples();
-        edit.focus({preventScroll:true});
+        toolbarAnchor(edit).focus({preventScroll:true});
       }
     }
     for(const btn of all('nav [data-tab]'))btn.onclick=()=>{find.value='';selectPage(btn.dataset.tab);};
@@ -6640,6 +6798,7 @@
       }else if(e.key==='Tab'){
         const focusable=[...drawer.querySelectorAll('button:enabled,input:enabled,textarea:enabled,select:enabled,a[href]')].filter(el=>el.getClientRects().length);
         const index=focusable.indexOf(target);
+        if(index===-1&&target?.matches?.('.setting>h3[tabindex="-1"]'))return;
         if(index===-1||index===(e.shiftKey?0:focusable.length-1)){
           e.preventDefault();e.stopImmediatePropagation();
           focusable[e.shiftKey?focusable.length-1:0]?.focus({preventScroll:true});
@@ -6894,11 +7053,175 @@
       const url=URL.createObjectURL(new Blob([raw],{type:'text/plain;charset=utf-8'}));
       file.href=url;file.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     };
+    // Optional styling of Spotify's native shell. All selectors and writes are cosmetic;
+    // no player commands, track requests or Spotify preference changes.
+    spotifyClean=(()=>{
+      const key=id+':spotify-clean:v1',defaults={enabled:false,skin:true,promo:true,suggestions:true,duplicates:true};
+      const stored=read(()=>JSON.parse(localRead(key)),{});
+      const prefs=Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,typeof stored?.[k]==='boolean'?stored[k]:v]));
+      const controls=all('[data-clean-option]'),details=q('.clean-options'),page=document.documentElement;
+      let styles=null,colors=null,launcher=null,lastColors='',home=null,observer=null,pending=0;
+      const marked=new Set();
+      const homeSelector='[data-testid="home-page"],[data-testid="home-page-container"],.main-home-home';
+      const shelves='section[data-testid="component-shelf"],section[aria-labelledby],section[aria-label]';
+      const labels=s=>s?.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ')||'';
+      const suggested=new Set([
+        'recommended for today','recommended for you','picked for you','suggested for you','made for you',
+        'рекомендации на сегодня','рекомендуем сегодня','рекомендуем для вас','специально для вас','для тебя','специально для тебя',
+        'recomendado para você','recomendações para hoje','feito para você','あなたへのおすすめ','今日のおすすめ'
+      ].map(labels));
+      function classify(){
+        pending=0;
+        for(const node of marked)if(!home?.contains(node)){node.removeAttribute('data-drp-clean-shelf');marked.delete(node);}
+        if(!home)return;
+        for(const shelf of home.querySelectorAll(shelves)){
+          const heading=shelf.querySelector('h2,h3,[role="heading"]');
+          const labelled=shelf.getAttribute('aria-labelledby')?.split(/\s+/).map(key=>document.getElementById(key))
+            .filter(el=>el&&shelf.contains(el)).map(el=>el.textContent).join(' ');
+          const hide=[shelf.getAttribute('aria-label'),labelled,heading?.textContent].some(v=>suggested.has(labels(v)));
+          if(hide&&!marked.has(shelf)){shelf.setAttribute('data-drp-clean-shelf','');marked.add(shelf);}
+          if(!hide&&marked.delete(shelf))shelf.removeAttribute('data-drp-clean-shelf');
+        }
+      }
+      function detachHome(){
+        observer?.disconnect();observer=null;home=null;
+        if(pending){cancelAnimationFrame(pending);pending=0;}
+        for(const node of marked)node.removeAttribute('data-drp-clean-shelf');
+        marked.clear();
+      }
+      function syncHome(){
+        // Reuse the extension's existing update (no extra timer). No work outside
+        // Home, and no DOM reads for an intact connected Home between mutations.
+        if(!prefs.enabled||!prefs.suggestions||!page)return;
+        const route=S.Platform?.History?.location?.pathname??window.location?.pathname;
+        if(route&&route!=='/'&&route!=='/home'){if(home)detachHome();return;}
+        if(home?.isConnected)return;
+        if(home)detachHome();
+        home=document.querySelector(homeSelector);
+        if(!home)return;
+        classify();
+        if(window.MutationObserver){
+          observer=new window.MutationObserver(mutations=>{
+            if(pending)return;
+            // A text-only counter, typeahead result outside Home, or rotating
+            // cover image must not launch a document-wide stylesheet/DOM pass.
+            for(const m of mutations){
+              const el=m.target?.nodeType===1?m.target:m.target?.parentElement;
+              const structural=n=>n.nodeType===1&&(n.matches(shelves+',h2,h3,[role="heading"]')||n.querySelector(shelves+',h2,h3,[role="heading"]'));
+              if((m.type==='attributes'&&el?.matches(shelves))||el?.closest('h2,h3,[role="heading"]')||
+                (m.type==='childList'&&([...m.addedNodes].some(structural)||[...m.removedNodes].some(structural)))){
+                pending=requestAnimationFrame(classify);break;
+              }
+            }
+          });
+          observer.observe(home,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-labelledby','data-testid']});
+        }
+      }
+      function syncPalette(){
+        if(!prefs.enabled||!prefs.skin||!colors)return;
+        const theme=themeFor('spotify');
+        const custom=presetMode==='custom'&&look.accentColor;
+        const ink=theme==='default'?custom:flowInk[theme];
+        const tone=/^#[\da-f]{6}$/i.test(ink)?ink:'#eeeeee';
+        const base=theme==='apple'?'#171719':theme==='blou'?'#08080a':'#121212';
+        const panel=theme==='apple'?'#242426':theme==='blou'?'#101012':'#181818';
+        const stamp=[tone,base,panel].join(':');
+        if(stamp===lastColors)return;
+        lastColors=stamp;
+        colors.textContent='html[data-drp-clean~="skin"] #main{--drp-clean-tint:'+tone+';--drp-clean-floor:'+base+';--drp-clean-base:'+panel+'}';
+      }
+      function bindLauncher(node){
+        if(launcher!==node)launcher?.removeAttribute?.('data-drp-clean-launcher');
+        launcher=node;
+        const available=prefs.enabled&&prefs.duplicates;
+        if(available&&rows.length)host.setAttribute('data-drp-clean-lyrics','');else host.removeAttribute?.('data-drp-clean-lyrics');
+        if(!launcher)return;
+        if(available)launcher.setAttribute('data-drp-clean-launcher',[
+          rows.length?'lyrics':'',typeof host.requestFullscreen==='function'&&document.fullscreenEnabled!==false?'full':''
+        ].filter(Boolean).join(' '));
+        else launcher.removeAttribute?.('data-drp-clean-launcher');
+      }
+      function dispose(){
+        detachHome();
+        host.removeAttribute?.('data-drp-clean-lyrics');
+        page?.removeAttribute('data-drp-clean');
+        launcher?.removeAttribute?.('data-drp-clean-launcher');
+        styles?.remove();colors?.remove();styles=null;colors=null;lastColors='';
+      }
+      function sync(){
+        for(const input of controls)input.checked=prefs[input.dataset.cleanOption];
+        details.hidden=!prefs.enabled;
+        if(!prefs.enabled||!page||!document.head){dispose();return;}
+        if(!styles){
+          styles=document.createElement('style');colors=document.createElement('style');
+          styles.id='drp-spotify-clean-style';colors.id='drp-spotify-clean-palette';
+          styles.textContent=`/* Deliberately target known native shell surfaces, never album art, album/artist
+   headers, media elements, playback commands, safety notices or dialog portals. */
+html[data-drp-clean~="skin"] #main :is(.Root__nav-bar,.Root__main-view,.Root__right-sidebar,.Root__globalNav,.Root__now-playing-bar,[data-testid="now-playing-bar"],[data-testid="home-page"],[data-testid="global-nav-bar"],[data-testid="Desktop_LeftSidebar_Id"],[data-testid="now-playing-view"],.main-nowPlayingBar-nowPlayingBar) {
+  --drp-shell:color-mix(in srgb,var(--drp-clean-tint) 5%,var(--drp-clean-floor));
+  --drp-panel:color-mix(in srgb,var(--drp-clean-tint) 8%,var(--drp-clean-base));
+  --drp-active:color-mix(in srgb,var(--drp-clean-tint) 44%,white);
+  --background-base:var(--drp-shell);
+  --background-highlight:var(--drp-panel);
+  --background-elevated-base:var(--drp-panel);
+  --background-elevated-highlight:color-mix(in srgb,var(--drp-active) 17%,var(--drp-panel));
+  --text-base:#fafafa;--text-subdued:#bcbcc1;
+  --text-bright-accent:var(--drp-active);--essential-bright-accent:var(--drp-active);
+  --spice-main:var(--drp-shell);--spice-sidebar:var(--drp-shell);--spice-player:var(--drp-shell);
+  --spice-card:var(--drp-panel);--spice-text:#fafafa;--spice-subtext:#bcbcc1;
+  --spice-button:var(--drp-active);--spice-button-active:var(--drp-active);
+  background-color:var(--drp-shell)!important;color:var(--text-base);
+}
+html[data-drp-clean~="skin"] #main :is(.main-home-homeHeader,.main-home-gradient) {
+  background:linear-gradient(180deg,var(--drp-panel,var(--drp-clean-base)),transparent)!important;
+}
+html[data-drp-clean~="skin"] #main :is(.Root__main-view,.Root__right-sidebar,.Root__nav-bar,.Root__now-playing-bar) :is(.main-card-card,.main-yourLibraryX-library,.main-nowPlayingView-section) {
+  background-color:var(--drp-panel)!important;
+}
+/* Only named offers and home merchandising. Subscription management, links
+   in Settings, ad media and free-tier enforcement are explicitly out of scope. */
+html[data-drp-clean~="promo"] #main :is(.Root__globalNav,.main-topBar-container,[data-testid="global-nav-bar"]) :is([data-testid="upgrade-button"],[data-testid="upgrade-button-container"],[data-testid="premium-upsell-button"]),
+html[data-drp-clean~="promo"] #main :is([data-testid="home-page"],[data-testid="home-page-container"],.main-home-home) :is([data-testid="home-page-promotion"],[data-testid="home-page-promo"],[data-testid="premium-upsell"],[data-testid="premium-upsell-banner"],[data-testid="promotional-banner"]) {display:none!important}
+html[data-drp-clean~="suggestions"] #main [data-drp-clean-shelf],
+html[data-drp-clean~="suggestions"] #main :is([data-testid="home-page"],[data-testid="home-page-container"],.main-home-home) :is([data-testid="recommendation-shelf"],[data-testid="recommended-for-you"]),
+html[data-drp-clean~="suggestions"] #main :is([data-testid="playlist-page"],.main-playlist-playlist) [data-testid="playlist-recommendations"] {display:none!important}
+/* The native lyric preview is suppressed only while the real DRP card is
+   mounted immediately before it. No matching replacement = native fallback. */
+html[data-drp-clean~="duplicates"] :is(.Root__right-sidebar,[data-testid="now-playing-view"]) #drp-lyrics-native[data-drp-clean-lyrics]:not([hidden],[inert]) + [data-testid="lyrics-npv-section"] {display:none!important}
+/* Checking for a mounted custom launcher rather than a JS flag also
+   handles Spotify remounts instantly. Don't hide controls for exiting an
+   already open native view (or any button in DRP's own shadow root). */
+html[data-drp-clean~="duplicates"] #main :is(.Root__now-playing-bar,[data-testid="now-playing-bar"]):has([data-drp-clean-launcher~="lyrics"]:not([hidden],[disabled],[aria-hidden="true"],[inert])) button:is([data-testid="lyrics-button"],[data-testid="control-button-lyrics"]):not([aria-pressed="true"],[aria-expanded="true"],[aria-checked="true"]),
+html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main :is(.Root__now-playing-bar,[data-testid="now-playing-bar"]):has([data-drp-clean-launcher~="full"]:not([hidden],[disabled],[aria-hidden="true"],[inert])) button:is([data-testid="fullscreen-mode-button"],[data-testid="control-button-fullscreen"]):not([aria-pressed="true"],[aria-expanded="true"],[aria-checked="true"]) {display:none!important}`;
+          document.head.append(styles,colors);
+        }
+        page.setAttribute('data-drp-clean',Object.keys(prefs).filter(k=>k!=='enabled'&&prefs[k]).join(' '));
+        if(prefs.skin)syncPalette();else{lastColors='';colors.textContent='';}
+        if(prefs.suggestions)syncHome();else detachHome();
+        bindLauncher(launcher);
+      }
+      for(const input of controls)input.onchange=()=>{
+        const k=input.dataset.cleanOption;
+        if(!Object.hasOwn(defaults,k))return;
+        prefs[k]=input.checked;sync();localWrite(key,JSON.stringify(prefs));
+      };
+      sync();
+      return {syncPalette,syncHome,bindLauncher,lyricsChanged(){if(prefs.enabled&&prefs.duplicates)bindLauncher(launcher);},dispose};
+    })();
     // UI only. Keep the source labels reversible and the locale outside portable profiles.
     const languageKey=id+':language:v1';
     const languageCode=value=>Object.hasOwn(languageNames,value)?value:'ru';
     let uiLanguage=languageCode(localRead(languageKey));
     const labelTables={en:()=>({
+  "Содержание вкладки": "On this tab",
+  "Интерфейс Spotify": "Spotify interface",
+  "Чистый режим Spotify": "Clean Spotify mode",
+  "Отключи режим, чтобы вернуть привычный интерфейс Spotify.": "Turn this off to restore Spotify’s original interface.",
+  "Применять цвета темы DRP": "Use DRP theme colours",
+  "Скрывать промоблоки Spotify": "Hide Spotify promotions",
+  "Скрывать подборки рекомендаций": "Hide recommendation shelves",
+  "Скрывать дубликаты текста и полного экрана": "Hide duplicate lyrics and full-screen controls",
+  "Штатные кнопки остаются, если кнопка DRP недоступна.": "Native controls stay available if the DRP button is missing.",
   "Использовать тему большого плеера": "Use the full player theme",
   "Тема всего расширения": "Whole-app theme",
   "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "One theme for every screen. Choose Custom to style them separately.",
@@ -7738,6 +8061,15 @@
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
   "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
 }),pt:()=>({
+  "Содержание вкладки": "Nesta aba",
+  "Интерфейс Spotify": "Interface do Spotify",
+  "Чистый режим Spotify": "Modo limpo do Spotify",
+  "Отключи режим, чтобы вернуть привычный интерфейс Spotify.": "Desative para restaurar a interface original do Spotify.",
+  "Применять цвета темы DRP": "Usar as cores do tema DRP",
+  "Скрывать промоблоки Spotify": "Ocultar promoções do Spotify",
+  "Скрывать подборки рекомендаций": "Ocultar seções de recomendações",
+  "Скрывать дубликаты текста и полного экрана": "Ocultar controles duplicados de letras e tela cheia",
+  "Штатные кнопки остаются, если кнопка DRP недоступна.": "Os controles originais continuam disponíveis se o botão DRP estiver ausente.",
   "Использовать тему большого плеера": "Usar o tema do player grande",
   "Тема всего расширения": "Tema do aplicativo inteiro",
   "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "Um tema para todas as telas. Escolha Custom para ajustar cada uma.",
@@ -8640,6 +8972,15 @@
   "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
   "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
 }),ja:()=>({
+  "Содержание вкладки": "このタブの目次",
+  "Интерфейс Spotify": "Spotify のインターフェース",
+  "Чистый режим Spotify": "Spotify クリーンモード",
+  "Отключи режим, чтобы вернуть привычный интерфейс Spotify.": "オフにすると元の Spotify インターフェースに戻ります。",
+  "Применять цвета темы DRP": "DRP テーマの色を使う",
+  "Скрывать промоблоки Spotify": "Spotify のプロモーションを隠す",
+  "Скрывать подборки рекомендаций": "おすすめセクションを隠す",
+  "Скрывать дубликаты текста и полного экрана": "重複する歌詞・全画面ボタンを隠す",
+  "Штатные кнопки остаются, если кнопка DRP недоступна.": "DRP ボタンがない場合、元の操作ボタンは非表示になりません。",
   "Использовать тему большого плеера": "フルプレーヤーのテーマを使う",
   "Тема всего расширения": "拡張機能全体のテーマ",
   "Одна тема для всех экранов. В Custom можно настроить каждый отдельно.": "全画面に同じテーマを適用します。Custom なら個別に設定できます。",
@@ -9549,6 +9890,12 @@
     const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
     // Additional phrases whose parts include names, version numbers or key hints.
     const uiPhrases={
+      'Быстрые действия':['Quick actions','Ações rápidas','クイック操作'],
+      'Переместить плеер':['Move player','Mover player','プレーヤーを移動'],
+      'Закрыть плеер':['Close player','Fechar player','プレーヤーを閉じる'],
+      'Отметь значки для панели. Остальные действия доступны в меню «Ещё».':['Choose the icons to pin. Everything else stays in More.','Escolha os ícones da barra. As outras ações ficam em Mais.','固定するアイコンを選択します。その他の操作は「その他」に表示されます。'],
+      'Настроить значки':['Customize icons','Personalizar ícones','アイコンを設定'],
+      'Открыть эквалайзер':['Open equalizer','Abrir equalizador','イコライザーを開く'],
       'Spotify не смог выполнить команду.':['Spotify could not complete the action.','O Spotify não conseguiu concluir a ação.','Spotify で操作を完了できませんでした。'],
       'Эквалайзер':['Equalizer','Equalizador','イコライザー'],
       'Профили звука':['Sound presets','Predefinições de som','サウンドプリセット'],
@@ -9836,7 +10183,7 @@
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Эквалайзер Spotify в меню «Ещё» или по клавише E. Настрой бас, вокал и высокие частоты.", "Выбирай 30, 60 или 120 кадров/с для подсветки. Исправлен импорт LRC, TTML и YRC."], "en": ["Open Spotify’s equalizer from More or press E. Adjust bass, vocals and treble.", "Choose 30, 60 or 120 fps for highlighting. Improved LRC, TTML and YRC imports."], "pt": ["Use o equalizador do Spotify em Mais ou pressione E. Ajuste graves, vocais e agudos.", "Escolha 30, 60 ou 120 fps para o destaque. Importação de LRC, TTML e YRC aprimorada."], "ja": ["「その他」または E キーで Spotify のイコライザーを開き、低音、ボーカル、高音を調整できます。", "ハイライトを 30、60、120 fps から選べます。LRC、TTML、YRC の読み込みも改善しました。"]};
+    const installedNotes={"ru": ["Масштабируемые настройки, быстрый переход между разделами и настраиваемые кнопки плеера.", "Фон и снег реагируют на доступный аудиосигнал; Clean mode и проверка настроек эквалайзера."], "en": ["Responsive settings, section navigation and customizable player actions.", "Visuals react to available audio signals; optional Clean mode and verified EQ settings."], "pt": ["Configurações responsivas, navegação por seções e ações personalizáveis.", "Visuais com sinal de áudio disponível, modo Clean opcional e verificação do equalizador."], "ja": ["レスポンシブ設定、セクション移動、プレーヤーボタンのカスタマイズ。", "利用可能な音声信号に反応するビジュアル、任意のCleanモード、EQ設定の確認。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -11079,8 +11426,38 @@
     }
     // Use the original controls so shortcuts, playback state and focus stay in sync.
     const actionRow=q('.stage-actions');
-    const actionItems=[q('.track-tools'),q('.video-trigger'),swap,q('.open-room'),q('.quote-open'),popout,edit,full,expand];
-    const roomOverflow=window.matchMedia('(max-width:559px)');
+    const toolbarKey=id+':toolbar-pins:v1';
+    const toolbarItems=Object.keys(toolbarActions).map(key=>[key,q('.'+key)]);
+    const toolbarPrefs=all('[data-toolbar-pin]');
+    const storedPins=read(()=>JSON.parse(localRead(toolbarKey)));
+    let toolbarPins=Array.isArray(storedPins)?[...new Set(storedPins.filter(k=>Object.hasOwn(toolbarActions,k)))]:[...toolbarDefaults];
+    // Keep the user's choice intact when some pinned controls temporarily need to overflow.
+    function toolbarVisible(){
+      const w=window.innerWidth||1280,cap=w<560?3:w<820?5:w<1060?7:toolbarItems.length;
+      return toolbarPins.slice(0,cap);
+    }
+    function toolbarAnchor(button){return options.hidden&&options.contains?.(button)?more:button;}
+    function syncToolbarPrefs(){for(const input of toolbarPrefs)input.checked=toolbarPins.includes(input.dataset.toolbarPin);}
+    function writeToolbarPins(next){
+      if(localWrite(toolbarKey,JSON.stringify(next))){toolbarPins=next;arrangeStage();}
+      syncToolbarPrefs();
+    }
+    syncToolbarPrefs();
+    for(const input of toolbarPrefs)input.onchange=()=>{
+      const key=input.dataset.toolbarPin;
+      writeToolbarPins(input.checked?[...toolbarPins.filter(k=>k!==key),key]:toolbarPins.filter(k=>k!==key));
+    };
+    // Some old inline buttons (fullscreen, quick translation) deliberately don't manage a menu.
+    options.addEventListener('click',event=>{
+      const button=event.target.closest?.('[data-toolbar-action]');
+      if(button&&!options.hidden&&options.contains(button))closeOptions(root.activeElement===button);
+    });
+    q('.toolbar-reset').onclick=()=>writeToolbarPins([...toolbarDefaults]);
+    q('.toolbar-open-eq').onclick=()=>{showEditor(false);equalizer.open();};
+    q('.toolbar-configure').onclick=()=>{
+      closeOptions();tab='player';showEditor(true);
+      const target=toolbarPrefs[0];target?.closest('.setting')?.scrollIntoView?.({block:'start'});target?.focus({preventScroll:true});
+    };
     function placeTrackOptions(){
       if(!wide||options.hidden)return;
       const r=more.getBoundingClientRect(),below=innerHeight-r.bottom>r.top;
@@ -11099,8 +11476,8 @@
       const framed=desktop&&!solo&&look.stage==='framed';
       const cinema=solo||desktop&&!skin&&look.stage!=='side'&&!framed;
       const sleeve=cinema&&!solo&&['poster','mono'].includes(look.stage);
-      const roomInMenu=wide&&roomOverflow.matches;
-      const next=wide?'wide:'+(solo?'solo':skin||(cinema||framed?look.stage:'inline'))+(roomInMenu?':room-menu':''):'card';
+      const visible=toolbarVisible();
+      const next=wide?'wide:'+(solo?'solo':skin||(cinema||framed?look.stage:'inline'))+':'+visible.join(','):'card';
       host.classList.toggle('text-only',!solo&&cinema&&look.stage==='focus');
       if(next===arrangement){syncVideo();syncPanel();return;}
       wakeControls();
@@ -11130,14 +11507,18 @@
         if(sleeve)move(q('.timeline'),panel,q('.byline'));
         else move(q('.timeline'),q('.deck-center'));
         move(q('.transport'),q('.deck-center'));
-        for(const el of [q('.song-rate'),save,q('.sound'),actionRow])move(el,q('.deck-right'));
+        for(const el of [save,q('.sound'),actionRow])move(el,q('.deck-right'));
       }
       if(wide&&document.createComment){
-        if(!cinema){
-          move(q('.song-translate'),actionRow);move(q('.song-rate'),actionRow);
-        }
-        for(const el of actionItems){
-          if(el===q('.open-room')&&roomInMenu)move(el,options,options.firstElementChild);
+        move(q('.track-tools'),actionRow);
+        const firstStatic=q('.youtube-clip');
+        for(const [key,el] of toolbarItems){
+          el.dataset.toolbarAction=key;
+          if(!visible.includes(key)){if(el.parentNode!==options)move(el,options,firstStatic);continue;}
+          // These controls have dedicated slots in the cinema layouts.
+          if(key==='song-translate'&&cinema)continue;
+          if(key==='song-rate'&&cinema){move(el,q('.deck-right'),save);continue;}
+          if(key==='song-rate'||key==='song-translate')move(el,actionRow,q('.track-tools'));
           else move(el,actionRow);
         }
       }
@@ -12442,7 +12823,7 @@
       if(videoSource)positionVideo(true);
     }
     function placeVideoMenu(){
-      const r=videoTrigger.getBoundingClientRect(),w=videoMenu.offsetWidth,h=videoMenu.offsetHeight;
+      const r=toolbarAnchor(videoTrigger).getBoundingClientRect(),w=videoMenu.offsetWidth,h=videoMenu.offsetHeight;
       const left=clamp(r.right-w,12,innerWidth-w-12);
       const top=clamp(r.top>innerHeight/2?r.top-h-10:r.bottom+10,12,innerHeight-h-12);
       videoMenu.style.left=left+'px';videoMenu.style.top=top+'px';
@@ -12486,7 +12867,7 @@
     function closeVideoMenu(focus=false){
       if(videoMenu.hidden)return;
       nextVideoMeasure=0;videoMenu.hidden=true;videoTrigger.setAttribute('aria-expanded','false');
-      if(focus)videoTrigger.focus({preventScroll:true});
+      if(focus)toolbarAnchor(videoTrigger).focus({preventScroll:true});
     }
     function openVideoMenu(){
       if(!wide||videoTrigger.hidden||editing)return;
@@ -13364,7 +13745,7 @@
       if(saveChanges)applyLook();else syncPanel();
       wakeControls();
       if(reopen&&!saveChanges){tab='player';showEditor(true);q('.panel-open').focus({preventScroll:true});}
-      else if(reopen)edit.focus({preventScroll:true});
+      else if(reopen)toolbarAnchor(edit).focus({preventScroll:true});
     }
     // Try a phrase locally. Never put it in a profile, the search index or track data.
     const example=q('.type-example'),sampleGrids=all('[data-grid]');
@@ -13762,6 +14143,14 @@
       const origin=parseFloat(cap.transformOrigin.split(' ')[1]);
       const top=box.top+parseFloat(cap.top)-(fullHeight-origin)*(1-depth),alpha=+cap.opacity*winter.buttonOpacity/100;
       if(!(width>0&&height>0&&alpha>0&&Number.isFinite(top)))return;
+      const shelf=field.rims.get(key);
+      if(shelf&&winter.flakes&&field.w>0){
+        // Brush actual captured snow off the rim. It now collides with lower
+        // controls and the front bank, rather than fading out mid-air.
+        const count=Math.ceil(16*shelf.load*depth);
+        for(let i=0;i<count;i++)emitGrains(shelf.cx+((i+.5)/count-.5)*shelf.width,shelf.y-2,.35,1,shelf);
+        shelf.load=.13;requestPaint();return;
+      }
       const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
       if(!ctx)return;
       const w=Math.ceil(width+96),h=Math.ceil(height+108),scale=Math.min(2,window.devicePixelRatio||1);
@@ -13799,8 +14188,170 @@
         }
       }
     }
+    // Settle on the actual rims rather than wrapping every flake through the deck.
+    // A fixed 48-bin height field represents the front ridge. Cap/flake/shard
+    // geometry is in CSS pixels. No nodes are created per flake or audio sample.
+    const shelfSelector='.transport>button,.stage-actions>button,.panel-key,.more,.save,.mute,.song-translate,.song-rate,.nudge,.deck-info>.source-credit';
+    const field={shelves:[],rims:new Map(),drift:new Float32Array(48),shards:[],w:0,h:0,measure:-Infinity,draw:-Infinity,
+      dirty:true,nextKick:0,impulse:0,demand:false};
+    function syncSnowDemand(force=false){
+      const active=!!(!stopped&&clockReady&&wide&&!document.hidden&&host.isConnected&&winter.enabled&&!videoZoom&&!quiet()&&
+        (winter.flakes||winter.banks||winter.buttonBank)&&read(()=>player()?.isPlaying(),false));
+      if(active===field.demand&&!force)return;
+      document.removeEventListener('drp:audio-frame',onSnowAudio);
+      if(active)document.addEventListener('drp:audio-frame',onSnowAudio);
+      field.demand=active;
+      if(!active)field.impulse=0;
+      if(typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('drp:audio-demand',{detail:{consumer:'snow',active}}));
+    }
+    function onSnowAudio({detail:d}){
+      if(!d?.available){field.impulse=0;return;}
+      if(!field.demand||!wide||document.hidden||quiet()||d.beat!==true||!Number.isFinite(d.bass)||d.bass<.67)return;
+      const now=performance.now();
+      if(now<field.nextKick)return;
+      field.nextKick=now+460;field.impulse=clamp(d.bass,0,1);requestPaint();
+    }
+    const snowReady=()=>syncSnowDemand(true);
+    document.addEventListener('drp:audio-ready',snowReady);
+    document.addEventListener('visibilitychange',snowReady);
+    function clearField(){
+      for(const s of field.rims.values())s.key.style.removeProperty('--snow-load');
+      field.shelves=[];field.rims.clear();field.shards.length=0;field.drift.fill(0);
+      field.measure=field.draw=-Infinity;field.nextKick=field.impulse=0;field.dirty=true;
+    }
+    function disposeSnow(){
+      clearField();document.removeEventListener('drp:audio-ready',snowReady);
+      document.removeEventListener('visibilitychange',snowReady);
+      document.removeEventListener('drp:audio-frame',onSnowAudio);
+      if(field.demand&&typeof CustomEvent==='function')
+        document.dispatchEvent(new CustomEvent('drp:audio-demand',{detail:{consumer:'snow',active:false}}));
+    }
+    function readRims(w,h,now){
+      // Read geometry as one batch. Only remeasure after layout changes or at a
+      // slow cadence; never call getBoundingClientRect per flake.
+      const changed=w!==field.w||h!==field.h;
+      if(!changed&&now-field.measure<650)return;
+      if(changed){field.shards.length=0;field.dirty=true;}
+      field.w=w;field.h=h;field.measure=now;
+      const origin=winterLayer.getBoundingClientRect(),fresh=new Map();
+      if(winter.buttonBank&&!host.classList.contains('controls-idle')){
+        for(const key of all(shelfSelector)){
+          if(fresh.size>=48)break;
+          const rect=key.getBoundingClientRect();
+          if(rect.width<4||rect.height<4||rect.right<origin.left||rect.left>origin.right||
+            rect.bottom<origin.top||rect.top>origin.bottom)continue;
+          const cap=getComputedStyle(key,key.matches('.video-trigger,.repeat.one,.panel-key.single')?'::before':'::after');
+          if(!cap.getPropertyValue('--snow-cap')||cap.content==='none')continue;
+          const width=parseFloat(cap.width),height=parseFloat(cap.height);
+          if(!(width>0&&height>0))continue;
+          const s=field.rims.get(key)||{key,load:.65+Math.random()*.19,painted:-1};
+          const off=parseFloat(cap.top)||0,anchor=parseFloat(cap.transformOrigin.split(' ')[1]);
+          s.cx=rect.left-origin.left+rect.width/2;s.width=width;s.height=height;
+          s.y=rect.top-origin.top+off-height+(Number.isFinite(anchor)?anchor:height*.65);
+          fresh.set(key,s);
+        }
+      }
+      for(const s of field.rims.values())if(!fresh.has(s.key))s.key.style.removeProperty('--snow-load');
+      field.rims=fresh;field.shelves=[...fresh.values()].sort((a,b)=>a.y-b.y);
+    }
+    function bankShape(x){return .045+.55*Math.pow(Math.abs(2*x-1),2.6)+.06*(1+Math.sin(17*x+1.3))*Math.abs(2*x-1);}
+    function sampleDrift(nx){
+      const n=field.drift,u=clamp(nx,0,1)*(n.length-1),i=Math.floor(u);
+      return n[i]+((n[i+1]??n[i])-n[i])*(u-i);
+    }
+    function bankY(x){const nx=clamp(x/field.w,0,1);
+      return field.h+1-field.h*.12*winter.height/100*bankShape(nx)-sampleDrift(nx);}
+    function settleAt(x,top,bottom,r,ignore){
+      if(bottom<top)return false;
+      for(const s of field.shelves){
+        if(s===ignore||Math.abs(x-s.cx)*2>=s.width||top>s.y+r||bottom<s.y-s.height-r)continue;
+        const edge=Math.abs(x-s.cx)*2/s.width;
+        if(s.key.matches(':hover'))continue;
+        const y=s.y-s.height*s.load*(1-edge*edge)*.6;
+        if(top<=y+r&&bottom>=y-r){
+          s.load=Math.min(1.12,s.load+Math.max(.018,2.1*r*r/(s.width*s.height)));
+          return true;
+        }
+      }
+      if(winter.banks&&bottom>=bankY(x)-r){
+        const n=field.drift,i=Math.round(clamp(x/field.w,0,1)*(n.length-1));
+        n[i]=Math.min(15,n[i]+clamp(2*r*r/(field.w/(n.length-1)),.16,1.35));
+        field.dirty=true;return true;
+      }
+      return false;
+    }
+    function emitGrains(x,y,strength,count,key=null){
+      for(let i=0;i<count&&field.shards.length<80;i++){
+        const s=Math.random();
+        field.shards.push({x,y,vx:(s-.5)*(45+95*strength),vy:-(18+Math.random()*65)*strength,
+          r:.65+Math.random()*1.45,key,age:0});
+      }
+    }
+    function applyBass(){
+      const p=field.impulse;field.impulse=0;
+      if(!p)return;
+      // Lift only a patch of the bank and a few loaded rims, not the entire UI.
+      if(winter.banks){
+        const n=field.drift,i=1+Math.floor(Math.random()*(n.length-2)),x=i/(n.length-1)*field.w;
+        const top=bankY(x);n[i]=Math.max(-3,n[i]-2.7*p);field.dirty=true;
+        emitGrains(x,top-2,p,8);
+      }
+      const caps=field.shelves;
+      if(caps.length){
+        const k=Math.floor(Math.random()*caps.length);
+        for(let i=0;i<Math.min(3,caps.length);i++){
+          const s=caps[(k+i)%caps.length];if(s.load<.25)continue;
+          s.load*=1-.48*p;emitGrains(s.cx,s.y-s.height*s.load-2,p,5,s);
+        }
+      }
+      if(!winter.banks&&!caps.length&&winter.flakes){
+        // No collision surfaces are enabled: a short lateral impulse moves only
+        // existing flakes rather than spawning fictitious snowbanks.
+        for(const f of mainSnow.flakes)f.gust=(Math.random()-.5)*95*p;
+      }
+    }
+    function renderField(dt,now,sky){
+      const g=field.shards;
+      for(let i=g.length-1;i>=0;i--){
+        const a=g[i],old=a.y;
+        a.age+=dt;a.vy+=230*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;
+        if(a.age>4||a.x<0||a.x>field.w||a.y>field.h+3||settleAt(a.x,old,a.y,a.r,a.age<.2?a.key:null)){
+          g[i]=g[g.length-1];g.pop();continue;
+        }
+        sky.globalAlpha=.83;sky.beginPath();sky.arc(a.x,a.y,a.r,0,2*Math.PI);sky.fill();
+      }
+      // Diffusion limits unnaturally sharp piles. Keep slope smoothing stable at
+      // low refresh rates; paint bank geometry only when a visible change accrued.
+      const n=field.drift;
+      for(let i=0;i<n.length-1;i++){
+        const d=(n[i]-n[i+1])*Math.min(.2,dt*.95);
+        n[i]-=d;n[i+1]+=d;if(Math.abs(d)>.001)field.dirty=true;
+      }
+      if(now-field.draw<120)return;
+      field.draw=now;
+      for(const s of field.shelves){
+        if(Math.abs(s.load-s.painted)<.012)continue;
+        s.key.style.setProperty('--snow-load',s.load.toFixed(2));s.painted=s.load;
+      }
+      if(!winter.banks||!field.dirty)return;
+      field.dirty=false;
+      const bank=q('.winter .snow-banks path:last-child');
+      const range=Math.max(1,field.h*.12*winter.height/100);
+      const pts=Array.from(n,(_,i)=>{
+        const nx=i/(n.length-1);
+        return [1000*nx,125*(1-bankShape(nx)-n[i]/range)];
+      });
+      // Quadratic midpoints avoid the sawtooth look of connected bin samples.
+      let path='M0 '+pts[0][1].toFixed(2);
+      for(let i=1;i<pts.length;i++){
+        const [x,y]=pts[i-1],[u,v]=pts[i];
+        path+=' Q'+x.toFixed(1)+' '+y.toFixed(2)+' '+((x+u)/2).toFixed(1)+' '+((y+v)/2).toFixed(2);
+      }
+      bank?.setAttribute('d',path+' T1000 '+pts.at(-1)[1].toFixed(2)+' V130 H0 Z');
+    }
     function paintSnow(now){
       if(spills.size)paintSpills(now);
+      syncSnowDemand();
       if(!winter.enabled&&!winterActive)return;
       const show=winter.enabled&&(wide||winter.card)&&!videoZoom;
       const calm=quiet(),mode=show?(wide?'stage':'card')+(calm?' still':''):'off';
@@ -13809,6 +14360,8 @@
       if(reset){
         weatherDirty=false;weatherMode=mode;winterActive=show;
         winterLayer.hidden=!show;applySnowLayer(winterLayer,wide);
+        if(!show||!wide||calm||!falling){clearField();}
+        field.measure=-Infinity;field.dirty=true;
         snow.hidden=!falling;staticSnow=false;
         q('.winter-quiet').hidden=!calm||!(winter.flakes||(winter.card&&winter.cardFlakes));
         for(const input of snowInputs)if(['speed','cardSpeed'].includes(input.dataset.winter))input.disabled=calm;
@@ -13817,7 +14370,11 @@
           return;
         }
       }
-      if(!show||!falling||(!wide&&!pip&&!inSight)||(!reset&&(staticSnow||now-mainSnow.lastSnow<33)))return;
+      if(!show||(!wide&&!pip&&!inSight))return;
+      const flying=field.shards.length>0||field.impulse>0;
+      if(!falling&&!flying){if(!snow.hidden)snow.hidden=true;return;}
+      if(snow.hidden)snow.hidden=false;
+      if(!reset&&(staticSnow||now-mainSnow.lastSnow<33))return;
       drawSnow(snow,mainSnow,wide,calm,now);
       staticSnow=calm;
     }
@@ -13834,19 +14391,30 @@
       sky.setTransform(scale,0,0,scale,0,0);
       sky.clearRect(0,0,w,h);
       const count=Math.round(clamp(w*h/6700,18,360)*(stage?winter.amount:winter.cardAmount)/100);
-      if(flakes.length>count)flakes.length=count;
-      while(flakes.length<count)flakes.push({x:Math.random(),y:Math.random(),z:Math.random(),phase:Math.random()*6.28});
-      const dt=calm?0:Math.min(.075,Math.max(0,now-lastSnow)/1000)*(stage?winter.speed:winter.cardSpeed)/100;
+      const physical=canvas===snow&&stage&&!calm&&(winter.buttonBank||winter.banks||field.impulse||field.shards.length);
+      const target=stage&&!winter.flakes?0:count;
+      if(flakes.length>target)flakes.length=target;
+      while(flakes.length<target)flakes.push({x:Math.random(),y:Math.random(),z:Math.random(),phase:Math.random()*6.28});
+      const elapsed=calm?0:Math.min(.16,Math.max(0,now-lastSnow)/1000);
+      const dt=elapsed*(stage?winter.speed:winter.cardSpeed)/100;
+      if(physical){readRims(w,h,now);applyBass();}
       state.lastSnow=now;
       sky.fillStyle='#f0faff';
       for(const f of flakes){
         const r=(stage?winter.size:.73*winter.cardSize)/100*(.65+2.25*f.z*f.z);
         f.phase+=dt*(.45+f.z*.55);
-        f.y=(f.y+dt*(stage?1:.55)*(22+f.z*55)/(h+10))%1;
-        f.x=(f.x+dt*(6+Math.sin(f.phase)*19+8*f.z)/(w+10)+1)%1;
+        const oldY=f.y*(h+10)-5;
+        f.y+=dt*(stage?1:.55)*(22+f.z*55)/(h+10);
+        f.x=(f.x+dt*(6+Math.sin(f.phase)*19+8*f.z+(f.gust||0))/(w+10)+1)%1;
+        if(f.gust)f.gust*=Math.max(0,1-4*elapsed);
+        if(physical&&settleAt(f.x*(w+10)-5,oldY,f.y*(h+10)-5,r)){
+          f.x=Math.random();f.y=0;continue;
+        }
+        f.y%=1;
         sky.globalAlpha=.23+.59*f.z;
         sky.beginPath();sky.arc(f.x*(w+10)-5,f.y*(h+10)-5,r,0,2*Math.PI);sky.fill();
       }
+      if(physical)renderField(elapsed,now,sky);
     }
     winterUI();
     // The only authority is the creator. Guests never forward local player events.
@@ -15180,7 +15748,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function closeMenu(focus=false){
         menu.hidden=true;speed.setAttribute('aria-expanded','false');
-        if(focus&&!speed.hidden)speed.focus({preventScroll:true});
+        if(focus&&!speed.hidden)toolbarAnchor(speed).focus({preventScroll:true});
       }
       function releaseRate(){
         if(!owned)return;
@@ -15258,14 +15826,14 @@ h3{font-size:15px;margin:19px 0 10px}
         if(!menu.hidden){closeMenu();return;}
         syncSpeed();if(speed.hidden)return;
         closeOptions();closeVideoMenu();menu.hidden=false;speed.setAttribute('aria-expanded','true');
-        const r=speed.getBoundingClientRect();
+        const r=toolbarAnchor(speed).getBoundingClientRect();
         menu.style.left=clamp(r.left+r.width/2-menu.offsetWidth/2,10,innerWidth-menu.offsetWidth-10)+'px';
         menu.style.top=clamp(r.top-menu.offsetHeight-10,10,innerHeight-menu.offsetHeight-10)+'px';
         menu.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       };
       function dismiss(e){if(!menu.hidden&&!e.composedPath().includes(menu)&&!e.composedPath().includes(speed))closeMenu();}
       root.addEventListener('pointerdown',dismiss);root.addEventListener('focusin',dismiss);
-      return {linesChanged,resetSpeed,syncSpeed,
+      return {linesChanged,resetSpeed,syncSpeed,audible,
         rate:()=>owned?.track===uri?owned.applied:null,
         position:()=>owned&&owned.track===uri&&owned.media.isConnected&&!owned.media.error&&
           owned.media.playbackRate===owned.applied&&Number.isFinite(owned.media.currentTime)?owned.media.currentTime*1000:null,
@@ -15328,7 +15896,7 @@ h3{font-size:15px;margin:19px 0 10px}
         d.layer.remove();d.canvas.width=d.canvas.height=0;
         if(refocus&&wide){
           wakeControls();
-          (trigger.disabled?edit:trigger).focus?.({preventScroll:true});
+          toolbarAnchor(trigger.disabled?edit:trigger).focus?.({preventScroll:true});
         }
       }
       function keys(e){
@@ -15749,7 +16317,7 @@ h3{font-size:15px;margin:19px 0 10px}
         d.find('.eq-save').disabled=off||d.busy||!!d.queue.size||!!same(d.values,d.saved);
       }
       function disconnect(d){
-        clearTimeout(d.timer);d.timer=0;clearTimeout(d.timeout);clearTimeout(d.writing);
+        clearTimeout(d.timer);d.timer=0;clearTimeout(d.timeout);clearTimeout(d.writing);clearTimeout(d.refresh);
         for(const cancel of d.subs.splice(0))read(cancel);
         d.queue.clear();
       }
@@ -15767,9 +16335,10 @@ h3{font-size:15px;margin:19px 0 10px}
         const d=view;
         if(!d||d.error)return false;
         const active=device();
-        if(active?.isLocal===false){fail(d,elsewhere);return false;}
+        if(!active||active.isLocal!==true){fail(d,active?.isLocal===false?elsewhere:unavailable);return false;}
         const key=active?.deviceId||active?.id;
         if(key&&d.deviceKey&&d.deviceKey!==key){fail(d,problem);return false;}
+        if(d.native?.resolvedDeviceId&&key!==d.native.resolvedDeviceId){fail(d,elsewhere);return false;}
         if(key)d.deviceKey=key;
         if(d.api!==window.Spicetify?.Platform?.EqualizerAPI){fail(d,unavailable);return false;}
         return true;
@@ -15783,9 +16352,36 @@ h3{font-size:15px;margin:19px 0 10px}
         // Keep Spotify's original precision for undo, including quarter-dB presets.
         return new Set(keys).size===hz.length?{keys,values:bands.map(f=>clamp(f.gain,-12,12))}:null;
       }
+      // Current desktop v2: getFilters() returns a DISPLAY cache (including
+      // optimistic writes), not the active device's six DSP gain settings.
+      // This adapter deliberately does not walk hidden modules, proxy any native
+      // traffic, or change the Windows output. Older versions use the public API.
+      function nativeGains(api){
+        const g=api?.gains;
+        return g&&typeof g.readNativeFilters==='function'&&typeof g.setGains==='function'?g:null;
+      }
+      async function deviceFilters(d){
+        if(d.native)return d.native.readNativeFilters();
+        return d.api.getFilters();
+      }
       function trackSubscription(d,token){
         const cancel=typeof token==='function'?token:()=>token?.cancel?.();
         if(d.error||view!==d)read(cancel);else d.subs.push(cancel);
+      }
+      // Native subscription payloads are display state. A preset selected outside
+      // this dialog may settle asynchronously; reread the endpoint, not the payload.
+      function refreshNative(d){
+        clearTimeout(d.refresh);
+        const revision=d.revision;
+        d.refresh=setTimeout(async()=>{
+          if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
+          try{
+            const state=unpack(await deviceFilters(d));
+            if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
+            if(!state){fail(d,unavailable);return;}
+            Object.assign(d,state);render(d);
+          }catch{fail(d,unavailable);}
+        },130);
       }
       async function connect(d){
         const api=d.api;
@@ -15812,13 +16408,14 @@ h3{font-size:15px;margin:19px 0 10px}
               // A live push during the initial read supersedes its older snapshot.
               // An immediate cached push on subscription does not.
               if(!d.values){if(reading&&state)pushed=state;return;}
+              if(d.native){refreshNative(d);return;}
               if(state){Object.assign(d,state);render(d);}
             }));
           }
           reading=true;
-          const fetched=await api.getFilters();
+          const fetched=await deviceFilters(d);
           reading=false;
-          const state=pushed||unpack(fetched);
+          const state=(d.native?null:pushed)||unpack(fetched);
           if(view!==d||!checkDevice())return;
           if(!state){fail(d,unavailable);return;}
           Object.assign(d,state);
@@ -15842,14 +16439,23 @@ h3{font-size:15px;margin:19px 0 10px}
         d.queue.clear();d.busy=true;render(d);
         d.writing=setTimeout(()=>fail(d,problem),5000);
         try{
-          await Promise.all(batch.map(([i,value])=>d.api.setFilterGain(d.keys[i],value)));
+          // Write all requested bands in one transaction on desktop builds using
+          // per-device gains. The returned promise checks the native result code.
+          if(d.native){
+            if(!d.deviceKey||d.native.resolvedDeviceId!==d.deviceKey){fail(d,elsewhere);return;}
+            await d.native.setGains(batch.map(([i,gain])=>({key:d.keys[i],gain})));
+          }else{
+            // Older clients expose only preference-backed setters. Avoid racing
+            // concurrent writes to the same settings store on those builds.
+            for(const [i,gain] of batch){if(view!==d||!checkDevice())return;await d.api.setFilterGain(d.keys[i],gain);}
+          }
           if(view!==d||!checkDevice())return;
           if(!d.queue.size){
-            const state=unpack(await d.api.getFilters());
+            const state=unpack(await deviceFilters(d));
             if(view!==d||!checkDevice())return;
             if(!state){fail(d,problem);return;}
             if(!d.queue.size){
-              if(!same(d.values,state.values))message(d,problem);
+              if(!state.values.every((v,i)=>Math.abs(v-d.values[i])<.00001))message(d,problem);
               Object.assign(d,state);
             }
           }
@@ -15863,7 +16469,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function adjust(d,changes,immediate=false,restore=false){
         if(view!==d||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||!d.values)return;
-        d.edited=true;d.restorePower=restore?d.original.enabled:null;
+        d.revision++;d.edited=true;d.restorePower=restore?d.original.enabled:null;
         for(const [i,n] of changes){
           const gain=clamp(n,-12,12);
           if(!Number.isFinite(gain)||near(gain,d.values[i]))continue;
@@ -15888,7 +16494,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(d.layer.open)d.layer.close?.();
         d.layer.remove();
         trigger.setAttribute('aria-expanded','false');
-        if(focus&&wide){wakeControls();more.focus?.({preventScroll:true});}
+        if(focus&&wide){wakeControls();toolbarAnchor(trigger).focus?.({preventScroll:true});}
       }
       function keys(e){
         e.stopImmediatePropagation();
@@ -15910,6 +16516,7 @@ h3{font-size:15px;margin:19px 0 10px}
         const saved=read(()=>JSON.parse(localRead(storeKey)));
         const d=view={layer,find,inputs:list('[data-eq-band]'),outputs:list('output'),buttons:list('[data-eq-preset]'),
           saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false};
+        d.revision=0;d.native=nativeGains(d.api);
         find('.eq-power').onclick=()=>{if(d.queue.size)flush(d);else power(d,!d.enabled);};
         for(const [i,input] of d.inputs.entries()){
           input.oninput=()=>adjust(d,[[i,Number(input.value)]]);
@@ -15950,18 +16557,219 @@ h3{font-size:15px;margin:19px 0 10px}
       trigger.onclick=open;
       return {open,close,keys,checkDevice,hint:menuHint,get opened(){return !!view;}};
     })();
-    // One decorative surface for the visible layer. It never samples the player,
-    // reads audio, moves lyrics or requests a media file. Apple uses CSS only.
+    // Read-only visualization: never route a source to the speakers or record it.
+    // The native desktop app often exposes no HTMLMediaElement. In that case
+    // Spicetify's documented track analysis provides timed beats/loudness, not FFT.
+    const audioSignal=(()=>{
+      const consumers=new Set(),empty={available:false,source:'none',bass:0,mid:0,treble:0,energy:0,beat:false};
+      let timer=0,dead=false,sent=false,track='',cached='',analysis=null,fetching=false,tap=null,attempt=null;
+      let lastBeat=-1,lastPos=-1,previousBass=0,averageBass=0,lastOnset=-1e9,nextCheck=0;
+      const bound=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
+      const emit=detail=>{if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('drp:audio-frame',{detail}));};
+      function quiet(){if(sent){sent=false;emit({...empty});}}
+      function setFrame(data){sent=true;emit({...empty,available:true,...data});}
+      function cancelTick(){if(timer){clearTimeout(timer);timer=0;}}
+      function closeTap(){
+        if(!tap)return;
+        const {ctx,stream,source,analyser}=tap;tap=null;
+        try{source?.disconnect();}catch{}try{analyser?.disconnect();}catch{}
+        for(const t of stream?.getTracks?.()||[])try{t.stop();}catch{}
+        try{ctx?.close()?.catch(()=>{});}catch{}
+      }
+      function stop(){cancelTick();closeTap();attempt=null;nextCheck=0;quiet();lastBeat=-1;lastPos=-1;previousBass=averageBass=0;lastOnset=-1e9;}
+      function eligible(){
+        if(dead||!consumers.size||document.hidden||!read(()=>player()?.isPlaying?.(),false))return '';
+        const api=window.Spicetify?.Platform?.ConnectDevicesAPI;
+        if(!api?.getActiveDevice||read(()=>api.getActiveDevice()?.isLocal)!==true)return '';
+        const u=read(()=>current()?.uri,'');
+        return typeof u==='string'&&/^spotify:(track|local):/.test(u)?u:'';
+      }
+      // Returns the last sample with start <= t. No extrapolation across gaps.
+      function findAt(rows,t){
+        let lo=0,hi=rows.length;
+        while(lo<hi){const m=(lo+hi)>>1;if(rows[m].start<=t)lo=m+1;else hi=m;}
+        const i=lo-1;return i>=0&&t<rows[i].start+rows[i].duration?i:-1;
+      }
+      function rows(raw,fields){
+        if(!Array.isArray(raw)||raw.length>60000)return [];
+        let last=-1;const list=[];
+        for(const r of raw){
+          if(!r||!Number.isFinite(r.start)||!Number.isFinite(r.duration)||r.start<0||r.duration<=0||r.start<last)return [];
+          last=r.start;const slim={start:r.start,duration:r.duration};
+          for(const field of fields)if(Number.isFinite(r[field]))slim[field]=r[field];
+          list.push(slim);
+        }
+        return list;
+      }
+      function fetchAnalysis(u){
+        const api=window.Spicetify;
+        if(!/^spotify:track:[A-Za-z0-9]{22}$/.test(u)||cached===u||fetching||typeof api?.getAudioData!=='function')return;
+        fetching=true;cached=u;
+        Promise.resolve().then(()=>api.getAudioData(u)).then(raw=>{
+          if(dead||track!==u||!raw)return;
+          const beats=rows(raw.beats,['confidence']),segments=rows(raw.segments,['loudness_start','loudness_max','loudness_max_time','loudness_end']);
+          if(beats.length||segments.length)analysis={beats,segments};
+        }).catch(()=>{}).finally(()=>{fetching=false;if(!dead&&consumers.size)sync();});
+      }
+      function metadataFrame(t){
+        if(!analysis||!Number.isFinite(t))return null;
+        const {beats,segments}=analysis,bi=findAt(beats,t),si=findAt(segments,t);
+        if(bi<0&&si<0)return null;
+        const b=beats[bi],s=segments[si];let energy=0;
+        if(s&&Number.isFinite(s.loudness_max)){
+          const at=Math.min(s.duration,Math.max(0,s.loudness_max_time||0)),dt=t-s.start;
+          const start=s.loudness_start??s.loudness_max,end=s.loudness_end??segments[si+1]?.loudness_start??s.loudness_max;
+          const db=dt<at?start+(s.loudness_max-start)*(dt/at):s.loudness_max+(end-s.loudness_max)*(dt-at)/Math.max(.001,s.duration-at);
+          energy=bound(10**(Math.max(-90,Math.min(0,db))/40));
+        }
+        const seek=lastPos>=0&&(t<lastPos-.06||t-lastPos>.65);
+        const beat=!!b&&!seek&&bi!==lastBeat&&t-b.start<.13&&(b.confidence??1)>.25;
+        lastBeat=bi;lastPos=t;
+        // Timbral coefficients/pitch classes are not a measured low-frequency band.
+        return {source:'analysis',energy,beat,bass:0,mid:0,treble:0};
+      }
+      function tapMedia(m){
+        if(!m||m===attempt||m.mediaKeys||m.paused||typeof m.captureStream!=='function')return;
+        attempt=m;
+        try{
+          const ctxClass=window.AudioContext||window.webkitAudioContext;if(!ctxClass)return;
+          const stream=m.captureStream();tap={stream,media:m};
+          for(const v of stream.getVideoTracks())v.stop();
+          if(!stream.getAudioTracks().some(t=>t.readyState==='live')){closeTap();return;}
+          const ctx=tap.ctx=new ctxClass(),source=tap.source=ctx.createMediaStreamSource(stream),a=tap.analyser=ctx.createAnalyser();
+          a.fftSize=2048;a.smoothingTimeConstant=.35;a.minDecibels=-85;a.maxDecibels=-18;source.connect(a);
+          tap.bins=new Uint8Array(a.frequencyBinCount); // nothing is connected to destination
+          if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+        }catch{closeTap();}
+      }
+      function spectral(now){
+        if(!tap||tap.ctx?.state!=='running'||tap.media.paused||!tap.media.isConnected||tap.media.mediaKeys||
+           !tap.stream.getAudioTracks().some(t=>!t.muted&&t.readyState==='live'))return null;
+        const a=tap.analyser,b=tap.bins;a.getByteFrequencyData(b);
+        const step=tap.ctx.sampleRate/a.fftSize;
+        function band(lo,hi){
+          const start=Math.max(1,Math.ceil(lo/step)),end=Math.min(b.length,Math.ceil(hi/step));let sum=0;
+          for(let i=start;i<end;i++)sum+=b[i]*b[i];
+          return bound(Math.sqrt(sum/Math.max(1,end-start))/255);
+        }
+        const bass=band(35,180),mid=band(180,2400),treble=band(2400,12000);
+        const beat=bass>.22&&bass-previousBass>.075&&bass>averageBass*1.26&&now-lastOnset>220;
+        previousBass=bass;averageBass=averageBass*.87+bass*.13;if(beat)lastOnset=now;
+        return {source:'spectrum',bass,mid,treble,energy:bound(.40*bass+.42*mid+.18*treble),beat};
+      }
+      function tick(){
+        timer=0;const u=eligible();
+        if(!u||u!==track){sync();return;}
+        const now=performance.now();
+        const fft=spectral(now);
+        if(!fft&&!analysis)fetchAnalysis(u);
+        const out=fft||metadataFrame(Number(read(()=>player().getProgress(),NaN))/1000);
+        if(out)setFrame(out);else quiet();
+        if(!dead&&consumers.size&&(tap?.ctx?.state==='running'||analysis))timer=setTimeout(tick,66);
+      }
+      function sync(){
+        const u=eligible();
+        if(!u){stop();return;}
+        if(u!==track){stop();track=u;cached='';analysis=null;}
+        const now=performance.now();
+        if(now>=nextCheck){
+          nextCheck=now+800;
+          // Use exactly the player element verified against the current track by the
+          // speed rail. Never analyse unrelated previews, ads or ambient clip audio.
+          const m=read(()=>songTools.audible());if(tap&&tap.media!==m)closeTap();
+          if(!m)attempt=null;else tapMedia(m);
+        }
+        if(!tap||tap.ctx?.state!=='running')fetchAnalysis(u);
+        if(!timer&&(tap||analysis))timer=setTimeout(tick,0);
+      }
+      function demand(e){
+        const d=e.detail;if(!d||!['flow','visual','snow'].includes(d.consumer)||typeof d.active!=='boolean')return;
+        if(d.active)consumers.add(d.consumer);else consumers.delete(d.consumer);
+        sync();
+      }
+      document.addEventListener('drp:audio-demand',demand);
+      document.addEventListener('visibilitychange',sync);
+      return {sync,ready(){if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('drp:audio-ready'));},
+        dispose(){dead=true;consumers.clear();stop();analysis=null;document.removeEventListener('drp:audio-demand',demand);document.removeEventListener('visibilitychange',sync);}};
+    })();
+    // One decorative surface. A visible, playing theme may consume aggregate
+    // audio levels; it never opens media, captures sound or moves lyrics.
     const themeFlow=(()=>{
       const shade=q('.scrim'),light=q('section > .theme-light');
       let target=null,kind='',surface=null,unavailable=false;
       // Keep the last phase through a trip to the share sheet or a hidden tab.
       let phase=0;
+      // Opt in only while the scene can actually show music. When the source is
+      // unavailable the original ambient scene remains; no guessed BPM or peaks.
+      let listening=false,seen=-Infinity,beatAt=-Infinity,power=0,sampled=-Infinity;
+      let bass=0,mid=0,treble=0,energy=0,glassAt=-Infinity;
+      const response={bass:0,mid:0,treble:0,energy:0,kick:0};
+      function demand(){
+        if(typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('drp:audio-demand',
+          {detail:{consumer:'flow',active:listening}}));
+      }
+      function neutral(){
+        seen=beatAt=sampled=glassAt=-Infinity;
+        power=bass=mid=treble=energy=0;
+        response.bass=response.mid=response.treble=response.energy=response.kick=0;
+        if(target?.hasAttribute('data-flow-audio')){
+          target.removeAttribute('data-flow-audio');
+          target.style.removeProperty('--drp-audio-zoom');target.style.removeProperty('--drp-audio-lift');
+        }
+      }
+      function onAudio(event){
+        if(!listening||!target||!signalOn||document.hidden||stopped)return;
+        const f=event.detail;
+        if(f?.available!==true||!Number.isFinite(f.bass)||!Number.isFinite(f.mid)||
+           !Number.isFinite(f.treble)||!Number.isFinite(f.energy)){neutral();return;}
+        const now=performance.now();
+        // A resumed stream must not inherit the envelope of an old track.
+        if(now-seen>400)neutral();
+        bass=clamp(f.bass,0,1);mid=clamp(f.mid,0,1);treble=clamp(f.treble,0,1);energy=clamp(f.energy,0,1);
+        seen=now;
+        if(f.beat===true){beatAt=now;power=.7*bass+.3*energy;}
+        if(!target.hasAttribute('data-flow-audio'))target.setAttribute('data-flow-audio','live');
+      }
+      function listen(on){
+        if(listening===on)return;
+        listening=on;
+        if(on){
+          document.addEventListener('drp:audio-frame',onAudio);
+          document.addEventListener('drp:audio-ready',demand);
+        }else{
+          document.removeEventListener('drp:audio-frame',onAudio);
+          document.removeEventListener('drp:audio-ready',demand);neutral();
+        }
+        demand();
+      }
+      function sample(now){
+        if(seen===-Infinity)return response;
+        const age=Math.max(0,now-seen);
+        if(age>=400){neutral();return response;}
+        // Sustain ordinary analyser frames, then ease out if that producer stalls.
+        const gain=1-clamp((age-160)/240,0,1),dt=clamp(now-sampled,0,80);
+        sampled=now;
+        const attack=1-Math.exp(-dt/36),release=1-Math.exp(-dt/105);
+        const smooth=(v,input)=>v+(input*gain-v)*(input*gain>v?attack:release);
+        response.bass=smooth(response.bass,bass);response.mid=smooth(response.mid,mid);
+        response.treble=smooth(response.treble,treble);response.energy=smooth(response.energy,energy);
+        response.kick=power*Math.exp(-Math.max(0,now-beatAt)/165)*gain;
+        return response;
+      }
+      function glass(now){
+        if(seen===-Infinity||now-glassAt<40)return;
+        const a=sample(now);
+        if(seen===-Infinity)return;
+        glassAt=now;
+        target.style.setProperty('--drp-audio-zoom',(1+a.bass*.072+a.kick*.065).toFixed(3));
+        target.style.setProperty('--drp-audio-lift',(-a.mid*1.1-a.energy*1.4-a.kick*.7).toFixed(2)+'%');
+      }
       function freeBuffers(s){
         if(!s)return;
         for(const c of [s.mask,s.beam,s.star])if(c)c.width=c.height=0;
       }
       function stop(){
+        listen(false);
         if(target)target.removeAttribute('data-flow');
         target=null;kind='';
         if(!surface)return;
@@ -15981,13 +16789,15 @@ h3{font-size:15px;margin:19px 0 10px}
         }
         const layer=centered?shade:light;
         if(layer===target&&kind===theme){
-          if(surface)clock(now);
+          listen(!!signalOn&&(theme==='apple'||!!surface));
+          if(surface)clock(now);else if(theme==='apple')glass(now);
           return;
         }
         if(theme!=='blou'||kind!=='blou')stop();
-        else target.removeAttribute('data-flow');
+        else {neutral();target.removeAttribute('data-flow');}
         target=layer;kind=theme;
         layer.setAttribute('data-flow',theme);
+        if(theme==='apple'){listen(!!signalOn);return;}
         if(theme!=='blou'||unavailable)return;
         try{
           const fresh=!surface;
@@ -16000,7 +16810,7 @@ h3{font-size:15px;margin:19px 0 10px}
             surface={canvas,ctx,frame:0,last:now,due:now};
           }
           if(surface){
-            layer.append(surface.canvas);
+            layer.append(surface.canvas);listen(!!signalOn);
             clock(now);
             // Reparenting an existing canvas must not replay a CSS entrance.
             if(fresh&&surface)surface.canvas.animate?.([{opacity:0},{}],{duration:420,easing:'ease-out'});
@@ -16080,16 +16890,17 @@ h3{font-size:15px;margin:19px 0 10px}
         s.lastTime=t;
         s.eye=aim+((s.eye??aim)-aim)*Math.exp(-elapsed*8);
         const cx=w*(s.eye+s.drift*Math.sin(t*.27)),cy=h*(.484+.025*Math.cos(t*.31));
-        const tilt=.41+.105*Math.sin(t*.29);
+        const tilt=.41+.105*Math.sin(t*.29)+response.mid*.035;
+        const breath=1+.09*response.bass+.055*response.kick;
         for(let i=0,k=0;i<bands;i++){
           const d=(i+.5)/bands;
-          const radius=unit*.016+scale*d*d,ratio=radius/unit;
+          const radius=(unit*.016+scale*d*d)*breath,ratio=radius/unit;
           const angle=-.27+2.95*Math.exp(-ratio*22)+.68*Math.exp(-ratio*4)+
-            .20*Math.sin(t*.35-ratio*5)+.12*Math.cos(17*d-t*.5);
+            .20*Math.sin(t*.35-ratio*5)+.12*Math.cos(17*d-t*.5)+response.kick*.17*Math.exp(-d*3);
           const a=Math.sin(angle),b=Math.cos(angle);
           const twist=.074*Math.sin(d*43-t*.81)*Math.exp(-d*3.5);
           const height=tilt+Math.min(.32,ratio*.48),depth=.28*radius/scale;
-          const strength=(.46+.93*d)*Math.min(1,2.1-d*1.72);
+          const strength=(.46+.93*d)*Math.min(1,2.1-d*1.72)*(1+.12*response.treble);
           for(let j=0;j<count;j++){
             const u=points[k++],v=points[k++],y=points[k++],power=points[k++]*strength;
             const x3=u*b-v*a,z=u*a+v*b;
@@ -16189,7 +17000,8 @@ h3{font-size:15px;margin:19px 0 10px}
         const {glow,ctx,beam,mask,speed,pitch,span}=s;
         const pixels=glow.data,sw=glow.width,sh=glow.height;
         const size=Math.min(sw,sh),cx=sw*(.352+.214*Math.sin(t*.47)),cy=sh*(.643+.079*Math.cos(t*.52));
-        const radius=.469+.08*Math.cos(t*.69),tilt=.89+.11*Math.sin(t*.31);
+        const radius=.469+.08*Math.cos(t*.69)+.089*response.bass+.064*response.kick;
+        const tilt=.89+.11*Math.sin(t*.31)+.052*response.mid;
         const a=Math.sin(t*.8),b=Math.cos(t*.8);
         for(let j=0,k=3;j<sh;j++){
           const y=(j-cy)/(size*tilt),slope=1.15-.43*j/sh;
@@ -16198,7 +17010,7 @@ h3{font-size:15px;margin:19px 0 10px}
           for(let i=0;i<sw;i++,k+=4){
             const x=(i-cx)/size*slope;
             const r=Math.sqrt(x*x+y*y);
-            const ring=(r-radius)*25;
+            const ring=(r-radius)*(25-6*response.treble);
             const focus=.55+.45*(x*a-y*b)/(r+.001);
             const spill=(r-radius)*6;
             const core=(x-.13*b)**2+(y+.15*a)**2;
@@ -16246,6 +17058,10 @@ h3{font-size:15px;margin:19px 0 10px}
         const alpha=image.data,stride=w*4;
         pixels.fill(s.clear);
         const span=9*Math.min(2.4,w/h),unit=span/w;
+        // Low end lifts the front ridge, mids open the body, highs sharpen its
+        // individual grains. Only the envelope supplies the short attack.
+        const lift=response.bass*.57+response.kick*.68;
+        const relief=1+lift,texture=1+response.treble*.82+response.mid*.26;
         for(let i=0;i<w*2;i++){
           const u=i*unit;
           hills[i]=.05*Math.sin(u*1.08+t*.53)+.025*Math.sin(u*2.08-t*.65)+.014*Math.cos(u*4.25+t*.87);
@@ -16253,7 +17069,7 @@ h3{font-size:15px;margin:19px 0 10px}
           if(i<w){
             const crest=Math.max(0,Math.cos(u*11+.47*Math.sin(u*4+t)+t*.31));
             const burst=.5+.5*Math.sin(u*4.1-t*1.2+Math.sin(u*2.34+t));
-            spikes[i]=crest**4*(.024+.088*burst*burst);
+            spikes[i]=crest**4*(.024+.088*burst*burst)*(1+response.treble*.52+response.kick*.33);
           }
         }
         for(let k=0,index=0;k<layers;k++){
@@ -16263,7 +17079,8 @@ h3{font-size:15px;margin:19px 0 10px}
           const wv=w*(.35+.14*Math.cos(z*5+t*.38)-.07*z);
           // Subpixel phase keeps the crests continuous even on narrow windows.
           const a=u|0,b=v|0,c=wv|0,fa=u-a,fb=v-b,fc=wv-c;
-          const base=.344+.45*z+.037*Math.sin(z*14+t*.61)+.009*Math.cos(z*47-t*.7);
+          const base=.344+.45*z+.037*Math.sin(z*14+t*.61)+.009*Math.cos(z*47-t*.7)-
+            .045*lift*Math.exp(-z*3)+.014*response.mid*Math.sin(z*11+t);
           const peak=Math.exp(-z*19);
           const spread=(.011+.006*Math.sin(z*26+t*.52)+.006*peak)/128;
           // Interpolate the smooth depth surface in four-column spans. Keep
@@ -16274,7 +17091,7 @@ h3{font-size:15px;margin:19px 0 10px}
             const back=hills[ai]+(hills[ai+1]-hills[ai])*fa;
             const front=hills[ci]+(hills[ci+1]-hills[ci])*fc;
             const ripple=detail[bi]+(detail[bi+1]-detail[bi])*fb;
-            const next=base+back+.73*front+ripple;
+            const next=base+(back+.73*front)*relief+ripple*texture;
             if(end){
               const delta=(next-level)*.25;
               for(let x=end-4;x<end;x++){
@@ -16356,7 +17173,8 @@ h3{font-size:15px;margin:19px 0 10px}
           const interval=1000/(effectRate===120?60:effectRate===30?20:30);
           if(now>=surface.due-.75){
             // The slowest mode has a 50 ms interval. Preserve animation speed.
-            phase+=clamp(now-surface.last,0,Math.max(75,interval*1.5))*.00048;
+            const a=sample(now);
+            phase+=clamp(now-surface.last,0,Math.max(75,interval*1.5))*(.00048+.00031*a.energy+.00014*a.kick);
             surface.last=now;
             surface.due=Math.max(surface.due,now-interval*.5)+interval;
             draw(surface,phase);
@@ -16609,7 +17427,7 @@ h3{font-size:15px;margin:19px 0 10px}
       if(!on){viewportCSS.remove();restoreCard();}
       layout();paint();
       if(on)animateStage('open');
-      const target=on?expand:(restoreFocus?.isConnected&&restoreFocus!==document.body?restoreFocus:host.isConnected?expand:playButton?.element);
+      const target=on?toolbarAnchor(expand):(restoreFocus?.isConnected&&restoreFocus!==document.body?restoreFocus:host.isConnected?expand:playButton?.element);
       target?.focus?.({preventScroll:true});
       requestAnimationFrame(()=>{if(!stopped&&revision===ticket){layout();paint();}});
     }
@@ -17286,6 +18104,7 @@ h3{font-size:15px;margin:19px 0 10px}
       if(batch!==lines)lines.append(batch);
       box.classList.toggle('prelude',false);
       box.classList.toggle('no-lyrics',!rows.length);
+      spotifyClean?.lyricsChanged();
       if(!rows.length){
         const p=document.createElement('div');p.className='empty';
         p.textContent=safeItem()?'Ищем текст песни…':'Выбери песню в Spotify.';
@@ -17637,7 +18456,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       if(frame||stopped)return;
       const staticLyrics=!rows.length||cueFloors[0]===Infinity&&(!wide||!look.autoPlain||quiet());
-      const snowMoving=winterActive&&(wide?winter.flakes:winter.cardFlakes)&&!quiet();
+      const snowMoving=winterActive&&!quiet()&&((signalOn&&(wide?winter.flakes:winter.cardFlakes))||field.shards.length>0);
       const previewing=editing&&(demoStart!==null||liveMode);
       if(ts>=responsiveUntil&&(!signalOn||staticLyrics)&&!dirty&&!previewing&&!pendingPlay&&!videoSource&&!manual&&!snowMoving&&
           !spills.size&&!drag&&!volumeDrag&&typeof setTimeout==='function'){
@@ -17740,9 +18559,8 @@ h3{font-size:15px;margin:19px 0 10px}
         return;
       }
       if(k==='Tab'){
-        const start=all('button:enabled,input:enabled,[tabindex="0"],a[href]').find(el=>el.tabIndex>=0&&el.getClientRects().length);
-        // The track menu starts the action row. Close is its last tab stop.
-        const end=(shownPanel&&all('.panel-key:enabled').at(-1))||expand;
+        const stops=all('button:enabled,input:enabled,[tabindex="0"],a[href]').filter(el=>el.tabIndex>=0&&el.getClientRects().length&&!el.closest?.('[inert]'));
+        const start=stops[0],end=stops.at(-1);
         if((e.shiftKey&&target===start)||(!e.shiftKey&&target===end)){
           e.preventDefault();e.stopImmediatePropagation();(e.shiftKey?end:start).focus({preventScroll:true});
         }
@@ -17755,11 +18573,12 @@ h3{font-size:15px;margin:19px 0 10px}
     const resize=()=>{if(stopped)return;stopEditorMotion();nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
     const update=event=>{
       if(stopped)return;
+      audioSignal.sync();
       if(pendingPlay&&!paintVisible())requestPlayback(null);
       if(event?.type==='onplaypause'){
         lastControls=-Infinity;wakePaint();return;
       }
-      mount();refresh();settings();syncVideo();songTools.syncSpeed();
+      mount();spotifyClean?.syncHome();refresh();settings();syncVideo();songTools.syncSpeed();
       if(equalizer.opened)equalizer.checkDevice();
       checkMissing();
       if(paintVisible()){paint();if(!idleFrame)requestPaint();}
@@ -17789,8 +18608,10 @@ h3{font-size:15px;margin:19px 0 10px}
       if(stopped)return;
       pendingPlay=null;
       commitTones();
+      audioSignal.dispose();
       equalizer.close(false);
       lyricShare.close(false);
+      disposeSnow();
       songTools.dispose();
       stopped=true;stopPaint();together.dispose();languageObserver?.disconnect();disposeListening();stopPageEffects();stopPreview();stopUpdates();clearVideo();videoFiles.clear();clearInterval(timer);cancelStage();showPalette(false);if(mini)closeMini();cancelMotion();finishSlide();observer?.disconnect();
       resetCoverDetail();
@@ -17801,6 +18622,7 @@ h3{font-size:15px;margin:19px 0 10px}
       document.removeEventListener('visibilitychange',visibilityChanged);
       document.fonts?.removeEventListener?.('loadingdone',resize);
       if(ownsFull())leaveFull();
+      spotifyClean?.dispose();
       read(()=>playButton?.deregister());viewportCSS.remove();spacer?.remove();host.remove();
       for(const type of ['onplaypause','songchange'])read(()=>subscribed?.removeEventListener(type,update));
       window.removeEventListener('keydown',keydown,true);
@@ -17813,6 +18635,7 @@ h3{font-size:15px;margin:19px 0 10px}
     try{
       playButton=new S.Playbar.Button('DRP Lyrics',icon,toggleStage);
       playButton.element?.setAttribute('aria-label','DRP Lyrics');
+      spotifyClean.bindLauncher(playButton.element);
       // Paint only our own button. Keep Spotify's keyboard focus and active dot.
       if(playButton.element?.style){
         Object.assign(playButton.element.style,{
@@ -17839,7 +18662,7 @@ h3{font-size:15px;margin:19px 0 10px}
       observer?.observe(actionRow);
       setLanguage(uiLanguage);
       together.install();
-      syncPlayer();
+      syncPlayer();audioSignal.ready();
       timer=setInterval(()=>{syncPlayer();update();pollReleases();},900);
       update();
       if(transfer?.wide)setWide(true);
