@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.41.0 · Spicetify extension
+// DRP Lyrics Native 0.42.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.41.0';
+  const drpVersion='0.42.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -186,7 +186,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.41.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.42.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -852,7 +852,7 @@
       'open-room':'Слушать вместе','quote-open':'Поделиться текстом',popout:'Открыть мини-окно',
       edit:'Настройки',full:'На весь экран',expand:'Закрыть плеер',
       'song-translate':'Перевод песни','song-rate':'Скорость воспроизведения',
-      'open-album':'Открыть альбом','open-artist':'К исполнителю',import:'Загрузить текст'
+      'open-album':'Открыть альбом','open-artist':'К исполнителю',import:'Загрузить текст','open-remix-lab':'Remix Lab'
     };
     const toolbarDefaults=['open-eq','edit','expand','open-room','quote-open','popout','full','video-trigger','swap','song-translate','song-rate'];
     const themes={
@@ -2350,7 +2350,7 @@
       font:600 13px/1.35 var(--body);text-align:left;white-space:normal;
     }
     :host(.wide) .stage-actions .options>button[data-toolbar-action] svg{width:18px;height:18px;flex:none}
-    :host(.wide) .stage-actions .options>button[data-toolbar-action]:not(.open-eq,.open-room,.open-album,.open-artist,.import)::after{content:attr(aria-label);position:static;background:none;width:auto;height:auto}
+    :host(.wide) .stage-actions .options>button[data-toolbar-action]:not(.open-eq,.open-room,.open-album,.open-artist,.import,.open-remix-lab)::after{content:attr(aria-label);position:static;background:none;width:auto;height:auto}
     :host(.wide) .stage-actions .options>.video-trigger span{display:none}
     :host(.wide) .stage-actions .options>button[data-toolbar-action]:disabled{opacity:.42}
     :host(.wide) .stage-actions .options>button[data-toolbar-action]:enabled:is(:hover,:focus-visible){background:#ffffff18}
@@ -5160,6 +5160,341 @@
       .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled,
       .eq-window .eq-power[aria-checked=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}
     }
+
+
+    /* Bass Mode: relative bass shaping, not a loudness meter or an audio animation.
+       Only verified applied state sets eq-bass-active / eq-bass-warning. */
+    .eq-bass-mode{
+      --eq-bass-accent:var(--eq-accent);
+      --eq-bass-warm:#ffc1ab;
+      --eq-bass-warn-ink:#ffd4c3;
+      --eq-bass-rim:color-mix(in srgb,var(--eq-accent) 21%,var(--eq-panel));
+      --eq-bass-intensity:0;
+      position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);
+      gap:10px;min-width:0;margin:18px 0 0;padding:13px 15px;
+      border-radius:calc(var(--eq-radius)*.61);border:1px solid var(--eq-bass-rim);
+      background:color-mix(in srgb,var(--eq-accent) 4%,var(--eq-panel));
+      overflow:hidden;text-align:start
+    }
+    .eq-bass-mode[hidden],.eq-bass-confirm[hidden],.eq-warning[hidden]{display:none!important}
+    .eq-bass-mode>*{position:relative;z-index:1;min-width:0}
+    .eq-bass-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+    .eq-bass-heading strong{font:800 15px/1.2 var(--body);letter-spacing:-.018em;color:var(--eq-text)}
+    .eq-bass-heading p,.eq-bass-confirm p,.eq-bass-note{font-size:12px;line-height:1.42;color:var(--eq-dim);margin:0;overflow-wrap:anywhere}
+    .eq-bass-note{font-size:11px;line-height:1.3;margin-top:-3px}
+    .eq-bass-strength{
+      display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;
+      gap:2px 8px;min-width:0;font:650 12px/1.3 var(--body);color:var(--eq-text)
+    }
+    .eq-bass-strength>span{min-width:0;overflow-wrap:anywhere}
+    .eq-bass-value{
+      display:inline-flex;align-items:center;justify-content:center;min-width:4ch;
+      color:var(--eq-bass-accent);font:800 14px/1.2 var(--body);font-variant-numeric:tabular-nums;
+      letter-spacing:-.025em;text-align:end
+    }
+    .eq-window input.eq-bass-range[type=range]{
+      grid-column:1/-1;display:block;width:100%;height:30px;min-width:0;max-width:none;
+      margin:0;padding:0 1px;--track-h:5px;--played:var(--eq-bass-accent);
+      --remaining:color-mix(in srgb,var(--eq-accent) 28%,var(--eq-panel));
+      border-radius:8px;touch-action:pan-y;cursor:pointer
+    }
+    .eq-window input.eq-bass-range[type=range]::-webkit-slider-runnable-track{
+      height:var(--track-h);border-radius:8px;
+      background:linear-gradient(to right,var(--played) var(--pos,100%),var(--remaining) var(--pos,100%))
+    }
+    .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{
+      appearance:none;width:18px;height:18px;margin-top:calc(var(--track-h)/2 - 9px);
+      border:3px solid var(--eq-bass-accent);background:var(--eq-panel);border-radius:50%;
+      box-shadow:0 1px 5px #0006;transform:none;transition:background .16s
+    }
+    .eq-window input.eq-bass-range[type=range]:enabled:is(:hover,:active,:focus-visible){--played:var(--eq-bass-accent)}
+    .eq-window input.eq-bass-range[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{
+      transform:none;background:var(--eq-bass-accent)
+    }
+    .eq-window input.eq-bass-range[type=range]:disabled{opacity:.45;cursor:default}
+    .eq-bass-actions,.eq-bass-confirm-actions{display:flex;align-items:stretch;gap:7px;flex-wrap:wrap;min-width:0}
+    .eq-window :is(.eq-bass-actions,.eq-bass-confirm-actions) button{
+      width:auto;min-width:0;max-width:100%;min-height:36px;padding:8px 12px;border-radius:11px;
+      font:700 12.5px/1.3 var(--body);text-align:center;white-space:normal;overflow-wrap:anywhere;
+      color:var(--eq-text);background:var(--eq-button);box-shadow:var(--eq-button-edge)
+    }
+    .eq-bass-actions button{flex:1 1 100%}
+    .eq-bass-confirm-actions button{flex:1 1 100px}
+    .eq-window :is(.eq-bass-actions,.eq-bass-confirm-actions) button:enabled:hover{background:var(--eq-hover)}
+    .eq-window .eq-bass-apply:enabled{
+      color:var(--eq-ink);background:var(--eq-bass-accent);box-shadow:inset 0 1px 0 #ffffff66
+    }
+    .eq-window .eq-bass-actions .eq-bass-apply:enabled:hover{background:color-mix(in srgb,var(--eq-bass-accent) 89%,white)}
+    .eq-window .eq-bass-apply[aria-expanded=true]:enabled{
+      color:var(--eq-text);background:var(--eq-button);box-shadow:inset 0 0 0 1px var(--eq-bass-accent)
+    }
+    .eq-bass-confirm{
+      min-width:0;display:grid;gap:9px;padding:10px;border-radius:10px;
+      border:1px solid color-mix(in srgb,var(--eq-bass-warm) 47%,var(--eq-panel));
+      background:color-mix(in srgb,#9a4935 13%,var(--eq-panel))
+    }
+    .eq-bass-confirm p{color:var(--eq-bass-warn-ink);font-weight:550}
+    .eq-window .eq-bass-confirm-yes:enabled{color:var(--eq-ink);background:var(--eq-bass-warm);box-shadow:inset 0 1px 0 #ffffff55}
+    .eq-window .eq-bass-confirm-actions .eq-bass-confirm-yes:enabled:hover{background:color-mix(in srgb,var(--eq-bass-warm) 88%,white)}
+    .eq-window .eq-bass-confirm-no:enabled{color:var(--eq-text)}
+    /* A static, high-contrast warning is always present when the strong profile
+       has actually been applied. No fabricated level readout or strobing. */
+    .eq-warning{
+      min-width:0;margin:12px 0 0;padding:9px 11px;border-radius:8px;
+      color:#ffdacb;font-size:12px;line-height:1.4;font-weight:650;overflow-wrap:anywhere;
+      border:1px solid color-mix(in srgb,#ffb79b 35%,var(--eq-panel));
+      border-inline-start:3px solid #ffc1ab;
+      background:color-mix(in srgb,#9b4936 15%,var(--eq-panel))
+    }
+    .eq-bass-mode.eq-bass-active{
+      --eq-bass-rim:color-mix(in srgb,var(--eq-bass-warm) 36%,var(--eq-panel));
+      --eq-bass-accent:color-mix(in srgb,var(--eq-accent) 70%,var(--eq-bass-warm));
+      box-shadow:inset 0 0 18px color-mix(in srgb,#b85538 10%,transparent),
+        0 0 22px color-mix(in srgb,#c56943 7%,transparent)
+    }
+    /* One restrained entrance ripple; afterwards the treatment is static.
+       The intensity only comes from the verified native profile, never a draft. */
+    .eq-bass-mode.eq-bass-active::before{
+      content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+      background:
+        radial-gradient(ellipse at 99% 0%,color-mix(in srgb,#ec8055 24%,transparent),transparent 60%),
+        radial-gradient(circle at 100% 1%,transparent 24px,#e6a18816 25px 26px,transparent 27px 43px,
+          #e6a18811 44px 45px,transparent 46px 62px,#e6a1880d 63px 64px,transparent 65px);
+      opacity:calc(.21 + .57 * clamp(0,var(--eq-bass-intensity,0),1));
+      animation:eq-bass-shimmer-in .62s cubic-bezier(.22,1,.36,1) both
+    }
+    @keyframes eq-bass-shimmer-in{from{transform:scale(.97);opacity:0}to{transform:scale(1)}}
+    .eq-window.eq-bass-warning .eq-graph{color:color-mix(in srgb,var(--eq-accent) 61%,#ffc1ab)}
+    .eq-window.eq-bass-warning .eq-curve{filter:drop-shadow(0 0 4px #f3986545);stroke-width:2.6px}
+    .eq-window.eq-bass-warning .eq-band output{color:color-mix(in srgb,var(--eq-accent) 69%,#ffc1ab)}
+    /* The blou mono palette retains its actual graph, controls and gains. The
+       warm tint belongs only to the semantic warning/confirmation and halo. */
+    :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-bass-mode.eq-bass-active{
+      --eq-bass-accent:var(--eq-accent)
+    }
+    :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-window.eq-bass-warning :is(.eq-graph,.eq-band output){color:var(--eq-accent)}
+    @media(max-width:480px){
+      .eq-bass-mode{margin-top:13px;gap:8px;padding:11px 12px}
+      .eq-bass-heading strong{font-size:14px}
+      .eq-bass-heading p,.eq-bass-confirm p,.eq-warning{font-size:11.5px;line-height:1.42}
+      .eq-bass-confirm-actions button{flex-basis:100%}
+    }
+    @media(max-height:540px){
+      .eq-bass-mode{margin-top:8px;padding:10px 12px;gap:7px}
+      .eq-warning{margin-top:6px;padding:7px 9px}
+    }
+    @media(prefers-reduced-motion:reduce){
+      .eq-bass-mode.eq-bass-active::before,.eq-bass-mode{animation:none}
+      .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{transition:none}
+    }
+    :host(.calm) .eq-bass-mode.eq-bass-active::before{animation:none}
+    :host(.calm) .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{transition:none}
+    @media(forced-colors:active){
+      .eq-bass-mode,.eq-bass-mode.eq-bass-active,.eq-bass-confirm,.eq-warning{
+        border-color:CanvasText;background:Canvas;color:CanvasText;box-shadow:none
+      }
+      .eq-bass-mode.eq-bass-active::before{display:none}
+      .eq-bass-heading strong,.eq-bass-heading p,.eq-bass-confirm p,.eq-bass-note,.eq-bass-value,.eq-window.eq-bass-warning .eq-band output{color:CanvasText}
+      .eq-window .eq-bass-apply:enabled,.eq-window .eq-bass-confirm-yes:enabled{
+        forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none;border:1px solid Highlight
+      }
+      .eq-window input.eq-bass-range[type=range]::-webkit-slider-runnable-track{background:ButtonText}
+      .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{border:3px solid Highlight;background:Canvas;box-shadow:none}
+      .eq-window.eq-bass-warning .eq-graph{color:Highlight}
+      .eq-window.eq-bass-warning .eq-curve{filter:none}
+    }
+    /* Inherits the active native DRP EQ theme (default, Apple, blou or custom). */
+    .eq-window .ts-card{margin-top:14px;min-width:0;background:var(--eq-button);color:var(--eq-text);border:1px solid var(--eq-border);border-radius:16px;box-shadow:none;padding:12px}
+    .ts-card [hidden]{display:none!important}
+    .ts-card .ts-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap}
+    .ts-card :is(button,input,select){font:inherit;font-size:12px;line-height:1.35;box-sizing:border-box}
+    .ts-card button{min-width:0;min-height:32px;padding:6px 10px;border:0;border-radius:9px;color:var(--eq-text);background:var(--eq-button);box-shadow:var(--eq-button-edge);cursor:pointer}
+    .ts-card button:disabled,.ts-card :is(input,select):disabled{cursor:default;opacity:.5}
+    .ts-card button:enabled:hover{background:var(--eq-hover)}
+    .eq-window .ts-card :is(select,input,button):focus-visible{outline:2px solid var(--eq-accent);outline-offset:2px}
+    .ts-card .ts-open{display:flex;align-items:center;gap:8px;flex:1 1 124px;padding:4px 2px;text-align:start;background:none;box-shadow:none}
+    .ts-card .ts-title{display:grid;gap:1px;line-height:1.15}
+    .ts-card .ts-title strong{font:750 17px/1.2 var(--body);color:var(--eq-text);letter-spacing:-.02em}
+    .ts-card .ts-eyebrow,.ts-card .ts-kind{font:650 10px/1.4 var(--body);letter-spacing:.06em;color:var(--eq-dim);text-transform:uppercase}
+    .ts-card .ts-caret{font-size:16px;color:var(--eq-dim);line-height:1}.ts-card.ts-expanded .ts-caret{transform:rotate(180deg)}
+    .ts-card .ts-auto{border-radius:18px;color:var(--eq-dim);padding:7px 11px}
+    .ts-card .ts-auto[aria-checked=true],.ts-card .ts-compare button[aria-pressed=true]{background:var(--eq-accent);color:var(--eq-ink);box-shadow:none}
+    .ts-card .ts-compare button[aria-pressed=true]:disabled{opacity:.94}
+    .ts-card .ts-body{display:grid;min-width:0;gap:10px;padding-top:10px}
+    .ts-card :is(.ts-note,.ts-status,.ts-confirm p){margin:0;color:var(--eq-dim);font:500 12px/1.44 var(--body)}
+    .ts-card .ts-group{display:grid;min-width:0;gap:6px;padding-top:8px;border-top:1px solid var(--eq-border)}
+    .ts-card .ts-section{font:700 13px/1.4 var(--body);color:var(--eq-text)}
+    .ts-card .ts-line{display:flex;gap:6px;min-width:0;flex-wrap:wrap}
+    .ts-card :is(.ts-input,.ts-select){flex:1 1 148px;width:0;min-width:96px;max-width:100%;height:34px;border-radius:8px;color:var(--eq-text);border:1px solid var(--eq-border);padding:5px 8px;background:var(--eq-panel);user-select:text}
+    .ts-card .ts-select{color-scheme:dark;user-select:auto}.ts-card .ts-input::placeholder{color:var(--eq-dim);opacity:.82}
+    .ts-card .ts-bind{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap;border-top:1px solid var(--eq-border);padding-top:8px}
+    .ts-card .ts-bind-label{display:grid;min-width:0;gap:1px;flex:1 1 145px}
+    .ts-card .ts-bind-label strong{font:650 13px/1.4 var(--body);color:var(--eq-text)}
+    .ts-card .ts-bound{font:500 11px/1.45 var(--body);color:var(--eq-dim)}
+    .ts-card :is(.ts-bound,.ts-bind-label strong){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
+    .ts-card .ts-row-actions,.ts-card .ts-compare{display:flex;flex-wrap:wrap;gap:5px}
+    .ts-card .ts-minor{color:var(--eq-dim)}
+    .ts-card .ts-compare{border-top:1px solid var(--eq-border);padding-top:9px}.ts-card .ts-compare button{flex:1 1 100px}
+    .ts-card .ts-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;border:1px solid var(--eq-accent);padding:9px;border-radius:10px}
+    .ts-card .ts-confirm p{flex:1 1 100%;color:var(--eq-text)}.ts-card .ts-status{color:var(--eq-accent);overflow-wrap:anywhere}
+    @media (max-width:380px){.eq-window .ts-card{padding:9px}.ts-card .ts-row-actions{width:100%}.ts-card .ts-line button{flex:1 1 100%}}
+    @media (forced-colors:active){.eq-window .ts-card,.ts-card :is(.ts-line,.ts-group,.ts-bind,.ts-compare,.ts-confirm){border-color:CanvasText}.ts-card :is(button,input,select){border:1px solid ButtonText}.ts-card .ts-auto[aria-checked=true],.ts-card .ts-compare button[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+    /* Remix Lab: a private local-file workstation inside the DRP shadow root. */
+    .remix-layer{
+      --remix-hue:var(--card-color,#a0a0a8);--remix-accent:color-mix(in srgb,var(--remix-hue) 36%,white);
+      --remix-ink:#111216;--remix-bg:color-mix(in srgb,var(--remix-hue) 6%,#18191d);
+      --remix-panel:color-mix(in srgb,var(--remix-hue) 4%,#101116);--remix-text:#f8f8fa;
+      --remix-dim:#aeb1bb;--remix-line:color-mix(in srgb,var(--remix-accent) 15%,transparent);
+      --remix-tile:color-mix(in srgb,var(--remix-accent) 7%,var(--remix-bg));
+      --remix-hover:color-mix(in srgb,var(--remix-accent) 14%,var(--remix-bg));
+      --remix-edge:inset 0 0 0 1px var(--remix-line);--remix-radius:25px;
+      --remix-wave-ink:color-mix(in srgb,var(--remix-accent) 72%,white);--remix-ok:#abdfbd;--remix-warn:#ffd0bc;
+      position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:14px;
+      background:transparent;border:0;color:var(--remix-text);overscroll-behavior:contain;
+      user-select:none;outline:0;-webkit-app-region:no-drag;overflow:hidden
+    }
+    :host(:not(:fullscreen)) .remix-layer{padding-top:40px}
+    .remix-layer[open]{display:grid;place-items:center}
+    .remix-layer::backdrop{background:#050609d5;backdrop-filter:blur(8px)}
+    :host([data-view-theme=blou]) .remix-layer{
+      --remix-hue:var(--blou-ink,#ececef);--remix-accent:color-mix(in srgb,var(--blou-ink,#eee) 44%,white);
+      --remix-bg:color-mix(in srgb,var(--blou-tone,#b3b3b7) 5%,var(--mono-panel,#08080a));
+      --remix-panel:var(--mono-panel,#08080a);--remix-tile:color-mix(in srgb,var(--remix-accent) 7%,var(--remix-bg));
+      --remix-radius:22px
+    }
+    :host([data-view-theme=apple]) .remix-layer{
+      --remix-hue:var(--apple-ink,#fff);--remix-bg:var(--glass-well,#202126);--remix-panel:color-mix(in srgb,var(--apple-tone,#fff) 5%,#0a0b0e);
+      --remix-edge:var(--glass-edge,inset 0 0 0 1px #ffffff30);--remix-radius:32px
+    }
+    .remix-window{
+      display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0;
+      width:min(100%,1000px);height:min(100%,790px);overflow:hidden;
+      font:500 13px/1.35 var(--body);color:var(--remix-text);text-align:left;letter-spacing:normal;
+      background:radial-gradient(ellipse at 2% -25%,color-mix(in srgb,var(--remix-accent) 10%,transparent),transparent 68%),var(--remix-bg);
+      border-radius:var(--remix-radius);box-shadow:var(--remix-edge),0 25px 100px #0008
+    }
+    .remix-heading,.remix-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+    .remix-heading{padding:18px 23px 15px;border-bottom:1px solid var(--remix-line)}
+    .remix-title{min-width:0}.remix-title h2{margin:2px 0 1px;font:800 clamp(22px,3vw,30px)/1.13 var(--body);letter-spacing:-.04em}
+    .remix-title p{margin:0;color:var(--remix-dim);font-size:12px}
+    .remix-kicker{font:750 9.5px/1.25 var(--body);letter-spacing:.13em;color:var(--remix-dim);white-space:nowrap}
+    .remix-header-actions{display:flex;gap:9px;align-items:center;flex:none}
+    .remix-private{padding:5px 8px;border-radius:20px;box-shadow:var(--remix-edge);font-size:10px;font-weight:650;color:var(--remix-dim)}
+    .remix-window :is(button,input,select){font:inherit;color:inherit;min-width:0;max-width:100%;-webkit-app-region:no-drag}
+    .remix-window button{min-height:34px;padding:7px 12px;border-radius:10px;color:var(--remix-text);background:var(--remix-tile);box-shadow:var(--remix-edge);font-size:12px;font-weight:680;line-height:1.28;text-align:center;white-space:normal;overflow-wrap:anywhere;gap:6px;cursor:pointer}
+    .remix-window button:enabled:hover{background:var(--remix-hover)}
+    .remix-window button:disabled,.remix-window input:disabled,.remix-window select:disabled{opacity:.42;cursor:default}
+    .remix-window :is(button,input,select):focus-visible{outline:2px solid var(--remix-accent);outline-offset:2px}
+    .remix-window .remix-close{width:35px;height:35px;min-height:35px;padding:0;border-radius:50%;flex:none}
+    .remix-window .remix-close svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round}
+    .remix-scroll{
+      display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+      grid-template-areas:'file file' 'guard guard' 'studio effect-title' 'studio effects' 'presets effects';
+      grid-template-rows:auto auto auto auto auto;gap:12px;align-content:start;align-items:start;
+      min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+      scrollbar-color:color-mix(in srgb,var(--remix-accent) 23%,transparent) transparent;padding:17px 23px 19px;scroll-padding:12px
+    }
+    .remix-filebar{grid-area:file;display:flex;align-items:center;justify-content:space-between;gap:11px;min-width:0;padding:9px 10px 9px 13px;border-radius:12px;background:var(--remix-panel);box-shadow:var(--remix-edge)}
+    .remix-file-info{display:flex;align-items:center;gap:9px;min-width:0;flex:1}.remix-file-info>div{min-width:0}
+    .remix-file-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:var(--remix-tile);color:var(--remix-accent);flex:none}.remix-file-icon svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+    .remix-file-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:740;user-select:text}
+    .remix-file-meta{display:block;margin-top:3px;color:var(--remix-dim);font-size:11px}
+    .remix-window .remix-import:enabled,.remix-window .remix-export:enabled,.remix-window .remix-play:enabled,.remix-window .remix-preset-save:enabled{
+      color:var(--remix-ink);background:var(--remix-accent);box-shadow:inset 0 1px 0 #ffffff66
+    }
+    .remix-window :is(.remix-import,.remix-export,.remix-play,.remix-preset-save):enabled:hover{background:color-mix(in srgb,var(--remix-accent) 88%,white)}
+    .remix-guard{grid-area:guard;margin:-4px 0 0;padding:9px 12px;color:var(--remix-warn);font-size:12px;font-weight:650;line-height:1.37;border-inline-start:3px solid #ffc1a8;border-radius:7px;background:color-mix(in srgb,#a24a35 14%,var(--remix-panel))}
+    .remix-guard[hidden],.remix-wave-empty[hidden],.remix-file[hidden]{display:none!important}
+    .remix-studio,.remix-effect-group,.remix-presets{min-width:0;background:var(--remix-panel);box-shadow:var(--remix-edge);border-radius:16px;padding:13px}
+    .remix-studio{grid-area:studio;display:grid;gap:8px;align-content:start}
+    .remix-wave-header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+    .remix-time{font-size:13px;font-weight:750;color:var(--remix-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+    .remix-wave{position:relative;min-width:0;overflow:hidden;border-radius:10px;box-shadow:var(--remix-edge);background:
+      linear-gradient(to right,var(--remix-line) 1px,transparent 1px) 0 0/12.5% 100%,
+      linear-gradient(to bottom,transparent 49.6%,var(--remix-line) 49.6%,var(--remix-line) 50.4%,transparent 50.4%),
+      radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--remix-accent) 5%,transparent),transparent 85%),var(--remix-bg)
+    }
+    .remix-waveform{display:block;width:100%;height:116px;color:var(--remix-wave-ink);cursor:pointer}
+    .remix-wave-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:10px;text-align:center;color:var(--remix-dim);font:650 12px/1.4 var(--body);pointer-events:none}
+    .remix-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    .remix-seek-label{min-width:0;display:block}
+    .remix-window input[type=range]{
+      appearance:none;display:block;width:100%;height:24px;min-width:0;max-width:none;--track-h:4px;margin:0;padding:0 1px;
+      --played:var(--remix-accent);--remaining:color-mix(in srgb,var(--remix-accent) 21%,var(--remix-panel));
+      background:transparent;border-radius:6px;cursor:pointer;touch-action:pan-y
+    }
+    .remix-window input[type=range]::-webkit-slider-runnable-track{height:var(--track-h);border-radius:8px;background:linear-gradient(to right,var(--played) var(--pos,0%),var(--remaining) var(--pos,0%))}
+    .remix-window input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;border-radius:50%;border:2px solid var(--remix-accent);background:var(--remix-panel);margin-top:calc(var(--track-h)/2 - 7.5px);box-shadow:0 1px 4px #0006;transform:none;transition:background .12s}
+    .remix-window input[type=range]:enabled:is(:hover,:active,:focus-visible){--played:var(--remix-accent)}
+    .remix-window input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{transform:none;background:var(--remix-accent)}
+    .remix-window .remix-seek{--track-h:5px;height:24px}.remix-window .remix-seek::-webkit-slider-thumb{width:17px;height:17px;margin-top:calc(var(--track-h)/2 - 8.5px)}
+    .remix-transport{display:flex;align-items:center;gap:8px;min-width:0;padding-bottom:7px;border-bottom:1px solid var(--remix-line)}
+    .remix-window .remix-stop,.remix-window .remix-play{border-radius:50%;padding:0;flex:none}.remix-window .remix-stop{width:33px;height:33px;min-height:33px}.remix-window .remix-play{width:44px;height:44px;min-height:44px}
+    .remix-window .remix-play svg{width:25px;height:25px;stroke:none;fill:currentColor}.remix-window .remix-stop svg{width:18px;height:18px;stroke-width:1.8;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+    .remix-transport-caption{font-size:11px;font-weight:650;color:var(--remix-dim);min-width:0;overflow-wrap:anywhere}.remix-trim-length{margin-inline-start:auto;white-space:nowrap;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--remix-accent)}
+    .remix-trim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;min-width:0}
+    .remix-trim-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:5px}
+    .remix-trim-heading strong{font:740 13px/1.25 var(--body)}.remix-window .remix-trim-reset{min-height:28px;padding:4px 8px;font-size:11px}
+    .remix-trim-row,.remix-knob{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:0 7px;align-items:center;min-width:0;font:630 12px/1.25 var(--body)}
+    .remix-trim-row>span,.remix-knob>span{min-width:0;overflow-wrap:anywhere;color:var(--remix-text)}
+    .remix-trim-row output,.remix-knob output{font:760 12px/1.25 var(--body);color:var(--remix-accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+    .remix-trim-row input,.remix-knob input{grid-column:1/-1}
+    .remix-effects-title{grid-area:effect-title;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+    .remix-effects-title h3,.remix-presets-head h3{margin:2px 0 0;font:800 17px/1.1 var(--body);letter-spacing:-.019em}
+    .remix-effects{grid-area:effects;display:grid;gap:8px;min-width:0}
+    .remix-effect-group{display:grid;gap:3px;padding:11px 13px;border-radius:13px}
+    .remix-effect-group h3{margin:0 0 3px;color:var(--remix-accent);font:750 13.5px/1.2 var(--body)}
+    .remix-effect-group .remix-note{margin:2px 0 0;padding-top:4px;border-top:1px solid var(--remix-line)}
+    .remix-effect-group:nth-child(2){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 11px}
+    .remix-effect-group:nth-child(2) h3,.remix-effect-group:nth-child(2) .remix-note{grid-column:1/-1}
+    .remix-note{color:var(--remix-dim);font-size:10.5px;line-height:1.4;font-weight:500;overflow-wrap:anywhere}
+    .remix-presets{grid-area:presets;display:grid;gap:10px}
+    .remix-presets-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+    .remix-presets-head .remix-note{text-align:end;max-width:50%}
+    .remix-builtins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0}
+    .remix-window .remix-builtins button{min-height:30px;padding:6px 5px;font-size:11.5px;border-radius:8px}
+    .remix-window .remix-builtins [aria-pressed=true]:enabled{color:var(--remix-ink);background:var(--remix-accent)}
+    .remix-custom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+    .remix-custom label{display:grid;gap:4px;min-width:0;color:var(--remix-dim);font-size:11px;font-weight:650}
+    .remix-custom :is(input,select){width:100%;min-height:33px;border:1px solid var(--remix-line);padding:6px 7px;border-radius:8px;color:var(--remix-text);background:var(--remix-bg);font-size:12px}
+    .remix-custom input::placeholder{color:var(--remix-dim)}
+    .remix-custom select option{background:var(--remix-bg);color:var(--remix-text)}
+    .remix-preset-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+    .remix-window .remix-preset-actions button{flex:1 1 95px;min-width:0;font-size:11.5px;min-height:31px;padding:6px 7px}
+    .remix-footer{padding:12px 23px 14px;border-top:1px solid var(--remix-line);background:var(--remix-bg);gap:12px;min-width:0}
+    .remix-footer>div{min-width:0;flex:1}.remix-status{margin:0;font-size:12px;line-height:1.35;color:var(--remix-text);font-weight:680;overflow-wrap:anywhere}.remix-status.error{color:var(--remix-warn)}
+    .remix-footer small{display:block;color:var(--remix-dim);font-size:10.5px;line-height:1.3;margin-top:3px}
+    .remix-window .remix-export{min-height:39px;border-radius:12px;flex:none;padding:8px 13px;white-space:nowrap}
+    .remix-window .remix-export svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    @media (max-width:810px){
+      .remix-scroll{grid-template-columns:100%;grid-template-areas:'file' 'guard' 'studio' 'effect-title' 'effects' 'presets';padding:13px 15px 16px;gap:9px}
+      .remix-heading{padding:13px 15px 11px}.remix-footer{padding:10px 15px}
+      .remix-effects{grid-template-columns:repeat(2,minmax(0,1fr))}.remix-effect-group:nth-child(2){grid-row:span 2;grid-template-columns:100%}.remix-effect-group:nth-child(3){grid-column:1}
+    }
+    @media(max-width:520px){
+      .remix-layer{padding-left:8px;padding-right:8px;padding-bottom:8px}
+      :host(:not(:fullscreen)) .remix-layer{padding-top:25px}
+      .remix-heading{padding:12px 12px 10px}.remix-header-actions{gap:4px}.remix-private{display:none}
+      .remix-scroll{padding:11px 11px 14px;gap:8px}.remix-studio,.remix-effect-group,.remix-presets{padding:10px;border-radius:12px}
+      .remix-title p{font-size:11px}.remix-waveform{height:84px}.remix-filebar{padding:7px 8px;gap:7px}.remix-file-icon{display:none}.remix-file-meta{font-size:10px}.remix-window .remix-import{padding:7px 9px;font-size:11px}
+      .remix-effects{grid-template-columns:100%}.remix-effect-group:nth-child(2){grid-row:auto;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .remix-footer{padding:9px 11px}.remix-footer small{font-size:9.5px}.remix-window .remix-export{padding:7px 9px;font-size:11px}.remix-window .remix-export svg{width:14px;height:14px}
+    }
+    @media(max-width:360px){.remix-effect-group:nth-child(2){grid-template-columns:100%}.remix-custom{grid-template-columns:100%}.remix-footer{align-items:flex-start}.remix-transport-caption{font-size:10px}.remix-trim{gap:4px 8px}.remix-window button{padding-inline:7px}}
+    @media(max-height:520px){.remix-heading{padding-block:9px}.remix-title h2{font-size:21px}.remix-waveform{height:75px}.remix-footer{padding-block:8px}}
+    @keyframes remix-lab-enter{from{opacity:0;transform:translateY(7px) scale(.99)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:no-preference){:host(:not(.calm)) .remix-window{animation:remix-lab-enter .23s cubic-bezier(.22,1,.36,1)}}
+    @media(prefers-reduced-motion:reduce){.remix-window input[type=range]::-webkit-slider-thumb{transition:none}.remix-window{animation:none}}
+    :host(.calm) .remix-window input[type=range]::-webkit-slider-thumb{transition:none}
+    @media(forced-colors:active){
+      .remix-layer{--remix-bg:Canvas;--remix-panel:Canvas;--remix-text:CanvasText;--remix-dim:CanvasText;--remix-accent:Highlight;--remix-ink:HighlightText;--remix-line:CanvasText;--remix-tile:ButtonFace;--remix-hover:ButtonFace;--remix-warn:CanvasText;--remix-wave-ink:CanvasText;--remix-edge:inset 0 0 0 1px CanvasText}
+      .remix-window :is(.remix-import,.remix-export,.remix-play,.remix-preset-save,.remix-builtins [aria-pressed=true]):enabled{background:Highlight;color:HighlightText;forced-color-adjust:none}
+      .remix-window input[type=range]::-webkit-slider-runnable-track{background:ButtonText}.remix-window input[type=range]::-webkit-slider-thumb{background:Canvas;border:2px solid Highlight;box-shadow:none}
+      .remix-guard{background:Canvas;border:1px solid CanvasText;color:CanvasText}
+    }
+
+    .remix-local{margin-top:12px;padding:14px;border:1px solid var(--remix-line);background:var(--remix-panel);border-radius:14px;display:grid;gap:8px;min-width:0}
+    .remix-local h3,.remix-local p,.remix-local ol{margin:0}.remix-local h3{margin-top:2px}.remix-local .remix-note,.remix-local-guide{color:var(--remix-dim);line-height:1.45}.remix-local-guide{font-size:12px}.remix-local-guide ol{padding:7px 0 7px 20px}.remix-local-guide li+li{margin-top:3px}.remix-local-guide summary{cursor:pointer;color:var(--remix-text)}.remix-local-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.remix-local-target,.remix-local-result{overflow-wrap:anywhere;min-width:0;max-width:100%;font-size:11px;color:var(--remix-dim)}.remix-local button.remix-export-local{background:var(--remix-accent);color:var(--remix-ink)}.remix-local button[hidden],.remix-local p[hidden]{display:none}
     /* Album tones are available independently of the two fixed theme palettes.
        The cover, lyric ink, light on the playback dot and snow stay untouched. */
     .album-light{display:none}
@@ -5557,6 +5892,7 @@
         </button>
         <div class="options" id="drp-options" role="group" aria-label="Действия с треком" hidden>
           <button class="open-eq" title="Эквалайзер" aria-label="Эквалайзер" aria-keyshortcuts="E" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2.5 9h5m2 6h5m2-8h5"/></svg><span>Эквалайзер</span><kbd>E</kbd></button>
+          <button type="button" class="open-remix-lab" title="Remix Lab" aria-label="Remix Lab" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16h3l3-9 4 12 3-9h3M4 8h3m10 8h3"/></svg><span>Remix Lab</span></button>
           <button class="open-album" title="Открыть альбом" aria-label="Открыть альбом"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></svg><span>Открыть альбом</span></button>
           <button class="open-artist" title="К исполнителю" aria-label="К исполнителю"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg><span>К исполнителю</span></button>
           <a class="youtube-clip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z"/></svg>Найти клип на YouTube ↗</a>
@@ -5644,7 +5980,7 @@
     // Keep preferences in the local Spotify profile, outside Marketplace's install
     // records and the extension's working keys. Never mirror lyrics, history or tokens.
     const savedPrefix='saved-preferences:drp:v1:';
-    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|spotify-clean|theme-mode|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|effect-rate|equalizer|profiles|stage-actions|toolbar-pins|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
+    const preferenceKey=key=>key.startsWith(id+':')&&/^(?:(?:look|interface|spotify-clean|theme-mode|editor-position|area-themes|theme-flow|theme-tones|blou-pattern|effect-rate|equalizer|remix-presets|profiles|stage-actions|toolbar-pins|winter|sources|language|translation|video-trim|card-name|mini-window|analytics-enabled):v1|player-side(?::[a-z]+)?|updates:(?:marketplace|windows)|(?:offset|sc-link|clip-sync|clip-crop):spotify:track:[a-zA-Z0-9]+)$/.test(key.slice(id.length+1));
     const savedKey=key=>savedPrefix+key.slice(id.length+1);
     function keepPreference(key,value){
       if(!preferenceKey(key))return;
@@ -8059,7 +8395,93 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Загрузка клипа…": "Loading video…",
   "Возврат к аудио…": "Switching to audio…",
   "Клип не загрузился. Повтори попытку или включи его в Spotify.": "The video didn’t load. Try again or switch to video in Spotify.",
-  "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player."
+  "Обложка показана. Переключись на аудио в плеере Spotify.": "Cover shown. Switch to audio in the Spotify player.",
+  "Ослабляет средние и высокие, чтобы бас звучал заметнее. Регулятор громкости не меняется.": "Reduces mids and highs to make bass more prominent. Does not change the volume control.",
+  "Интенсивность": "Intensity",
+  "Применить Bass Mode": "Apply Bass Mode",
+  "Перед применением снизь громкость вручную. Низкие частоты не поднимутся выше 0 дБ, но ранее ослабленные НЧ могут вернуться к 0 дБ.": "Manually lower the volume before applying. Low frequencies will stay at or below 0 dB; previously attenuated bass may return to 0 dB.",
+  "Подтвердить": "Confirm",
+  "На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.": "A strong bass emphasis can sound harsh at high volume. Start at a low volume.",
+  "Настройки Bass Mode изменятся только после подтверждения.": "Bass Mode changes take effect only after confirmation.",
+  "Настройки Spotify изменились. Проверь их и подтверди Bass Mode заново.": "Spotify's sound settings changed. Check them and confirm Bass Mode again.",
+  "WAV подготовлен для скачивания.": "WAV is ready to download.",
+  "Без загрузки файлов. Аудио хранится только до закрытия.": "No uploads. Audio stays in memory until closing.",
+  "Введи новое уникальное название пресета.": "Enter a new, unique preset name.",
+  "Весь файл": "Entire file",
+  "Выбери локальный аудиофайл.": "Choose a local audio file.",
+  "Выбери файл, чтобы увидеть форму волны.": "Choose a file to see its waveform.",
+  "Готовые пресеты": "Built-in presets",
+  "Громкость предпрослушивания": "Preview volume",
+  "Гц": "Hz",
+  "Динамика": "Playback",
+  "Длина хвоста": "Reverb tail",
+  "До 64 МБ · до 8 минут": "Up to 64 MB · up to 8 minutes",
+  "Дождись завершения текущей операции.": "Wait for the current operation to finish.",
+  "Достигнут лимит сохранённых пресетов.": "Saved preset limit reached.",
+  "Задержка": "Delay time",
+  "К началу фрагмента": "Return to selection start",
+  "Конец": "End",
+  "Конец фрагмента": "Selection end",
+  "Локальное предпрослушивание.": "Local preview.",
+  "Локальный аудиофайл": "Local audio file",
+  "Локальный редактор звука": "Local audio editor",
+  "Мои пресеты": "My presets",
+  "Название": "Name",
+  "Название пресета": "Preset name",
+  "Начало": "Start",
+  "Начало фрагмента": "Selection start",
+  "Начало фрагмента.": "Selection start.",
+  "Не удалось декодировать аудиофайл.": "Could not decode the audio file.",
+  "Не удалось изменить границы фрагмента.": "Could not change the selection bounds.",
+  "Не удалось изменить параметры эффектов.": "Could not change the effect settings.",
+  "Не удалось начать предпрослушивание.": "Could not start the preview.",
+  "Не удалось открыть локальный файл.": "Could not open the local file.",
+  "Не удалось применить пресет.": "Could not apply the preset.",
+  "Не удалось сохранить пресет на этом устройстве.": "Could not save the preset on this device.",
+  "Не удалось экспортировать WAV.": "Could not export WAV.",
+  "Обработка локального аудио недоступна в этой версии Spotify.": "Local audio processing is unavailable in this version of Spotify.",
+  "Общий Dry / Wet": "Global dry / wet",
+  "Операция отменена.": "Operation cancelled.",
+  "Открыть файл": "Open file",
+  "Пауза.": "Paused.",
+  "Повторения": "Feedback",
+  "Подготавливаю WAV…": "Preparing WAV…",
+  "Подтвердить удаление": "Confirm deletion",
+  "Позиция": "Position",
+  "Поставь Spotify на паузу вручную, чтобы слушать локальный файл.": "Pause Spotify manually to listen to the local file.",
+  "Предпрослушивание": "Preview",
+  "Предпрослушивание остановлено: Spotify воспроизводит звук.": "Preview stopped: Spotify is playing audio.",
+  "Предпрослушивание остановлено: пауза Spotify не подтверждена.": "Preview stopped: Spotify's paused state could not be confirmed.",
+  "Пресет переименован.": "Preset renamed.",
+  "Пресет сохранён.": "Preset saved.",
+  "Пресет удалён.": "Preset deleted.",
+  "Пресеты": "Presets",
+  "Пресеты не меняют уровень предпрослушивания.": "Presets do not change the preview level.",
+  "Пространство": "Space",
+  "Реверберацию и эхо можно сочетать.": "Reverb and echo can be combined.",
+  "Реверберация": "Reverb",
+  "Редактор закрыт.": "Editor closed.",
+  "Результат слишком длинный для WAV.": "The result exceeds the WAV duration limit.",
+  "Сбросить эффекты": "Reset effects",
+  "Скорость": "Speed",
+  "Скорость связана с высотой тона.": "Speed and pitch are linked.",
+  "Сохранить новый": "Save new",
+  "Срез высоких (LP)": "Low-pass cutoff (LP)",
+  "Срез низких (HP)": "High-pass cutoff (HP)",
+  "Только на устройстве": "On-device only",
+  "Файл готов. Начни прослушивание вручную.": "File ready. Start the preview manually.",
+  "Файл длиннее восьми минут.": "The file is longer than eight minutes.",
+  "Файл превышает лимит 64 МБ.": "The file exceeds the 64 MB limit.",
+  "Файл слишком большой после декодирования.": "The decoded audio file is too large.",
+  "Фильтры": "Filters",
+  "Фильтры применяются ко всему локальному сигналу.": "Filters affect the entire local signal.",
+  "Фрагмент": "Selection",
+  "Фрагмент завершён.": "Selection finished.",
+  "Читаю локальный файл…": "Reading local file…",
+  "Экспорт WAV": "Export WAV",
+  "Этот формат аудио не поддерживается.": "This audio format is not supported.",
+  "Эффекты": "Effects",
+  "Эффекты сброшены.": "Effects reset."
 }),pt:()=>({
   "Содержание вкладки": "Nesta aba",
   "Интерфейс Spotify": "Interface do Spotify",
@@ -8970,7 +9392,93 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Ведущий завершил сеанс или отключился.": "O anfitrião encerrou a sessão ou se desconectou.",
   "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "O Spotify não abriu esta faixa. A sincronização será retomada na próxima música.",
   "Spotify не выполнил команду.": "O Spotify não conseguiu executar a ação.",
-  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador."
+  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "A sala requer WebRTC. Confira a versão do Spotify para computador.",
+  "Ослабляет средние и высокие, чтобы бас звучал заметнее. Регулятор громкости не меняется.": "Reduz os médios e agudos para destacar os graves. Não altera o controle de volume.",
+  "Интенсивность": "Intensidade",
+  "Применить Bass Mode": "Aplicar Bass Mode",
+  "Перед применением снизь громкость вручную. Низкие частоты не поднимутся выше 0 дБ, но ранее ослабленные НЧ могут вернуться к 0 дБ.": "Abaixe o volume manualmente antes de aplicar. As frequências graves ficarão em 0 dB ou menos, mas graves atenuados anteriormente podem voltar a 0 dB.",
+  "Подтвердить": "Confirmar",
+  "На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.": "O forte destaque nos graves pode soar áspero em volume alto. Comece com volume baixo.",
+  "Настройки Bass Mode изменятся только после подтверждения.": "As alterações de Bass Mode só entram em vigor após a confirmação.",
+  "Настройки Spotify изменились. Проверь их и подтверди Bass Mode заново.": "As configurações de som do Spotify mudaram. Confira e confirme Bass Mode novamente.",
+  "WAV подготовлен для скачивания.": "O WAV está pronto para baixar.",
+  "Без загрузки файлов. Аудио хранится только до закрытия.": "Sem envio de arquivos. O áudio fica na memória até fechar.",
+  "Введи новое уникальное название пресета.": "Digite um nome novo e exclusivo para o preset.",
+  "Весь файл": "Arquivo inteiro",
+  "Выбери локальный аудиофайл.": "Escolha um arquivo de áudio local.",
+  "Выбери файл, чтобы увидеть форму волны.": "Escolha um arquivo para ver a forma de onda.",
+  "Готовые пресеты": "Presets prontos",
+  "Громкость предпрослушивания": "Volume da prévia",
+  "Гц": "Hz",
+  "Динамика": "Reprodução",
+  "Длина хвоста": "Cauda da reverberação",
+  "До 64 МБ · до 8 минут": "Até 64 MB · até 8 minutos",
+  "Дождись завершения текущей операции.": "Aguarde a conclusão da operação atual.",
+  "Достигнут лимит сохранённых пресетов.": "Limite de presets salvos atingido.",
+  "Задержка": "Tempo de atraso",
+  "К началу фрагмента": "Voltar ao início do trecho",
+  "Конец": "Fim",
+  "Конец фрагмента": "Fim do trecho",
+  "Локальное предпрослушивание.": "Prévia local.",
+  "Локальный аудиофайл": "Arquivo de áudio local",
+  "Локальный редактор звука": "Editor de áudio local",
+  "Мои пресеты": "Meus presets",
+  "Название": "Nome",
+  "Название пресета": "Nome do preset",
+  "Начало": "Início",
+  "Начало фрагмента": "Início do trecho",
+  "Начало фрагмента.": "Início do trecho.",
+  "Не удалось декодировать аудиофайл.": "Não foi possível decodificar o arquivo de áudio.",
+  "Не удалось изменить границы фрагмента.": "Não foi possível alterar os limites do trecho.",
+  "Не удалось изменить параметры эффектов.": "Não foi possível alterar as configurações dos efeitos.",
+  "Не удалось начать предпрослушивание.": "Não foi possível iniciar a prévia.",
+  "Не удалось открыть локальный файл.": "Não foi possível abrir o arquivo local.",
+  "Не удалось применить пресет.": "Não foi possível aplicar o preset.",
+  "Не удалось сохранить пресет на этом устройстве.": "Não foi possível salvar o preset neste dispositivo.",
+  "Не удалось экспортировать WAV.": "Não foi possível exportar o WAV.",
+  "Обработка локального аудио недоступна в этой версии Spotify.": "O processamento de áudio local não está disponível nesta versão do Spotify.",
+  "Общий Dry / Wet": "Dry / Wet geral",
+  "Операция отменена.": "Operação cancelada.",
+  "Открыть файл": "Abrir arquivo",
+  "Пауза.": "Em pausa.",
+  "Повторения": "Realimentação",
+  "Подготавливаю WAV…": "Preparando WAV…",
+  "Подтвердить удаление": "Confirmar exclusão",
+  "Позиция": "Posição",
+  "Поставь Spotify на паузу вручную, чтобы слушать локальный файл.": "Pause o Spotify manualmente para ouvir o arquivo local.",
+  "Предпрослушивание": "Prévia",
+  "Предпрослушивание остановлено: Spotify воспроизводит звук.": "Prévia interrompida: o Spotify está reproduzindo áudio.",
+  "Предпрослушивание остановлено: пауза Spotify не подтверждена.": "Prévia interrompida: não foi possível confirmar que o Spotify está em pausa.",
+  "Пресет переименован.": "Preset renomeado.",
+  "Пресет сохранён.": "Preset salvo.",
+  "Пресет удалён.": "Preset excluído.",
+  "Пресеты": "Presets",
+  "Пресеты не меняют уровень предпрослушивания.": "Os presets não alteram o volume da prévia.",
+  "Пространство": "Ambiência",
+  "Реверберацию и эхо можно сочетать.": "A reverberação e o eco podem ser combinados.",
+  "Реверберация": "Reverberação",
+  "Редактор закрыт.": "Editor fechado.",
+  "Результат слишком длинный для WAV.": "O resultado excede o limite de duração do WAV.",
+  "Сбросить эффекты": "Redefinir efeitos",
+  "Скорость": "Velocidade",
+  "Скорость связана с высотой тона.": "A velocidade e a altura do tom estão vinculadas.",
+  "Сохранить новый": "Salvar novo",
+  "Срез высоких (LP)": "Corte de agudos (LP)",
+  "Срез низких (HP)": "Corte de graves (HP)",
+  "Только на устройстве": "Somente neste dispositivo",
+  "Файл готов. Начни прослушивание вручную.": "Arquivo pronto. Inicie a prévia manualmente.",
+  "Файл длиннее восьми минут.": "O arquivo tem mais de oito minutos.",
+  "Файл превышает лимит 64 МБ.": "O arquivo excede o limite de 64 MB.",
+  "Файл слишком большой после декодирования.": "O arquivo de áudio decodificado é grande demais.",
+  "Фильтры": "Filtros",
+  "Фильтры применяются ко всему локальному сигналу.": "Os filtros atuam em todo o sinal local.",
+  "Фрагмент": "Trecho",
+  "Фрагмент завершён.": "Trecho concluído.",
+  "Читаю локальный файл…": "Lendo arquivo local…",
+  "Экспорт WAV": "Exportar WAV",
+  "Этот формат аудио не поддерживается.": "Este formato de áudio não é compatível.",
+  "Эффекты": "Efeitos",
+  "Эффекты сброшены.": "Efeitos redefinidos."
 }),ja:()=>({
   "Содержание вкладки": "このタブの目次",
   "Интерфейс Spotify": "Spotify のインターフェース",
@@ -9881,7 +10389,93 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Ведущий завершил сеанс или отключился.": "ホストがセッションを終了したか、接続が切れました。",
   "Spotify не открыл трек. Синхронизация продолжится на следующей песне.": "Spotify でこの曲を開けませんでした。次の曲から同期を再開します。",
   "Spotify не выполнил команду.": "Spotify で操作を実行できませんでした。",
-  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "ルームには WebRTC が必要です。Spotify デスクトップアプリのバージョンを確認してください。"
+  "Для комнаты нужен WebRTC. Проверь версию Spotify Desktop.": "ルームには WebRTC が必要です。Spotify デスクトップアプリのバージョンを確認してください。",
+  "Ослабляет средние и высокие, чтобы бас звучал заметнее. Регулятор громкости не меняется.": "中音域と高音域を抑えて低音を際立たせます。音量コントロールは変更しません。",
+  "Интенсивность": "強さ",
+  "Применить Bass Mode": "Bass Mode を適用",
+  "Перед применением снизь громкость вручную. Низкие частоты не поднимутся выше 0 дБ, но ранее ослабленные НЧ могут вернуться к 0 дБ.": "適用前に手動で音量を下げてください。低音域は 0 dB を超えませんが、以前に下げていた低音域は 0 dB に戻ることがあります。",
+  "Подтвердить": "確定",
+  "На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.": "大音量で低音を強く強調すると、耳障りに感じることがあります。小さな音量から始めてください。",
+  "Настройки Bass Mode изменятся только после подтверждения.": "Bass Mode の変更は確定後にのみ反映されます。",
+  "Настройки Spotify изменились. Проверь их и подтверди Bass Mode заново.": "Spotify のサウンド設定が変更されました。設定を確認し、Bass Mode をもう一度確定してください。",
+  "WAV подготовлен для скачивания.": "WAV のダウンロード準備ができました。",
+  "Без загрузки файлов. Аудио хранится только до закрытия.": "ファイルはアップロードされません。閉じるまで音声はメモリ内に保持されます。",
+  "Введи новое уникальное название пресета.": "別のプリセットと重複しない名前を入力してください。",
+  "Весь файл": "ファイル全体",
+  "Выбери локальный аудиофайл.": "ローカルの音声ファイルを選択してください。",
+  "Выбери файл, чтобы увидеть форму волны.": "ファイルを選択すると波形が表示されます。",
+  "Готовые пресеты": "内蔵プリセット",
+  "Громкость предпрослушивания": "プレビュー音量",
+  "Гц": "Hz",
+  "Динамика": "再生",
+  "Длина хвоста": "残響の長さ",
+  "До 64 МБ · до 8 минут": "最大 64 MB・最大 8 分",
+  "Дождись завершения текущей операции.": "現在の処理が終わるまで待ってください。",
+  "Достигнут лимит сохранённых пресетов.": "保存できるプリセット数の上限に達しました。",
+  "Задержка": "ディレイ時間",
+  "К началу фрагмента": "選択範囲の先頭へ戻る",
+  "Конец": "終了",
+  "Конец фрагмента": "選択範囲の終了位置",
+  "Локальное предпрослушивание.": "ローカルプレビュー中。",
+  "Локальный аудиофайл": "ローカル音声ファイル",
+  "Локальный редактор звука": "ローカル音声エディター",
+  "Мои пресеты": "マイプリセット",
+  "Название": "名前",
+  "Название пресета": "プリセット名",
+  "Начало": "開始",
+  "Начало фрагмента": "選択範囲の開始位置",
+  "Начало фрагмента.": "選択範囲の先頭です。",
+  "Не удалось декодировать аудиофайл.": "音声ファイルをデコードできませんでした。",
+  "Не удалось изменить границы фрагмента.": "選択範囲を変更できませんでした。",
+  "Не удалось изменить параметры эффектов.": "エフェクト設定を変更できませんでした。",
+  "Не удалось начать предпрослушивание.": "プレビューを開始できませんでした。",
+  "Не удалось открыть локальный файл.": "ローカルファイルを開けませんでした。",
+  "Не удалось применить пресет.": "プリセットを適用できませんでした。",
+  "Не удалось сохранить пресет на этом устройстве.": "このデバイスにプリセットを保存できませんでした。",
+  "Не удалось экспортировать WAV.": "WAV を書き出せませんでした。",
+  "Обработка локального аудио недоступна в этой версии Spotify.": "このバージョンの Spotify ではローカル音声を処理できません。",
+  "Общий Dry / Wet": "全体の Dry / Wet",
+  "Операция отменена.": "処理をキャンセルしました。",
+  "Открыть файл": "ファイルを開く",
+  "Пауза.": "一時停止中。",
+  "Повторения": "フィードバック",
+  "Подготавливаю WAV…": "WAV を準備中…",
+  "Подтвердить удаление": "削除を確定",
+  "Позиция": "再生位置",
+  "Поставь Spotify на паузу вручную, чтобы слушать локальный файл.": "ローカルファイルを聴くには、Spotify を手動で一時停止してください。",
+  "Предпрослушивание": "プレビュー",
+  "Предпрослушивание остановлено: Spotify воспроизводит звук.": "プレビューを停止しました。Spotify が再生中です。",
+  "Предпрослушивание остановлено: пауза Spotify не подтверждена.": "Spotify の一時停止を確認できなかったため、プレビューを停止しました。",
+  "Пресет переименован.": "プリセットの名前を変更しました。",
+  "Пресет сохранён.": "プリセットを保存しました。",
+  "Пресет удалён.": "プリセットを削除しました。",
+  "Пресеты": "プリセット",
+  "Пресеты не меняют уровень предпрослушивания.": "プリセットはプレビュー音量を変更しません。",
+  "Пространство": "空間",
+  "Реверберацию и эхо можно сочетать.": "リバーブとエコーを組み合わせられます。",
+  "Реверберация": "リバーブ",
+  "Редактор закрыт.": "エディターを閉じました。",
+  "Результат слишком длинный для WAV.": "WAV の書き出し時間の上限を超えています。",
+  "Сбросить эффекты": "エフェクトをリセット",
+  "Скорость": "速度",
+  "Скорость связана с высотой тона.": "速度と音の高さは連動します。",
+  "Сохранить новый": "新規保存",
+  "Срез высоких (LP)": "ローパスカットオフ (LP)",
+  "Срез низких (HP)": "ハイパスカットオフ (HP)",
+  "Только на устройстве": "デバイス内のみ",
+  "Файл готов. Начни прослушивание вручную.": "ファイルの準備ができました。手動でプレビューを開始してください。",
+  "Файл длиннее восьми минут.": "ファイルは 8 分を超えています。",
+  "Файл превышает лимит 64 МБ.": "ファイルは 64 MB の上限を超えています。",
+  "Файл слишком большой после декодирования.": "デコード後の音声データが大きすぎます。",
+  "Фильтры": "フィルター",
+  "Фильтры применяются ко всему локальному сигналу.": "フィルターはローカル音声全体に適用されます。",
+  "Фрагмент": "選択範囲",
+  "Фрагмент завершён.": "選択範囲の再生が終了しました。",
+  "Читаю локальный файл…": "ローカルファイルを読み込み中…",
+  "Экспорт WAV": "WAV を書き出す",
+  "Этот формат аудио не поддерживается.": "この音声形式はサポートされていません。",
+  "Эффекты": "エフェクト",
+  "Эффекты сброшены.": "エフェクトをリセットしました。"
 })};
     const uiLabels=Object.create(null);
     const labelsFor=code=>uiLabels[code]??=labelTables[code]();
@@ -9890,6 +10484,28 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     const uiSkip='style,.row,.title,.artist,.album-name,.track-caption,.song-info,.video-filename,.rename strong,.type-sample,.art-example,[data-apply-profile],.stat-record,.us-curator,.panel-pick option,[data-verbatim]';
     // Additional phrases whose parts include names, version numbers or key hints.
     const uiPhrases={
+      "Отдельный трек в Spotify":["A separate track in Spotify", "Faixa separada no Spotify", "Spotify で独立したトラックにする"],
+      "Сохрани ремикс своего файла в M4A. Для разных версий задай разные названия.":["Export your local remix as M4A. Use different titles for different versions.", "Exporte seu remix local como M4A. Use títulos diferentes para versões diferentes.", "ローカル音源のリミックスを M4A で保存します。バージョンごとに異なるタイトルを付けてください。"],
+      "Название ремикса":["Remix title", "Título do remix", "リミックスのタイトル"],
+      "Исполнитель (необязательно)":["Artist (optional)", "Artista (opcional)", "アーティスト（任意）"],
+      "Выбрать папку":["Choose folder", "Escolher pasta", "フォルダーを選ぶ"],
+      "Сохранить для Spotify · M4A":["Save for Spotify · M4A", "Salvar para o Spotify · M4A", "Spotify 用に保存 · M4A"],
+      "В этом клиенте нет AAC-кодера. Сохрани WAV и преобразуй его в MP3 локально.":["This client has no AAC encoder. Export a WAV and convert it to MP3 locally.", "Este cliente não tem codificador AAC. Exporte em WAV e converta para MP3 no dispositivo.", "このクライアントでは AAC エンコーダーを使えません。WAV で保存し、お使いの端末で MP3 に変換してください。"],
+      "Как добавить в плейлист":["How to add to a playlist", "Como adicionar a uma playlist", "プレイリストに追加する方法"],
+      "Сохрани файл в постоянную папку, например «Музыка / DRP Remixes».":["Keep the file in a permanent folder, such as Music / DRP Remixes.", "Salve o arquivo em uma pasta permanente, como Música / DRP Remixes.", "「ミュージック / DRP Remixes」など、移動しないフォルダーに保存します。"],
+      "В настройках Spotify на компьютере включи «Показывать локальные файлы». Нажми «Добавить источник» и выбери эту папку один раз.":["In Spotify desktop settings, enable Show Local Files. Click Add a source and select that folder once.", "Nas configurações do Spotify para computador, ative Mostrar arquivos locais. Clique em Adicionar uma fonte e selecione essa pasta uma vez.", "デスクトップ版 Spotify の設定で「ローカルファイルを表示」をオンにし、「ソースを追加」からそのフォルダーを一度選びます。"],
+      "Открой «Моя медиатека → Локальные файлы». В меню трека выбери «Добавить в плейлист». Чтобы перенести его, сначала добавь в новый плейлист, потом убери из старого.":["Open Your Library → Local Files. Use the track menu to add it to a playlist. To move it, add it to the new playlist before removing it from the old one.", "Abra Sua Biblioteca → Arquivos locais. No menu da faixa, escolha Adicionar à playlist. Para mover, adicione à nova playlist antes de remover da anterior.", "「マイライブラリ → ローカルファイル」を開き、曲のメニューからプレイリストに追加します。移動するには、新しいプレイリストに追加してから元のプレイリストから削除します。"],
+      "Это локальный трек, не публикация. Не удаляй файл из папки. Расширение не загружает музыку и не меняет плейлисты.":["This is a local track, not a release. Keep the file in this folder. The extension does not upload music or edit playlists.", "Esta é uma faixa local, não uma publicação. Mantenha o arquivo nesta pasta. A extensão não envia músicas nem altera playlists.", "これは公開用の楽曲ではなく、ローカルトラックです。フォルダー内のファイルは削除しないでください。拡張機能は音楽をアップロードせず、プレイリストも変更しません。"],
+      "Не удалось выбрать папку. Можно скачать файл и переместить его вручную.":["Could not choose a folder. You can download the file and move it yourself.", "Não foi possível escolher a pasta. Você pode baixar e mover o arquivo manualmente.", "フォルダーを選択できませんでした。ファイルをダウンロードし、手動で移動できます。"],
+      "Готовлю отдельный трек M4A…":["Rendering a separate M4A track…", "Criando uma faixa M4A separada…", "別の M4A トラックを書き出しています…"],
+      "Файл сохранён. Открой «Локальные файлы» в Spotify.":["File saved. Open Local Files in Spotify.", "Arquivo salvo. Abra Arquivos locais no Spotify.", "保存しました。Spotify の「ローカルファイル」を開いてください。"],
+      "Файл передан для скачивания. Помести его в папку-источник Spotify.":["Download requested. Put the file in the folder Spotify uses for Local Files.", "Download solicitado. Mova o arquivo para a pasta de arquivos locais do Spotify.", "ダウンロードを開始しました。Spotify で登録したフォルダーにファイルを移動してください。"],
+      "Не удалось сохранить отдельный трек.":["Could not save the separate track.", "Não foi possível salvar a faixa separada.", "トラックを保存できませんでした。"],
+      "Введи название ремикса.":["Enter a remix title.", "Digite o título do remix.", "リミックスのタイトルを入力してください。"],
+      "Не удалось закодировать M4A. Можно сохранить WAV.":["M4A encoding failed. You can still export WAV.", "Falha ao codificar em M4A. Ainda é possível exportar em WAV.", "M4A への変換に失敗しました。WAV で保存できます。"],
+      "Скачать вместо папки":["Use download instead", "Baixar em vez de salvar na pasta", "フォルダー保存をやめてダウンロードする"],
+      "Результат слишком длинный для экспорта.":["The result is too long to export.", "O resultado é muito longo para exportar.", "書き出すには長すぎます。"],
+
       'Быстрые действия':['Quick actions','Ações rápidas','クイック操作'],
       'Переместить плеер':['Move player','Mover player','プレーヤーを移動'],
       'Закрыть плеер':['Close player','Fechar player','プレーヤーを閉じる'],
@@ -10183,7 +10799,7 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Масштабируемые настройки, быстрый переход между разделами и настраиваемые кнопки плеера.", "Фон и снег реагируют на доступный аудиосигнал; Clean mode и проверка настроек эквалайзера."], "en": ["Responsive settings, section navigation and customizable player actions.", "Visuals react to available audio signals; optional Clean mode and verified EQ settings."], "pt": ["Configurações responsivas, navegação por seções e ações personalizáveis.", "Visuais com sinal de áudio disponível, modo Clean opcional e verificação do equalizador."], "ja": ["レスポンシブ設定、セクション移動、プレーヤーボタンのカスタマイズ。", "利用可能な音声信号に反応するビジュアル、任意のCleanモード、EQ設定の確認。"]};
+    const installedNotes={"ru": ["Track Studio: EQ для песни или плейлиста, A/B и Bass Mode.", "Remix Lab: отдельный локальный M4A с названием и исполнителем для Spotify Local Files."], "en": ["Track Studio: song and playlist EQ, A/B comparison and Bass Mode.", "Remix Lab: separate local M4A export with title and artist for Spotify Local Files."], "pt": ["Track Studio: EQ por faixa e playlist, comparacao A/B e Bass Mode.", "Remix Lab: exportacao local M4A com titulo e artista para Spotify Local Files."], "ja": ["Track Studio: EQ for each track and playlist, A/B, Bass Mode.", "Remix Lab: M4A for Spotify Local Files, with title and artist."]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -11261,7 +11877,7 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     }
     function updateIdleControls(now){
       if(!wide||closingStage)return;
-      if(!look.hideControls||editing||panelDraft||lyricShare.opened||!entry.hidden||!options.hidden||!videoMenu.hidden||!q('.song-rates').hidden||grip||drag||volumeDrag||heldPointer!==null||
+      if(!look.hideControls||editing||panelDraft||lyricShare.opened||remixLab.opened||!entry.hidden||!options.hidden||!videoMenu.hidden||!q('.song-rates').hidden||grip||drag||volumeDrag||heldPointer!==null||
           (keyboardNav&&root.activeElement?.closest?.('header,.deck,.timeline,.transport,.sound,.video-bar,.panel-board,.stage-actions,.track-tools,.actions'))){
         idleAt=now+controlsIdleMs();
         setControlsHidden(false);
@@ -11601,6 +12217,7 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     }
     function closeStage(){
       if(!wide||closingStage)return;
+      remixLab.close(false);
       if(!screenMotion()){setWide(false);return;}
       if(editing)showEditor(false);
       const opacity=getComputedStyle(host).opacity;
@@ -16218,6 +16835,393 @@ h3{font-size:15px;margin:19px 0 10px}
       trigger.onclick=open;
       return {open,close,keys,linesChanged,hint,get opened(){return !!draft;},get disabled(){return trigger.disabled;}};
     })();
+    // Track Studio: native six-band EQ only. No stream access, playback or power controls.
+    // readStore / writeStore are deliberately local. Save the original device curve
+    // BEFORE changing it, so switching to Connect or restarting cannot lose Undo.
+    function createTrackStudio({getContext,getDevice,readStore,writeStore,busyEditor=()=>false,editorBaseline=()=>null,onGains=()=>{},handoff=null}){
+      const hz=[60,150,400,1000,2400,15000], own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+      const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+      const clean=(x,n=120)=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,n):'';
+      const curve=x=>Array.isArray(x)&&x.length===6&&x.every(v=>Number.isFinite(v)&&Math.abs(v)<=12);
+      const same=(a,b)=>curve(a)&&curve(b)&&a.every((x,i)=>Math.abs(x-b[i])<.00001);
+      const trackKey=s=>typeof s==='string'&&s.length<=1024&&(/^spotify:track:[A-Za-z0-9]+$/.test(s)||/^spotify:local:[^\s\x00-\x1f]+$/.test(s))?s:'';
+      const listKey=s=>typeof s==='string'&&s.length<=200&&/^spotify:playlist:[A-Za-z0-9]+$/.test(s)?s:'';
+      const pid=x=>typeof x==='string'&&/^ts-[A-Za-z0-9-]{1,60}$/.test(x);
+      const devKey=x=>typeof x==='string'&&x.length>0&&x.length<180&&!['__proto__','constructor','prototype'].includes(x);
+      const dict=()=>Object.create(null), copy=x=>JSON.parse(JSON.stringify(x));
+      const blank=()=>({version:1,enabled:false,presets:[],tracks:dict(),playlists:dict(),leases:dict()});
+      let cfg=blank();
+      function load(){cfg=blank();try{
+        const raw=readStore();const j=typeof raw==='string'&&raw.length<=2500000?JSON.parse(raw):null;
+        if(j?.version===1){
+          cfg.enabled=j.enabled===true;
+          const used=new Set();
+          for(const p of (Array.isArray(j.presets)?j.presets:[]).slice(0,128)){
+            if(!pid(p?.id)||used.has(p.id)||!clean(p.name,64)||!curve(p.values))continue;
+            used.add(p.id);cfg.presets.push({id:p.id,name:clean(p.name,64),values:p.values.slice()});
+          }
+          for(const [kind,ok] of [['tracks',trackKey],['playlists',listKey]]){
+            for(const [k,v] of Object.entries(object(j[kind])?j[kind]:{}).slice(0,1500)){
+              if(ok(k)&&used.has(v))cfg[kind][k]=v;
+            }
+          }
+          for(const [k,l] of Object.entries(object(j.leases)?j.leases:{}).slice(0,8)){
+            if(devKey(k)&&curve(l?.base)&&curve(l?.last)&&(!l.next||curve(l.next)))cfg.leases[k]={base:l.base,last:l.last,next:l.next||null};
+          }
+        }
+      }catch{}}
+      load();
+      let pendingHandoff=!!handoff,actionDone=null,endAction=null,deferredEditor=false;
+      let ctx={},endpoint=null,power=null,unsub=null,epoch=0,dirty=false,runner=null,step=false,actionBusy=false;
+      let bypass=false,active='original',status='',lastEditor=false,disposed=false,blocked=false,validating=false;
+      let editOrigin=null,baselineHint=null,uiError='',restoreOnly=false,closeRequested=false;
+      const listeners=new Set();
+      const eqEndpoint=(a,b)=>a===b||!!(a&&b&&a.id===b.id&&a.api===b.api&&a.native===b.native);
+      function context(){
+        let x={};try{x=getContext()||{}}catch{}
+        return {trackUri:trackKey(x.trackUri),playlistUri:listKey(x.playlistUri),trackTitle:clean(x.trackTitle),playlistTitle:clean(x.playlistTitle)};
+      }
+      function ep(){
+        let d;try{d=getDevice()}catch{}
+        return d&&devKey(d.id)&&d.native?.resolvedDeviceId===d.id&&typeof d.native.setGains==='function'&&
+          typeof d.native.readNativeFilters==='function'&&typeof d.api?.subscribeToEnabledState==='function'?d:null;
+      }
+      function idleEditor(){try{return !busyEditor()}catch{return false}}
+      function targets(){return cfg.presets.find(p=>p.id===(cfg.tracks[ctx.trackUri]||cfg.playlists[ctx.playlistUri]));}
+      function state(){
+        const available=!!endpoint&&power===true&&!disposed;
+        const busy=pendingHandoff||step||actionBusy||!!runner;
+        return {enabled:cfg.enabled,available,busy,canSave:available&&!busy&&idleEditor(),...ctx,
+          trackPreset:cfg.tracks[ctx.trackUri]||'',playlistPreset:cfg.playlists[ctx.playlistUri]||'',
+          presets:cfg.presets.map(p=>({id:p.id,name:p.name,values:p.values.slice()})),active,
+          status:status||(!endpoint?'unavailable':power!==true?'power-off':'ready'),message:uiError};
+      }
+      function emit(){if(!listeners.size)return;const s=state();for(const f of [...listeners])try{f(s)}catch{}}
+      function store(next){
+        try{if(writeStore(JSON.stringify(next))!==true)throw Error();cfg=next;return true}catch{status='storage-error';return false}
+      }
+      function lease(id,l){
+        const next={...cfg,leases:Object.assign(dict(),cfg.leases)};
+        if(l){if(!own(next.leases,id)&&Object.keys(next.leases).length>=8){status='storage-error';return false}next.leases[id]=l}
+        else delete next.leases[id];
+        return store(next);
+      }
+      function peek(ds){return !disposed&&ds&&eqEndpoint(ds,ep())&&eqEndpoint(ds,endpoint)&&power===true}
+      function fits(t,ds){
+        if(!peek(ds)||t!==epoch||!idleEditor())return false;
+        const now=context();return now.trackUri===ctx.trackUri&&now.playlistUri===ctx.playlistUri;
+      }
+      function unpack(raw){
+        if(!Array.isArray(raw))return null;
+        const bands=hz.map(f=>raw.find(b=>b?.frequency===f));if(bands.some(b=>!b||typeof b.key!=='string'||!b.key))return null;
+        const keys=bands.map(b=>b.key),values=bands.map(b=>b.gain);
+        return new Set(keys).size===6&&curve(values)?{keys,values}:null;
+      }
+      async function snapshot(ds){return unpack(await ds.native.readNativeFilters())}
+      function cancelSub(){const cancel=unsub;unsub=null;try{if(typeof cancel==='function')cancel();else cancel?.cancel?.()}catch{}}
+      function sync(force=false,observe=false){
+        if(disposed||pendingHandoff||(!force&&!observe&&!cfg.enabled&&!listeners.size&&!Object.keys(cfg.leases).length))return;
+        const c=context(),ds=ep(),editor=!idleEditor();
+        const endpointChanged=!eqEndpoint(ds,endpoint),selection=c.trackUri!==ctx.trackUri||c.playlistUri!==ctx.playlistUri;
+        const labels=c.trackTitle!==ctx.trackTitle||c.playlistTitle!==ctx.playlistTitle;
+        const editorChanged=editor!==lastEditor,changed=endpointChanged||selection;
+        ctx=c;lastEditor=editor;
+        if(endpointChanged){
+          cancelSub();endpoint=ds;power=null;
+          if(ds)try{
+            validating=true;
+            unsub=ds.api.subscribeToEnabledState(v=>{
+              if(disposed||!eqEndpoint(ds,endpoint)||typeof v!=='boolean'||v===power)return;
+              power=v;if(!validating){blocked=false;status='';active='original';schedule()}
+            });
+          }catch{power=null}finally{validating=false}
+        }
+        if(selection||endpointChanged){bypass=false;active='original';blocked=false;baselineHint=null;editOrigin=null;status=''}
+        if(force||changed||(!editor&&deferredEditor)){deferredEditor=false;schedule()}else if(labels||editorChanged)emit();
+      }
+      function schedule(){
+        if(disposed)return;
+        ++epoch;dirty=true;
+        if(!actionBusy&&!runner){
+          runner=Promise.resolve().then(async()=>{
+            while(dirty&&!disposed&&!actionBusy){
+              dirty=false;
+              const pass=epoch;
+              try{await reconcile(pass)}catch{if(pass===epoch){status='native-error';blocked=true;active='original'}}
+            }
+          }).finally(()=>{runner=null;step=false;emit();if(dirty&&!actionBusy&&!disposed) schedule()});
+        }
+        emit();
+      }
+      async function idle(){while(runner)await runner}
+      async function reconcile(t){
+        const ds=endpoint;
+        if(!peek(ds)||blocked||actionBusy)return;
+        if(!idleEditor()){deferredEditor=true;return}
+        const preset=cfg.enabled&&!bypass&&!restoreOnly&&ctx.trackUri?targets():null;
+        let l=cfg.leases[ds.id];
+        if(!l&&!preset){active='original';return}
+        const before=await snapshot(ds);
+        if(!fits(t,ds))return;
+        if(!before){status='native-error';blocked=true;active='original';return}
+        // An external/manual edit wins over our remembered ownership. Never undo
+        // someone else's settings, and don't persist the old baseline as theirs.
+        if(l&&!same(before.values,l.last)&&!same(before.values,l.next)){
+          if(!lease(ds.id,null))return;
+          l=null;active='original';
+        }
+        const target=preset?.values||l?.base;
+        if(!target){active='original';return}
+        const proposed=baselineHint&&same(before.values,target)&&curve(baselineHint)?baselineHint:before.values;
+        baselineHint=null;
+        const base=l?.base||proposed;
+        if(same(before.values,target)){
+          if(preset){
+            if(!l||l.next||!same(l.last,target)){if(!lease(ds.id,{base:base.slice(),last:target.slice(),next:null}))return}
+            active='preset';
+          }else if(lease(ds.id,null))active='original';
+          status='';return
+        }
+        if(!lease(ds.id,{base:base.slice(),last:before.values.slice(),next:target.slice()}))return;
+        if(!fits(t,ds))return;
+        step=true;emit();
+        const batch=before.keys.map((key,i)=>({key,gain:target[i]}));
+        let refused=false;
+        try{await ds.native.setGains(batch)}catch{refused=true}
+        // A track may have changed after dispatch. Its result may only update the
+        // lease for this endpoint, never claim success for the new selection.
+        if(!peek(ds))return;
+        const result=await snapshot(ds);
+        if(!peek(ds))return;
+        if(refused||!result||!same(result.values,target)){
+          if(t===epoch){status=refused?'native-error':'readback-mismatch';blocked=true;active='original'}
+          // Partial native write: only roll back if every band still matches either
+          // endpoint of THIS operation and we remain on the same local device.
+          if(result&&peek(ds)&&idleEditor()&&result.keys.every((k,i)=>k===before.keys[i])&&result.values.every((v,i)=>Math.min(Math.abs(v-before.values[i]),Math.abs(v-target[i]))<.00001)){
+            if(!same(result.values,before.values)){
+              await ds.native.setGains(result.keys.map((key,i)=>({key,gain:before.values[i]})));
+              if(!peek(ds))return;
+              const restored=await snapshot(ds);if(!peek(ds)||!restored||!same(restored.values,before.values))return;
+            }
+            lease(ds.id,l||null);
+          }
+          return;
+        }
+        const ok=preset?lease(ds.id,{base:base.slice(),last:target.slice(),next:null}):lease(ds.id,null);
+        if(fits(t,ds)&&ok){active=preset?'preset':'original';status='';try{onGains(result.values.slice())}catch{}}
+      }
+      async function act(action,arg){
+        if(disposed||pendingHandoff||closeRequested||actionBusy)return false;
+        sync(false,true);
+        const intent=context(),which=ep();
+        await idle();
+        if(disposed||closeRequested||actionBusy)return false;
+        function unchanged(){const n=context();return intent.trackUri===n.trackUri&&intent.playlistUri===n.playlistUri&&eqEndpoint(which,ep())}
+        if(!unchanged())return false;
+        actionBusy=true;actionDone=new Promise(r=>endAction=r);emit();let ok=false;
+        try{
+          const next=copy(cfg);let p;
+          switch(action){
+            case 'enable':
+              if(!peek(which))break;
+              next.enabled=true;ok=store(next);if(ok){blocked=false;bypass=false;baselineHint=editorBaseline()}break;
+            case 'disable':
+              next.enabled=false;ok=store(next);if(ok){blocked=false;bypass=false}break;
+            case 'original':case 'preset':
+              if(!cfg.enabled||!targets()||!peek(which))break;
+              bypass=action==='original';blocked=false;ok=true;break;
+            case 'save':{
+              const name=clean(arg,64);if(!name||!peek(which)||!idleEditor()||next.presets.length>=128)break;
+              const s=await snapshot(which);if(!s||!unchanged()||!peek(which)||!idleEditor())break;
+              const random=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+              next.presets.push({id:'ts-'+random,name,values:s.values.slice()});
+              const l=next.leases[which.id];
+              const manual=l&&!same(s.values,l.last)&&!same(s.values,l.next);
+              // Keep the new native setting intact: saving only names a snapshot.
+              if(manual)delete next.leases[which.id];
+              ok=store(next);if(ok&&manual){
+                active='custom';bypass=true;editOrigin={id:which.id,uri:intent.trackUri,list:intent.playlistUri,base:l.base.slice(),values:s.values.slice()};
+              }
+              break;
+            }
+            case 'delete':
+              if(!pid(arg)||!next.presets.some(x=>x.id===arg))break;
+              next.presets=next.presets.filter(x=>x.id!==arg);
+              for(const d of [next.tracks,next.playlists])for(const k of Object.keys(d))if(d[k]===arg)delete d[k];
+              ok=store(next);if(ok){blocked=false;bypass=false}break;
+            case 'track':case 'playlist':{
+              const k=action==='track'?intent.trackUri:intent.playlistUri,d=action==='track'?next.tracks:next.playlists;
+              if(!k||typeof arg!=='string'||(arg&&(!pid(arg)||!next.presets.some(x=>x.id===arg))))break;
+              if(arg){
+                if(!peek(which)||!idleEditor()||(!own(d,k)&&Object.keys(d).length>=1500))break;
+                d[k]=arg;
+              }else delete d[k];
+              ok=store(next);if(ok){
+                bypass=false;blocked=false;
+                const candidate=next.presets.find(x=>x.id===arg);
+                baselineHint=editOrigin&&editOrigin.id===which?.id&&editOrigin.uri===intent.trackUri&&editOrigin.list===intent.playlistUri&&same(editOrigin.values,candidate?.values)?editOrigin.base:editorBaseline();
+                editOrigin=null;
+              }break;
+            }
+          }
+        }catch{status='native-error'}finally{
+          actionBusy=false;if(ok){status='';uiError=''} // readback sets outcome, not the button click
+          endAction?.();endAction=null;actionDone=null;
+          if((ok&&action!=='save')||dirty)schedule();else emit();
+        }
+        await idle();
+        return ok&&!['native-error','readback-mismatch','storage-error'].includes(status);
+      }
+      function subscribe(f){if(typeof f!=='function'||disposed)return ()=>{};listeners.add(f);sync();f(state());return ()=>{listeners.delete(f);if(!cfg.enabled&&!listeners.size&&!Object.keys(cfg.leases).length){cancelSub();endpoint=null;power=null}}}
+      async function dispose(){
+        if(disposed||closeRequested)return;closeRequested=true;listeners.clear();
+        // Durable lease also survives abrupt browser shutdown or a remote device.
+        restoreOnly=true;bypass=true;
+        if(actionDone)await actionDone;
+        await idle();
+        blocked=false;
+        if(endpoint&&cfg.leases[endpoint.id]){schedule();await idle()}
+        disposed=true;dirty=false;cancelSub();endpoint=null;
+      }
+      if(handoff)Promise.resolve(handoff).catch(()=>{}).then(()=>{
+        pendingHandoff=false;if(disposed||closeRequested)return;load();sync(true);emit();
+      });
+      return {state,subscribe,act,sync,idle,dispose};
+    }
+    // Presentation only: action methods below belong to the device-guarded EQ controller.
+    // User labels and Spotify titles only reach textContent/value, never HTML.
+    function mountTrackStudioUI(host, api) {
+      const keys = 'tag title expand collapse auto off on note track playlist noTrack noPlaylist original preset compare library name save choose attach detach inherited none remove prompt confirm cancel warning delPrompt local failed busy saved assigned detached removed enabled disabled applied baseline noPresets emptyName'.split(' ');
+      const strings = {
+        ru:['EQ • ДЛЯ ТРЕКОВ','Track Studio','Открыть Track Studio','Свернуть Track Studio','Автоприменение','Выкл.','Вкл.','Сначала настрой EQ или Bass Mode выше и сохрани звук. Затем назначь пресет треку или текущему плейлисту. Пресет трека важнее плейлиста.','Трек','Плейлист','Нет подходящего трека','Не из плейлиста','A · Исходный','B · С пресетом','Сравнение с исходным EQ','Мои пресеты','Имя нового пресета','Сохранить текущий EQ','Выбери пресет','Назначить','Отвязать','Из плейлиста','Без привязки','Удалить пресет','Подтверждение','Подтвердить','Отмена','В этом пресете сильно выделен бас. Снизь громкость перед применением.','Удалить выбранный пресет и его привязки?','Для настройки выбери этот компьютер в Spotify Connect и проверь, что EQ доступен.','Не получилось подтвердить действие. Настройки звука не считаются применёнными.','Проверяем…','Пресет сохранён на этом устройстве.','Привязка сохранена.','Привязка снята.','Пресет удалён.','Автоприменение включено.','Автоприменение выключено.','Выбран звук с пресетом.','Выбран исходный звук.','Пока нет пресетов','Назови пресет'],
+        en:['PER-TRACK EQ','Track Studio','Open Track Studio','Collapse Track Studio','Apply automatically','Off','On','Adjust EQ or Bass Mode above and save the sound. Assign the preset to a track or its current playlist. A track assignment takes priority.','Track','Playlist','No supported track','Not playing from a playlist','A · Original','B · Preset','Compare with original EQ','My presets','New preset name','Save current EQ','Choose a preset','Assign','Unlink','From playlist','Not assigned','Delete preset','Confirmation','Confirm','Cancel','This preset strongly emphasizes bass. Turn the volume down before applying it.','Delete this preset and its assignments?','Choose this computer in Spotify Connect and check that its EQ is available.','The action was not confirmed. Sound changes are not marked as applied.','Checking…','Preset saved on this device.','Assignment saved.','Assignment removed.','Preset deleted.','Automatic apply is on.','Automatic apply is off.','Preset sound selected.','Original sound selected.','No presets yet','Name your preset'],
+        pt:['EQ POR FAIXA','Track Studio','Abrir Track Studio','Recolher Track Studio','Aplicar automaticamente','Desl.','Lig.','Ajuste o EQ ou Bass Mode acima e salve o som. Atribua o perfil à faixa ou à playlist atual. A faixa tem prioridade.','Faixa','Playlist','Nenhuma faixa compatível','Fora de uma playlist','A · Original','B · Perfil','Comparar com o EQ original','Meus perfis','Nome do novo perfil','Salvar EQ atual','Escolha um perfil','Atribuir','Desvincular','Da playlist','Sem vínculo','Excluir perfil','Confirmação','Confirmar','Cancelar','Este perfil enfatiza os graves. Reduza o volume antes de aplicar.','Excluir este perfil e seus vínculos?','Selecione este computador no Spotify Connect e verifique se o EQ está disponível.','A ação não foi confirmada. As mudanças de som não foram marcadas como aplicadas.','Verificando…','Perfil salvo neste dispositivo.','Vínculo salvo.','Vínculo removido.','Perfil excluído.','Aplicação automática ativada.','Aplicação automática desativada.','Som do perfil selecionado.','Som original selecionado.','Ainda não há perfis','Dê um nome ao perfil'],
+        ja:['トラック別 EQ','Track Studio','Track Studio を開く','Track Studio を閉じる','自動適用','オフ','オン','上の EQ または Bass Mode を調整して保存し、曲または再生中のプレイリストに割り当てます。曲の設定が優先されます。','曲','プレイリスト','対象の曲がありません','プレイリスト外','A · 元の音','B · プリセット','元の EQ と比較','マイプリセット','新しいプリセット名','現在の EQ を保存','プリセットを選択','割り当て','解除','プレイリストから','未設定','プリセットを削除','確認','確定','キャンセル','低音が強い設定です。適用する前に音量を下げてください。','このプリセットと割り当てを削除しますか？','Spotify Connect でこのパソコンを選び、EQ を利用できるか確認してください。','操作を確認できませんでした。サウンド変更は適用済みではありません。','確認中…','この端末に保存しました。','割り当てを保存しました。','割り当てを解除しました。','削除しました。','自動適用はオンです。','自動適用はオフです。','プリセットの音を選択しました。','元の音を選択しました。','プリセットはありません','名前を入力']
+      };
+      const labels = strings[typeof uiLanguage==='string'?uiLanguage:'ru'] || strings.en;
+      const t = Object.fromEntries(keys.map((k,i)=>[k,labels[i]]));
+      const make=(tag,cls,txt)=>{const e=host.ownerDocument.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e};
+      const button=(name,action,cls='')=>{const b=make('button',cls,name);b.type='button';b.dataset.tsAction=action;return b};
+      const put=(e,str)=>{str=String(str??'');if(e.textContent!==str)e.textContent=str};
+      const shell=make('section','ts-card'), head=make('div','ts-head'), opener=button('','expand','ts-open'), badge=make('small','ts-eyebrow',t.tag), title=make('strong','',t.title), caret=make('span','ts-caret','⌄'), auto=button('','auto','ts-auto');
+      shell.setAttribute('data-verbatim','');shell.setAttribute('aria-label',t.title);
+      opener.setAttribute('aria-controls','drp-track-studio-body');caret.setAttribute('aria-hidden','true');auto.setAttribute('role','switch');auto.setAttribute('aria-label',t.auto);
+      const titleBox=make('span','ts-title');titleBox.append(badge,title);opener.append(titleBox,caret);head.append(opener,auto);
+      const body=make('div','ts-body');body.id='drp-track-studio-body';
+      const note=make('p','ts-note',t.note);
+      const saveGroup=make('div','ts-group'), libTitle=make('strong','ts-section',t.library), saveRow=make('div','ts-line'), input=make('input','ts-input'), save=button(t.save,'save');
+      input.type='text';input.maxLength=48;input.autocomplete='off';input.spellcheck=false;input.placeholder=t.name;input.setAttribute('aria-label',t.name);input.dataset.tsField='name';
+      saveRow.append(input,save);
+      const chooseRow=make('div','ts-line'), select=make('select','ts-select'), del=button(t.remove,'delete','ts-minor');
+      select.setAttribute('aria-label',t.choose);select.dataset.tsField='preset';chooseRow.append(select,del);saveGroup.append(libTitle,saveRow,chooseRow);
+      function binding(kind){
+        const row=make('div','ts-bind'), label=make('div','ts-bind-label'), scope=make('small','ts-kind',t[kind]), identity=make('strong'), profile=make('span','ts-bound');
+        identity.dataset.tsIdentity=kind;profile.dataset.tsBound=kind;label.append(scope,identity,profile);
+        const buttons=make('div','ts-row-actions'), bind=button(t.attach,'bind-'+kind), clear=button(t.detach,'clear-'+kind,'ts-minor');buttons.append(bind,clear);row.append(label,buttons);
+        return {row,identity,profile,bind,clear};
+      }
+      const track=binding('track'),playlist=binding('playlist');
+      const compare=make('div','ts-compare'); compare.setAttribute('role','group');compare.setAttribute('aria-label',t.compare);
+      const A=button(t.original,'original'),B=button(t.preset,'preset');compare.append(A,B);
+      const confirm=make('div','ts-confirm'), hint=make('p'), yes=button(t.confirm,'confirm'),no=button(t.cancel,'cancel');confirm.hidden=true;confirm.setAttribute('role','group');confirm.setAttribute('aria-label',t.prompt);hint.id='drp-ts-confirm-hint';yes.setAttribute('aria-describedby',hint.id);confirm.append(hint,yes,no);
+      const status=make('p','ts-status');status.dataset.tsStatus='';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
+      body.append(note,saveGroup,track.row,playlist.row,compare,confirm,status);shell.append(head,body);host.append(shell);
+      let live=true,opened=false,lock=false,pending=null,s={},selectionKey=null,feedback='',unsub=null;
+      const itemId=v=>String(v&&typeof v==='object'?v.id||'':v||'');
+      const list=()=>Array.isArray(s.presets)?s.presets:[];
+      const byId=id=>list().find(p=>String(p.id)===id);
+      const hot=p=>{const v=p?.values;return Array.isArray(v)&&v.length===6&&(Math.max(v[0],v[1])>=8||((v[0]+v[1])/2-(v[2]+v[3]+v[4]+v[5])/4)>=8)};
+      const target=()=>itemId(s.trackPreset)||itemId(s.playlistPreset);
+      const signature=()=>JSON.stringify([s.trackUri,s.playlistUri,s.deviceId??'',s.available,s.enabled,s.active,s.busy,itemId(s.trackPreset),itemId(s.playlistPreset),select.value,list().map(p=>[p.id,p.values])]);
+      const announce=x=>typeof x==='string'?x:'';
+      const diagnostics={
+        'power-off':['Включи EQ переключателем вверху. Track Studio не включает его автоматически.','Turn on the EQ using the switch above. Track Studio never turns it on automatically.','Ative o EQ usando o botão acima. Track Studio não o ativa automaticamente.','上のスイッチで EQ をオンにしてください。Track Studio は自動でオンにしません。'],
+        'readback-mismatch':['Spotify вернул другую кривую EQ: применение не подтверждено.','Spotify returned different EQ gains. Application was not confirmed.','O Spotify retornou ganhos diferentes. A aplicação não foi confirmada.','Spotify が異なる EQ 値を返しました。適用は確認されていません。'],
+        'native-error':['Spotify не подтвердил настройки этого устройства. Проверь локальный EQ.','Spotify did not confirm the device settings. Check the local EQ.','O Spotify não confirmou as configurações do dispositivo. Verifique o EQ local.','Spotify が端末設定を確認できませんでした。ローカル EQ を確認してください。'],
+        'storage-error':['Не удалось сохранить данные Track Studio на этом устройстве.','Could not save Track Studio data on this device.','Não foi possível salvar os dados de Track Studio neste dispositivo.','この端末に Track Studio のデータを保存できませんでした。']
+      };
+      const localeIndex=Math.max(0,['ru','en','pt','ja'].indexOf(typeof uiLanguage==='string'?uiLanguage:'ru'));
+      const diagnostic=()=>diagnostics[s.status]?.[localeIndex]||'';
+      function paint(){
+        if(!live)return;
+        const available=s.available===true,enabled=s.enabled===true,busy=!!s.busy||lock;
+        const options=list(), sig=JSON.stringify(options.map(p=>[p.id,p.name]));
+        if(selectionKey!==sig){
+          const old=select.value,placeholder=make('option','',options.length?t.choose:t.noPresets);placeholder.value='';select.replaceChildren(placeholder);
+          for(const p of options){const o=make('option','',String(p.name));o.value=String(p.id);select.append(o)}
+          select.value=byId(old)?old:byId(target())?target():options.length===1?String(options[0].id):'';selectionKey=sig;
+        }
+        if(pending&&pending.sig!==signature())pending=null;
+        const ask=!!pending, selected=select.value, linked=target();
+        shell.classList.toggle('ts-expanded',opened);body.hidden=!opened;opener.setAttribute('aria-expanded',String(opened));opener.setAttribute('aria-label',opened?t.collapse:t.expand);
+        auto.setAttribute('aria-checked',String(enabled));put(auto,t.auto+' · '+(enabled?t.on:t.off));auto.disabled=busy||ask||(!enabled&&!available);
+        input.disabled=busy||ask||!available;save.disabled=busy||ask||s.canSave!==true||!available||!input.value.trim();
+        select.disabled=busy||ask||!options.length;del.disabled=busy||ask||!selected;
+        for(const [kind,row] of [['track',track],['playlist',playlist]]){
+          const uri=s[kind+'Uri'],own=itemId(s[kind+'Preset']),p=byId(own);
+          const context=uri?(s[kind+'Title']||t[kind]):kind==='track'?t.noTrack:t.noPlaylist;
+          put(row.identity,context);row.identity.title=String(context);
+          const inherited=kind==='track'&&!!s.trackUri&&!own&&byId(itemId(s.playlistPreset));
+          put(row.profile,p?p.name:inherited?t.inherited+': '+inherited.name:t.none);
+          row.bind.disabled=busy||ask||!available||!uri||!selected||selected===own;
+          row.clear.disabled=busy||ask||!uri||!own;
+        }
+        const canCompare=available&&enabled&&!!s.trackUri&&!!linked&&!busy&&!ask;
+        const readbackOK=!diagnostics[s.status]&&available;
+        A.setAttribute('aria-pressed',String(readbackOK&&enabled&&s.active==='original'));B.setAttribute('aria-pressed',String(readbackOK&&enabled&&s.active==='preset'));
+        A.disabled=!canCompare||(readbackOK&&s.active==='original');B.disabled=!canCompare||(readbackOK&&s.active==='preset');
+        confirm.hidden=!ask;if(ask)put(hint,pending.action==='delete'?t.delPrompt:t.warning);
+        put(status,busy?t.busy:(diagnostic()||(!available?(announce(s.message)||t.local):(feedback||announce(s.message)))));status.hidden=!status.textContent;
+      }
+      function update(n){
+        if(!live)return;
+        if(s.trackUri!==n.trackUri||s.playlistUri!==n.playlistUri||s.available!==n.available||s.message!==n.message||s.status!==n.status)feedback='';
+        s=n;paint();
+      }
+      const textFor=(a,v)=>a==='save'?t.saved:a==='delete'?t.removed:a==='enable'?t.enabled:a==='disable'?t.disabled:a==='original'?t.baseline:a==='preset'?t.applied:v?t.assigned:t.detached;
+      async function run(action,arg){
+        if(lock||s.busy||!live)return;
+        const names=new Set(list().map(x=>String(x.id))), song=s.trackUri;
+        lock=true;feedback='';paint();
+        try{
+          const ok=await api.act(action,arg);
+          if(!live)return;
+          s=api.state()||s;
+          if(ok===true&&action==='save'){
+            // Select the item just created, never silently bind it to a new song.
+            paint();const candidate=list().find(p=>!names.has(String(p.id))&&p.name===arg)||list().find(p=>p.name===arg);
+            if(candidate)select.value=String(candidate.id);input.value='';
+          }
+          feedback=ok===true?(song===s.trackUri?textFor(action,arg):''):(announce(s.message)||t.failed);
+        }catch{if(live)feedback=t.failed}
+        finally{lock=false;if(live)paint()}
+      }
+      function request(action,arg,trigger){
+        if(trigger.disabled||lock||s.busy||pending)return;
+        const maybe=(action==='track'&&!arg&&s.enabled)?byId(itemId(s.playlistPreset)):
+          action==='track'||action==='playlist'?byId(arg):action==='enable'||action==='preset'?byId(target()):null;
+        if(action==='delete'||hot(maybe)){
+          opened=true;pending={action,arg,trigger,sig:signature()};paint();yes.focus({preventScroll:true});return;
+        }
+        run(action,arg);
+      }
+      opener.onclick=()=>{pending=null;opened=!opened;paint()};
+      auto.onclick=()=>request(s.enabled?'disable':'enable',undefined,auto);
+      input.oninput=()=>{feedback='';paint()};
+      input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!save.disabled){e.preventDefault();save.click()}};
+      save.onclick=()=>request('save',input.value.trim(),save);
+      select.onchange=()=>{pending=null;feedback='';paint()};
+      del.onclick=()=>request('delete',select.value,del);
+      for(const [kind,row] of [['track',track],['playlist',playlist]]){
+        row.bind.onclick=()=>request(kind,select.value,row.bind);
+        row.clear.onclick=()=>request(kind,'',row.clear);
+      }
+      A.onclick=()=>request('original',undefined,A);B.onclick=()=>request('preset',undefined,B);
+      no.onclick=()=>{const p=pending;pending=null;paint();if(p?.trigger&&!p.trigger.disabled)p.trigger.focus({preventScroll:true})};
+      yes.onclick=()=>{const p=pending;if(!p)return;if(signature()!==p.sig){pending=null;paint();return}pending=null;run(p.action,p.arg)};
+      s=api.state()||{};paint();unsub=api.subscribe(update);
+      return ()=>{live=false;pending=null;if(typeof unsub==='function')unsub(); shell.remove()};
+    }
     // Use the desktop player's own filters. Reading the panel must never turn on
     // sound processing, overwrite a Spotify preset or reroute the audio stream.
     const equalizer=(()=>{
@@ -16235,11 +17239,68 @@ h3{font-size:15px;margin:19px 0 10px}
       const near=(a,b)=>Math.abs(a-b)<1e-7;
       const same=(a,b)=>a&&b&&a.every((v,i)=>near(v,b[i]));
       const round=v=>Math.round(clamp(v,-12,12)*10)/10;
+      // Stronger relative bass without asking the player's EQ for positive gain.
+      // Never extrapolate native gain limits or claim a limiter/peak meter.
+      function bassProfile(strength){
+        const s=clamp(strength,0,100)/100;
+        return s===0?[0,0,0,0,0,0]:[0,0,round(-10*s),round(-12*s),round(-12*s),round(-12*s)];
+      }
+      function bassStrengthOf(values){
+        if(!valid(values))return 0;
+        const strength=Math.round(clamp(-values[3]/12*100,0,100));
+        return strength>0&&bassProfile(strength).every((v,i)=>Math.abs(v-values[i])<.0001)?strength:0;
+      }
+      function strongBass(values){
+        if(!valid(values))return false;
+        const low=(values[0]+values[1])/2;
+        const upper=(values[2]+values[3]+values[4]+values[5])/4;
+        return Math.max(values[0],values[1])>=8||low-upper>=8;
+      }
       const device=()=>read(()=>window.Spicetify.Platform.ConnectDevicesAPI.getActiveDevice());
       const unavailable='Эквалайзер недоступен в этой версии Spotify.';
       const elsewhere='Для настройки звука выбери этот компьютер в Spotify Connect.';
       const problem='Spotify не подтвердил изменения. Проверь настройки звука.';
+      const bassChanged='Настройки Spotify изменились. Проверь их и подтверди Bass Mode заново.';
       let view=null;
+      function studioContext(){
+        const item=trackInfo()||{},p=player(),uri=item.uri;
+        // The playing context, not whichever playlist page is currently open.
+        // Discard stale Player.data if its item is still the previous track.
+        const contexts=[p?.origin?._state,window.Spicetify?.Platform?.PlayerAPI?._state,p?.data];
+        const st=contexts.find(s=>s?.item?.uri===uri&&(s.context?.uri||s.context_uri||s.contextUri))||{};
+        const c=st.context||{};
+        return {trackUri:uri||'',trackTitle:item.name||item.metadata?.title||'',
+          playlistUri:c.uri||st.context_uri||st.contextUri||'',playlistTitle:c.name||c.metadata?.context_description||''};
+      }
+      function studioDevice(){
+        const d=device(),api=window.Spicetify?.Platform?.EqualizerAPI,native=nativeGains(api),key=d?.deviceId||d?.id;
+        return d?.isLocal===true&&typeof key==='string'&&key&&native?.resolvedDeviceId===key?{id:key,api,native}:null;
+      }
+      function studioEditorBusy(){
+        const d=view;
+        return !!d&&!d.error&&(d.busy||!!d.queue.size||d.switching!=null||d.bassChecking||
+          (!!d.native&&!d.confirmedValues));
+      }
+      const studioKey=id+':track-studio:v1',handoffKey=Symbol.for('drp-lyrics.track-studio-settlement.v1');
+      // A hot update calls the old disposer synchronously. Don't race its pending
+      // native write/restore or load its stale recovery journal into the new copy.
+      let pendingStudio=null;
+      const studio=createTrackStudio({getContext:studioContext,getDevice:studioDevice,busyEditor:studioEditorBusy,handoff:window[handoffKey]||null,
+        readStore:()=>localRead(studioKey),writeStore:json=>localWrite(studioKey,json),
+        editorBaseline:()=>{const d=view;return d&&!d.error&&d.edited&&d.originTrack===studioContext().trackUri&&d.original?.enabled&&d.deviceKey===studioDevice()?.id?d.original.values.slice():null;},
+        onGains:values=>{const d=view;if(d&&!d.error&&d.native&&d.deviceKey===studioDevice()?.id&&d.keys&&!studioEditorBusy()){
+          accept(d,{keys:d.keys,values:values.slice()});render(d);
+        }}
+      });
+      function disposeStudio(){
+        if(!pendingStudio){
+          const inherited=window[handoffKey];
+          pendingStudio=Promise.allSettled([inherited,studio.dispose()]).then(()=>{});
+          window[handoffKey]=pendingStudio;
+          pendingStudio.finally(()=>{if(window[handoffKey]===pendingStudio)delete window[handoffKey];});
+        }
+        return pendingStudio;
+      }
       function content(){
         const unit=uiLanguage==='ru'?'Гц':'Hz';
         const db=uiLanguage==='ru'?'дБ':'dB';
@@ -16261,7 +17322,17 @@ h3{font-size:15px;margin:19px 0 10px}
           '<div class="eq-faders"><div class="eq-graph" aria-hidden="true"><svg viewBox="0 0 600 240" preserveAspectRatio="none">'+
           '<defs><linearGradient id="eq-wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>'+
           '<path class="eq-fill" fill="url(#eq-wash)"/><path class="eq-curve" stroke="currentColor" fill="none" stroke-width="2.25" vector-effect="non-scaling-stroke"/></svg></div>'+bands+'</div></div>'+
+          '<p class="eq-warning" role="status" hidden>На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.</p>'+
+          '<section class="eq-bass-mode" aria-labelledby="drp-eq-bass-title">'+
+          '<div class="eq-bass-heading"><strong id="drp-eq-bass-title">Bass Mode</strong><p>Ослабляет средние и высокие, чтобы бас звучал заметнее. Регулятор громкости не меняется.</p></div>'+
+          '<label class="eq-bass-strength"><span>Интенсивность</span><output class="eq-bass-value" data-verbatim>100%</output>'+
+          '<input class="eq-bass-range" data-eq-strength type="range" min="0" max="100" step="1" value="100" aria-label="Интенсивность" aria-describedby="drp-eq-bass-note" disabled></label>'+
+          '<p class="eq-bass-note" id="drp-eq-bass-note">Настройки Bass Mode изменятся только после подтверждения.</p>'+
+          '<div class="eq-bass-actions"><button class="eq-bass-apply" type="button" aria-expanded="false" aria-controls="drp-eq-bass-confirm" disabled>Применить Bass Mode</button></div>'+
+          '<div class="eq-bass-confirm" id="drp-eq-bass-confirm" hidden><p>Перед применением снизь громкость вручную. Низкие частоты не поднимутся выше 0 дБ, но ранее ослабленные НЧ могут вернуться к 0 дБ.</p>'+
+          '<div class="eq-bass-confirm-actions"><button class="eq-bass-confirm-yes" type="button">Подтвердить</button><button class="eq-bass-confirm-no" type="button">Отмена</button></div></div></section>'+
           '<div class="eq-actions"><button class="eq-undo">Вернуть исходные</button><button class="eq-save">Сохранить как «Мой»</button></div></div>'+
+          '<div class="eq-track-studio"></div>'+
           '<div class="eq-fallback" hidden><button class="eq-settings">Настройки Spotify</button><button class="eq-retry">Повторить</button></div></div>';
       }
       function message(d,text){
@@ -16271,21 +17342,57 @@ h3{font-size:15px;margin:19px 0 10px}
         if(d.error)return;
         message(d,d.enabled?'Бас регулируют 60 и 150 Гц. Двойной щелчок сбрасывает полосу.':'Включи эквалайзер для настройки звука.');
       }
+      // Warning and active-mode indication are based only on native readback,
+      // never on a draft intensity or an optimistic write in flight.
+      function accept(d,state){
+        Object.assign(d,state);
+        d.confirmedValues=state.values.slice();
+      }
+      function renderBass(d,off){
+        const active=d.enabled?bassStrengthOf(d.confirmedValues):0;
+        const warning=d.enabled&&strongBass(d.confirmedValues);
+        const section=d.find('.eq-bass-mode');
+        section.classList.toggle('eq-bass-active',active>0);
+        section.style.setProperty('--eq-bass-intensity',String(active/100));
+        d.find('.eq-window').classList.toggle('eq-bass-warning',warning);
+        d.find('.eq-warning').hidden=!warning;
+        if(!d.bassInitial){
+          d.bassInitial=true;
+          const detected=bassStrengthOf(d.confirmedValues);
+          if(detected)d.bassStrength=detected;
+        }
+        const slider=d.find('.eq-bass-range');
+        slider.value=String(d.bassStrength);
+        slider.style.setProperty('--pos',d.bassStrength+'%');
+        slider.setAttribute('aria-valuetext',d.bassStrength+'%');
+        d.find('.eq-bass-value').textContent=d.bassStrength+'%';
+        const blocked=off||d.busy||!!d.queue.size;
+        if(d.bassPending&&(blocked||d.revision!==d.bassPending.revision||!same(d.confirmedValues,d.bassPending.from)))d.bassPending=null;
+        slider.disabled=blocked;
+        const apply=d.find('.eq-bass-apply');
+        apply.disabled=blocked||!!same(d.confirmedValues,bassProfile(d.bassStrength));
+        apply.setAttribute('aria-expanded',String(!!d.bassPending));
+        d.find('.eq-bass-confirm').hidden=!d.bassPending;
+        d.find('.eq-bass-confirm-yes').disabled=blocked||!d.bassPending;
+        d.find('.eq-bass-confirm-no').disabled=blocked||!d.bassPending;
+      }
       function render(d){
         if(view!==d||d.error||typeof d.enabled!=='boolean'||!d.values)return;
         // getFilters() may return Spotify's cached preset before the device has
         // reported its gains. Keep the baseline live until the first manual edit.
         if(!d.edited)d.original={enabled:d.enabled,values:d.values.slice()};
-        if(d.switching==null)clearTimeout(d.timeout);
+        if(d.switching==null&&!d.bassChecking)clearTimeout(d.timeout);
         // Dismiss immediately when idle; if an edit is in flight, finish only that
         // user-requested edit (including the power part of Undo) before detaching.
         if(d.closeAfterWrite&&!d.busy&&!d.queue.size&&d.switching==null&&d.restorePower==null){close();return;}
-        const off=!d.enabled||d.switching!=null||!!d.closeAfterWrite;
+        const studioBusy=studio.state().busy;
+        const off=!d.enabled||d.switching!=null||!!d.closeAfterWrite||d.bassChecking||studioBusy;
         const power=d.find('.eq-power');
-        power.disabled=!!d.closeAfterWrite||d.switching!=null||d.busy||!!d.queue.size;
+        power.disabled=studioBusy||!!d.closeAfterWrite||d.switching!=null||d.busy||!!d.queue.size||d.bassChecking;
         power.setAttribute('aria-checked',String(d.enabled));
         d.find('.eq-controls').hidden=false;
         d.find('.eq-window').classList.toggle('eq-off',off);
+        renderBass(d,off);
         const mine=same(d.values,d.saved);
         for(const btn of d.buttons){
           const key=btn.dataset.eqPreset;
@@ -16312,7 +17419,7 @@ h3{font-size:15px;margin:19px 0 10px}
         path+=' H600';
         d.find('.eq-curve').setAttribute('d',path);
         d.find('.eq-fill').setAttribute('d',path+' V240 H0 Z');
-        d.find('.eq-undo').disabled=!!d.closeAfterWrite||d.busy||d.switching!=null||
+        d.find('.eq-undo').disabled=studioBusy||!!d.closeAfterWrite||d.busy||d.switching!=null||d.bassChecking||
           (same(d.values,d.original.values)&&d.original.enabled===d.enabled);
         d.find('.eq-save').disabled=off||d.busy||!!d.queue.size||!!same(d.values,d.saved);
       }
@@ -16320,6 +17427,8 @@ h3{font-size:15px;margin:19px 0 10px}
         clearTimeout(d.timer);d.timer=0;clearTimeout(d.timeout);clearTimeout(d.writing);clearTimeout(d.refresh);
         for(const cancel of d.subs.splice(0))read(cancel);
         d.queue.clear();
+        d.bassPending=null;
+        d.bassChecking=false;
       }
       function fail(d,text){
         if(view!==d||d.error)return;
@@ -16374,12 +17483,12 @@ h3{font-size:15px;margin:19px 0 10px}
         clearTimeout(d.refresh);
         const revision=d.revision;
         d.refresh=setTimeout(async()=>{
-          if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
+          if(view!==d||d.busy||d.bassChecking||d.queue.size||d.revision!==revision||!checkDevice())return;
           try{
             const state=unpack(await deviceFilters(d));
-            if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
+            if(view!==d||d.busy||d.bassChecking||d.queue.size||d.revision!==revision||!checkDevice())return;
             if(!state){fail(d,unavailable);return;}
-            Object.assign(d,state);render(d);
+            accept(d,state);render(d);
           }catch{fail(d,unavailable);}
         },130);
       }
@@ -16404,12 +17513,13 @@ h3{font-size:15px;margin:19px 0 10px}
           if(typeof api.subscribeToPresetChange==='function'){
             trackSubscription(d,api.subscribeToPresetChange(preset=>{
               if(view!==d||d.error||d.busy||d.queue.size)return;
+              if(d.bassChecking){d.bassChanged=true;return;}
               const state=unpack(preset?.filters);
               // A live push during the initial read supersedes its older snapshot.
               // An immediate cached push on subscription does not.
               if(!d.values){if(reading&&state)pushed=state;return;}
               if(d.native){refreshNative(d);return;}
-              if(state){Object.assign(d,state);render(d);}
+              if(state){accept(d,state);render(d);}
             }));
           }
           reading=true;
@@ -16418,13 +17528,13 @@ h3{font-size:15px;margin:19px 0 10px}
           const state=(d.native?null:pushed)||unpack(fetched);
           if(view!==d||!checkDevice())return;
           if(!state){fail(d,unavailable);return;}
-          Object.assign(d,state);
+          accept(d,state);
           render(d);
         }catch{fail(d,unavailable);}
       }
       function power(d,wanted){
-        if(view!==d||!checkDevice()||d.switching!=null||d.busy||wanted===d.enabled)return;
-        d.edited=true;d.switching=wanted;
+        if(view!==d||studio.state().busy||!checkDevice()||d.switching!=null||d.busy||d.bassChecking||wanted===d.enabled)return;
+        d.bassPending=null;d.edited=true;d.switching=wanted;
         d.timeout=setTimeout(()=>fail(d,problem),4000);
         render(d);
         try{Promise.resolve(d.api.setEnabledState(wanted)).catch(()=>fail(d,problem));}
@@ -16456,7 +17566,7 @@ h3{font-size:15px;margin:19px 0 10px}
             if(!state){fail(d,problem);return;}
             if(!d.queue.size){
               if(!state.values.every((v,i)=>Math.abs(v-d.values[i])<.00001))message(d,problem);
-              Object.assign(d,state);
+              accept(d,state);
             }
           }
           clearTimeout(d.writing);d.busy=false;
@@ -16468,8 +17578,8 @@ h3{font-size:15px;margin:19px 0 10px}
         }catch{fail(d,problem);}
       }
       function adjust(d,changes,immediate=false,restore=false){
-        if(view!==d||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||!d.values)return;
-        d.revision++;d.edited=true;d.restorePower=restore?d.original.enabled:null;
+        if(view!==d||studio.state().busy||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||d.bassChecking||!d.values)return;
+        d.bassPending=null;d.revision++;d.edited=true;d.restorePower=restore?d.original.enabled:null;
         for(const [i,n] of changes){
           const gain=clamp(n,-12,12);
           if(!Number.isFinite(gain)||near(gain,d.values[i]))continue;
@@ -16481,6 +17591,44 @@ h3{font-size:15px;margin:19px 0 10px}
         if(immediate)flush(d);
         else if(!d.timer)d.timer=setTimeout(()=>{d.timer=0;flush(d);},75);
       }
+      function requestBass(d){
+        if(view!==d||studio.state().busy||!checkDevice()||!d.enabled||d.switching!=null||d.closeAfterWrite||d.busy||d.bassChecking||d.queue.size||!valid(d.confirmedValues))return;
+        const target=bassProfile(d.bassStrength);
+        if(same(target,d.confirmedValues))return;
+        if(d.bassPending){d.bassPending=null;render(d);return;}
+        d.bassPending={target,from:d.confirmedValues.slice(),keys:d.keys.slice(),revision:d.revision};
+        render(d);
+        d.find('.eq-bass-confirm-yes').focus?.({preventScroll:true});
+      }
+      async function confirmBass(d){
+        const pending=d.bassPending;
+        if(!pending||view!==d||!checkDevice()||!d.enabled||d.switching!=null||d.closeAfterWrite||d.busy||d.bassChecking||d.queue.size)return;
+        d.bassPending=null;
+        d.bassChecking=true;d.bassChanged=false;
+        render(d);
+        d.timeout=setTimeout(()=>fail(d,problem),5000);
+        try{
+          // Refresh immediately before writing. A different native preset must not
+          // silently turn an old relative-gain confirmation into a new one.
+          const state=unpack(await deviceFilters(d));
+          if(view!==d||!checkDevice())return;
+          clearTimeout(d.timeout);
+          d.bassChecking=false;
+          if(!state){fail(d,problem);return;}
+          const unchanged=d.enabled&&d.switching==null&&!d.busy&&!d.queue.size&&!d.bassChanged&&
+            d.revision===pending.revision&&same(state.values,pending.from)&&
+            state.keys.every((key,i)=>key===pending.keys[i]);
+          accept(d,state);
+          render(d);
+          if(!unchanged){message(d,bassChanged);return;}
+          // For older builds that only support individual setters, all reductions
+          // (largest cuts first) occur before recovering any previously cut bands.
+          // Modern builds still receive one checked, device-scoped native batch.
+          const changes=[...pending.target.entries()].sort((a,b)=>
+            (a[1]-state.values[a[0]])-(b[1]-state.values[b[0]]));
+          adjust(d,changes,true);
+        }catch{fail(d,problem);}
+      }
       function close(focus=true){
         const d=view;
         if(!d)return;
@@ -16490,6 +17638,7 @@ h3{font-size:15px;margin:19px 0 10px}
           return;
         }
         view=null;
+        d.studioUI?.();d.studioRender?.();
         disconnect(d);
         if(d.layer.open)d.layer.close?.();
         d.layer.remove();
@@ -16500,7 +17649,7 @@ h3{font-size:15px;margin:19px 0 10px}
         e.stopImmediatePropagation();
         if(e.key==='Escape'){e.preventDefault();if(!e.repeat)close();return;}
         if(e.key!=='Tab')return;
-        const tabs=[...view.layer.querySelectorAll('button:enabled,input:enabled')].filter(el=>el.getClientRects().length);
+        const tabs=[...view.layer.querySelectorAll('button:enabled,input:enabled,select:enabled')].filter(el=>el.getClientRects().length);
         const i=tabs.indexOf(root.activeElement);
         if(i===-1||i===(e.shiftKey?0:tabs.length-1)){
           e.preventDefault();(e.shiftKey?tabs.at(-1):tabs[0])?.focus();
@@ -16514,9 +17663,13 @@ h3{font-size:15px;margin:19px 0 10px}
         layer.setAttribute('aria-modal','true');layer.innerHTML=content();
         const find=s=>layer.querySelector(s),list=s=>Array.from(layer.querySelectorAll(s));
         const saved=read(()=>JSON.parse(localRead(storeKey)));
-        const d=view={layer,find,inputs:list('[data-eq-band]'),outputs:list('output'),buttons:list('[data-eq-preset]'),
-          saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false};
+        const d=view={layer,find,inputs:list('[data-eq-band]'),outputs:list('.eq-band output'),buttons:list('[data-eq-preset]'),
+          saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false,
+          bassStrength:100,bassInitial:false,bassPending:null,bassChecking:false,bassChanged:false};
         d.revision=0;d.native=nativeGains(d.api);
+        d.originTrack=studioContext().trackUri;
+        d.studioUI=mountTrackStudioUI(find('.eq-track-studio'),studio);
+        d.studioRender=studio.subscribe(()=>{if(view===d&&d.keys&&d.confirmedValues)render(d);});
         find('.eq-power').onclick=()=>{if(d.queue.size)flush(d);else power(d,!d.enabled);};
         for(const [i,input] of d.inputs.entries()){
           input.oninput=()=>adjust(d,[[i,Number(input.value)]]);
@@ -16527,6 +17680,21 @@ h3{font-size:15px;margin:19px 0 10px}
           const key=button.dataset.eqPreset;
           const values=key==='mine'?d.saved:presets[key][1];
           if(values)adjust(d,values.entries(),true);
+        };
+        const bassSlider=find('.eq-bass-range');
+        const changeStrength=()=>{
+          if(view!==d||!checkDevice()||bassSlider.disabled)return;
+          const n=Number(bassSlider.value);
+          if(!Number.isFinite(n))return;
+          d.bassStrength=Math.round(clamp(n,0,100));d.bassPending=null;
+          render(d);
+        };
+        bassSlider.oninput=changeStrength;
+        bassSlider.onchange=changeStrength;
+        find('.eq-bass-apply').onclick=()=>requestBass(d);
+        find('.eq-bass-confirm-yes').onclick=()=>confirmBass(d);
+        find('.eq-bass-confirm-no').onclick=()=>{
+          d.bassPending=null;render(d);find('.eq-bass-apply').focus?.({preventScroll:true});
         };
         find('.eq-undo').onclick=()=>adjust(d,d.original.values.entries(),true,true);
         find('.eq-save').onclick=()=>{
@@ -16555,7 +17723,954 @@ h3{font-size:15px;margin:19px 0 10px}
         else trigger.removeAttribute('aria-keyshortcuts');
       }
       trigger.onclick=open;
-      return {open,close,keys,checkDevice,hint:menuHint,get opened(){return !!view;}};
+      return {open,close,keys,checkDevice,trackStudioSync:()=>studio.sync(),trackStudioDispose:disposeStudio,hint:menuHint,get opened(){return !!view;}};
+    })();
+    // Remix Lab processes ONLY a File explicitly selected by the user. It never
+    // reads a Spotify stream, audio element, track URL, media device or network.
+    // Both preview and WAV export use the same local-buffer Web Audio graph.
+    const remixLabEngine=(()=>{
+      const RATE=44100, MB=1024*1024, FADE=.03;
+      const limits=Object.freeze({
+        fileBytes:64*MB,sourceSeconds:480,decodedBytes:180*MB,
+        exportSeconds:480,exportBytes:192*MB
+      });
+      const bounds=Object.freeze({
+        rate:[.65,1.5],reverb:[0,1],reverbSeconds:[.2,5],
+        delay:[0,1],delayMs:[80,800],feedback:[0,.55],
+        lowpassHz:[400,20000],highpassHz:[20,1600],wet:[0,1],output:[0,.8]
+      });
+      const defaults=Object.freeze({
+        rate:1,reverb:0,reverbSeconds:2.2,delay:0,delayMs:280,feedback:.25,
+        lowpassHz:20000,highpassHz:20,wet:.35,output:.55
+      });
+      const finite=n=>typeof n==='number'&&Number.isFinite(n);
+      const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+      const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+      function normalizeSettings(partial={},base=defaults){
+        const result={};
+        for(const [key,[lo,hi]] of Object.entries(bounds)){
+          const previous=base&&finite(base[key])?base[key]:defaults[key];
+          const requested=partial&&finite(partial[key])?partial[key]:previous;
+          result[key]=clamp(requested,lo,hi);
+        }
+        return result;
+      }
+      const presets=Object.freeze({
+        clean:defaults,
+        slowed:Object.freeze(normalizeSettings({rate:.78,reverb:.64,reverbSeconds:2.8,delay:.14,delayMs:350,feedback:.27,wet:.52,lowpassHz:12500})),
+        spedup:Object.freeze(normalizeSettings({rate:1.28,reverb:.17,reverbSeconds:.85,wet:.25})),
+        space:Object.freeze(normalizeSettings({rate:.95,reverb:.88,reverbSeconds:4.2,delay:.26,delayMs:410,feedback:.35,wet:.72,lowpassHz:14500})),
+        echo:Object.freeze(normalizeSettings({delay:.9,delayMs:420,feedback:.44,reverb:.14,reverbSeconds:1.6,wet:.72})),
+        dark:Object.freeze(normalizeSettings({rate:.92,lowpassHz:1750,highpassHz:38,reverb:.35,reverbSeconds:1.5,wet:.42}))
+      });
+      const AudioCtor=()=>globalThis.AudioContext||globalThis.webkitAudioContext;
+      const OfflineCtor=()=>globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
+      function fault(code){
+        const e=new Error(code);e.code=code;return e;
+      }
+      const asFault=(e,code)=>e&&typeof e.code==='string'?e:fault(code);
+      function validFile(file){
+        // No URL/ArrayBuffer/MediaStream import surface. A file chooser hands us
+        // a local File; decode never uses a network request or an active player.
+        if(typeof File==='undefined'||!(file instanceof File)||!finite(file.size)||file.size<=0)throw fault('invalidFile');
+        if(file.size>limits.fileBytes)throw fault('fileTooLarge');
+        const mime=String(file.type||'').toLowerCase();
+        const extension=/\.(wav|wave|mp3|m4a|aac|ogg|oga|opus|flac|aif|aiff|webm|mp4)$/i.test(file.name);
+        if(!(mime.startsWith('audio/')||((!mime||mime==='application/octet-stream')&&extension)))throw fault('unsupportedFile');
+      }
+      // Inspect container duration before decode to avoid allocating unexpectedly
+      // long compressed audio. The disposable element never plays; its only src
+      // is a temporary object URL for the local File, revoked on every path.
+      function probe(file){
+        let cancel=()=>{};
+        const promise=new Promise((resolve,reject)=>{
+          if(typeof document==='undefined'||!globalThis.URL?.createObjectURL){reject(fault('unsupportedBrowser'));return;}
+          let el,url,timer,done=false;
+          const finish=(error,duration)=>{
+            if(done)return;done=true;clearTimeout(timer);
+            if(el){
+              el.removeEventListener('loadedmetadata',loaded);
+              el.removeEventListener('error',failed);
+              try{el.removeAttribute('src');el.load();}catch{}
+            }
+            if(url)URL.revokeObjectURL(url);
+            if(error)reject(error);else resolve(duration);
+          };
+          const loaded=()=>{
+            const n=el.duration;
+            if(!finite(n)||n<=0)finish(fault('unsupportedFile'));
+            else if(n>limits.sourceSeconds+.001)finish(fault('sourceTooLong'));
+            else finish(null,n);
+          };
+          const failed=()=>finish(fault('unsupportedFile'));
+          cancel=()=>finish(fault('cancelled'));
+          try{
+            el=document.createElement('audio');
+            el.preload='metadata';el.muted=true;
+            el.addEventListener('loadedmetadata',loaded);
+            el.addEventListener('error',failed);
+            url=URL.createObjectURL(file);
+            timer=setTimeout(()=>finish(fault('unsupportedFile')),12000);
+            el.src=url;el.load();
+          }catch{finish(fault('unsupportedFile'));}
+        });
+        return {promise,cancel:()=>cancel()};
+      }
+      // Deterministic, decaying artificial noise for an impulse response, not a
+      // recorded sample or a composition. Separate PRNG state for each channel.
+      function impulse(context,seconds){
+        const length=Math.max(1,Math.ceil(seconds*context.sampleRate));
+        const buffer=context.createBuffer(2,length,context.sampleRate);
+        for(let ch=0;ch<2;ch++){
+          const data=buffer.getChannelData(ch);
+          let seed=(0x65a55a1b+Math.imul(ch+1,0x1f123bb5))|0;
+          for(let i=0;i<length;i++){
+            seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+            const x=(seed>>>0)/2147483648-1,t=i/length;
+            data[i]=x*Math.pow(1-t,2.7)*Math.exp(-2.2*t);
+          }
+        }
+        return buffer;
+      }
+      let shape;
+      function clipCurve(){
+        if(shape)return shape;
+        shape=new Float32Array(4097);
+        for(let i=0;i<shape.length;i++){
+          const x=2*i/(shape.length-1)-1,a=Math.abs(x);
+          const t=clamp((a-.75)/.25,0,1);
+          const y=a<=.75?a:.75+.25*(t+t*t-t*t*t);
+          shape[i]=Math.sign(x)*y;
+        }
+        return shape;
+      }
+      function tailSeconds(s){
+        const reverb=s.reverb*s.wet>0?s.reverbSeconds:0;
+        const repeats=s.feedback>0?Math.ceil(Math.log(.001)/Math.log(s.feedback))+1:1;
+        const delay=s.delay*s.wet>0?s.delayMs*.001*repeats:0;
+        return Math.min(10,Math.max(reverb,delay));
+      }
+      function ramp(param,value,context,time=FADE){
+        const now=context.currentTime;
+        if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(now);
+        else{const current=param.value;param.cancelScheduledValues(now);param.setValueAtTime(current,now);}
+        param.linearRampToValueAtTime(value,now+time);
+      }
+      // Parallel dry/reverb/echo. The reverb send and bounded feedback are
+      // separate. Final soft shaper bounds instantaneous sample amplitude, then
+      // a local master <=0.8; this is not an SPL or headphone safety guarantee.
+      function graph(context,settings,offline=false){
+        const nodes=[];
+        const keep=n=>(nodes.push(n),n);
+        const input=keep(context.createGain()),high=keep(context.createBiquadFilter()),low=keep(context.createBiquadFilter());
+        const dry=keep(context.createGain()),reverbSend=keep(context.createGain()),conv=keep(context.createConvolver());
+        const reverbed=keep(context.createGain()),delayed=keep(context.createGain()),delay=keep(context.createDelay(1));
+        const delaySend=keep(context.createGain()),feedback=keep(context.createGain()),echoFilter=keep(context.createBiquadFilter());
+        const bus=keep(context.createGain()),comp=keep(context.createDynamicsCompressor());
+        const shaper=keep(context.createWaveShaper()),master=keep(context.createGain());
+        high.type='highpass';low.type='lowpass';echoFilter.type='lowpass';
+        high.Q.value=.707;low.Q.value=.707;echoFilter.Q.value=.707;echoFilter.frequency.value=6000;
+        conv.normalize=true;shaper.curve=clipCurve();shaper.oversample='none';
+        comp.threshold.value=-9;comp.knee.value=5;comp.ratio.value=8;
+        comp.attack.value=.004;comp.release.value=.10;
+        input.connect(high);high.connect(low);
+        low.connect(dry);dry.connect(bus);
+        low.connect(reverbSend);reverbSend.connect(conv);conv.connect(reverbed);reverbed.connect(bus);
+        low.connect(delaySend);delaySend.connect(delay);delay.connect(delayed);delayed.connect(bus);
+        delay.connect(echoFilter);echoFilter.connect(feedback);feedback.connect(delay);
+        bus.connect(comp);comp.connect(shaper);shaper.connect(master);master.connect(context.destination);
+        let irDuration=0,dead=false;
+        const set=(p,v,initial)=>{if(initial)p.value=v;else ramp(p,v,context);};
+        function tune(s,initial=false){
+          if(dead)return;
+          const r=s.reverb*s.wet,d=s.delay*s.wet;
+          const maxWet=Math.max(r,d);
+          set(high.frequency,s.highpassHz,initial);set(low.frequency,Math.min(s.lowpassHz,context.sampleRate*.48),initial);
+          set(dry.gain,1-maxWet*.52,initial);
+          set(reverbSend.gain,r>0?1:0,initial);
+          if(r>0&&Math.abs(irDuration-s.reverbSeconds)>.009){
+            // Recreate only when the time control changes; the bounded, local
+            // synthetic IR is independent of the loaded audio file.
+            conv.buffer=impulse(context,s.reverbSeconds);irDuration=s.reverbSeconds;
+          }
+          set(reverbed.gain,r*.63,initial);
+          set(delaySend.gain,d>0?1:0,initial);
+          set(delay.delayTime,s.delayMs*.001,initial);
+          set(feedback.gain,s.feedback,initial);
+          set(delayed.gain,d*.6*(1-s.feedback),initial);
+          if(initial){
+            master.gain.setValueAtTime(0,context.currentTime);
+            master.gain.linearRampToValueAtTime(s.output,context.currentTime+FADE);
+          }else ramp(master.gain,s.output,context);
+        }
+        function destroy(){
+          if(dead)return;dead=true;
+          for(const node of nodes)try{node.disconnect();}catch{}
+          try{conv.buffer=null;}catch{}
+        }
+        try{tune(settings,true);}
+        catch(e){destroy();throw e;}
+        return {input,master,tune,destroy,offline};
+      }
+      function wav(buffer){
+        const channels=buffer.numberOfChannels,frames=buffer.length,rate=buffer.sampleRate;
+        const bytes=frames*channels*2;
+        if(channels<1||channels>2||bytes>limits.exportBytes||bytes>0xffffffff-36)throw fault('exportTooLong');
+        const out=new ArrayBuffer(44+bytes),dv=new DataView(out);
+        const chars=(offset,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(offset+i,s.charCodeAt(i));};
+        chars(0,'RIFF');dv.setUint32(4,36+bytes,true);chars(8,'WAVE');
+        chars(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);
+        dv.setUint16(22,channels,true);dv.setUint32(24,rate,true);
+        dv.setUint32(28,rate*channels*2,true);dv.setUint16(32,channels*2,true);dv.setUint16(34,16,true);
+        chars(36,'data');dv.setUint32(40,bytes,true);
+        const data=Array.from({length:channels},(_,i)=>buffer.getChannelData(i));
+        for(let i=0,offset=44;i<frames;i++)for(let ch=0;ch<channels;ch++,offset+=2){
+          const n=data[ch][i],s=finite(n)?clamp(n,-1,1):0;
+          dv.setInt16(offset,Math.round(s*(s<0?32768:32767)),true);
+        }
+        return new Blob([out],{type:'audio/wav'});
+      }
+      // Single AAC-LC track in an MPEG-4 audio container. Input: the offline-rendered
+      // local file only. All metadata is user-controlled text, never an asset URL.
+      const textMeta=s=>[...String(s??'').normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()].slice(0,100).join('');
+      const mp4Config={codec:'mp4a.40.2',sampleRate:RATE,numberOfChannels:2,bitrate:192000,aac:{format:'aac'}};
+      async function localM4aSupported(){
+        try{return typeof globalThis.AudioData==='function'&&typeof globalThis.AudioEncoder==='function'&&
+          (await AudioEncoder.isConfigSupported(mp4Config))?.supported===true;}catch{return false;}
+      }
+      function m4aBlob(packets,description,encFrames,firstTimestamp,title,artist){
+        const U=n=>Uint8Array.of(n>>>24,n>>>16,n>>>8,n),H=n=>Uint8Array.of(n>>>8,n),Z=n=>new Uint8Array(n);
+        const four=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+        const cat=(...a)=>{const b=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let k=0;for(const x of a){b.set(x,k);k+=x.length;}return b;};
+        const box=(s,...a)=>cat(U(8+a.reduce((n,x)=>n+x.length,0)),four(s),...a);
+        const full=(s,flags,...a)=>box(s,U(flags),...a);
+        const matrix=cat(U(65536),Z(12),U(65536),Z(12),U(0x40000000));
+        const bytes=packets.reduce((n,x)=>n+x.length,0),n=packets.length,mediaFrames=n*1024;
+        const skip=Math.min(Math.max(0,mediaFrames-encFrames),Math.max(0,Math.round(-firstTimestamp*RATE/1e6)));
+        const duration=Math.min(encFrames,mediaFrames-skip);
+        if(!n||duration<=0||Math.abs(encFrames-duration)>3072)throw fault('localEncodeFailed');
+        const ftyp=box('ftyp',four('M4A '),U(0),four('M4A isommp42'));
+        const mvhd=full('mvhd',0,Z(8),U(RATE),U(duration),U(65536),H(256),Z(10),matrix,Z(24),U(2));
+        const tkhd=full('tkhd',7,Z(8),U(1),Z(4),U(duration),Z(8),Z(4),H(256),Z(2),matrix,Z(8));
+        const mdhd=full('mdhd',0,Z(8),U(RATE),U(mediaFrames),H(0x55c4),Z(2));
+        const hdlr=type=>full('hdlr',0,Z(4),four(type),Z(12),four(type==='soun'?'DRP Audio\0':'DRP Tags\0'));
+        const descriptor=(tag,...parts)=>{const body=cat(...parts);if(body.length>127)throw fault('localEncodeFailed');return cat(Uint8Array.of(tag,body.length),body);};
+        const es=descriptor(3,H(1),Z(1),descriptor(4,Uint8Array.of(0x40,0x15,0,0x40,0),U(320000),U(192000),descriptor(5,description)),descriptor(6,Uint8Array.of(2)));
+        const mp4a=box('mp4a',Z(6),H(1),Z(8),H(2),H(16),Z(4),U(RATE*65536),full('esds',0,es));
+        const stsd=full('stsd',0,U(1),mp4a);
+        const stts=full('stts',0,U(1),U(n),U(1024)),stsc=full('stsc',0,U(1),U(1),U(n),U(1));
+        const sizes=Z(n*4),dv=new DataView(sizes.buffer);packets.forEach((v,i)=>dv.setUint32(4*i,v.length));
+        const stsz=full('stsz',0,U(0),U(n),sizes),stco=full('stco',0,U(1),U(ftyp.length+8));
+        const stbl=box('stbl',stsd,stts,stsc,stsz,stco);
+        const minf=box('minf',full('smhd',0,Z(4)),box('dinf',full('dref',0,U(1),full('url ',1))),stbl);
+        const edts=box('edts',full('elst',0,U(1),U(duration),U(skip),H(1),H(0)));
+        const trak=box('trak',tkhd,edts,box('mdia',mdhd,hdlr('soun'),minf));
+        const tag=(type,value)=>box(type,box('data',U(1),U(0),new TextEncoder().encode(value)));
+        const ilst=box('ilst',tag('\xa9nam',title),...(artist?[tag('\xa9ART',artist)]:[]),tag('\xa9alb','DRP Remixes'));
+        const udta=box('udta',full('meta',0,hdlr('mdir'),ilst));
+        return new Blob([ftyp,U(bytes+8),four('mdat'),...packets,box('moov',mvhd,trak,udta)],{type:'audio/mp4'});
+      }
+      async function localM4a(buffer,meta,verify){
+        const title=textMeta(meta?.title),artist=textMeta(meta?.artist);
+        if(!title)throw fault('localTitleMissing');
+        if(!await localM4aSupported())throw fault('localCodecMissing');
+        verify();
+        if(buffer.sampleRate!==RATE)throw fault('localEncodeFailed');
+        const packets=[],L=buffer.getChannelData(0),R=buffer.getChannelData(Math.min(1,buffer.numberOfChannels-1));
+        let err,description=null,first=0,bytes=0;
+        const encoder=new AudioEncoder({output:(c,m)=>{
+          try{
+            if(!packets.length)first=c.timestamp;
+            const desc=m?.decoderConfig?.description;
+            if(desc){const typed=ArrayBuffer.isView(desc)?new Uint8Array(desc.buffer,desc.byteOffset,desc.byteLength):new Uint8Array(desc);if(typed.length<2||typed.length>64)throw fault('localEncodeFailed');description=typed.slice();}
+            if(!c.byteLength||c.byteLength>131072||(bytes+=c.byteLength)>limits.exportBytes||packets.length>22000)throw fault('localEncodeFailed');
+            const p=new Uint8Array(c.byteLength);c.copyTo(p);packets.push(p);
+          }catch(e){err=e;}
+        },error:e=>{err=e;}});
+        let timer;
+        try{
+          encoder.configure(mp4Config);const cap=4096,check=()=>{verify();if(err)throw fault('localEncodeFailed');};
+          for(let pos=0;pos<L.length;pos+=cap){
+            check();const len=Math.min(cap,L.length-pos),data=new Float32Array(2*len);
+            data.set(L.subarray(pos,pos+len));data.set(R.subarray(pos,pos+len),len);
+            const block=new AudioData({format:'f32-planar',sampleRate:RATE,numberOfFrames:len,numberOfChannels:2,timestamp:Math.round(pos*1e6/RATE),data});
+            try{encoder.encode(block);}finally{block.close();}
+            const until=Date.now()+15000;
+            while(encoder.encodeQueueSize>=12){check();if(Date.now()>until)throw fault('localEncodeFailed');await new Promise(r=>setTimeout(r,4));}
+          }
+          await Promise.race([encoder.flush(),new Promise((_,j)=>{timer=setTimeout(()=>j(fault('localEncodeFailed')),20000);})]);check();
+          // AAC-LC, 44100 Hz, stereo, 1024 PCM samples/access unit.
+          description=description||Uint8Array.of(0x12,0x10);
+          if(description[0]!==0x12||(description[1]&0xfc)!==0x10)throw fault('localEncodeFailed');
+          return m4aBlob(packets,description,L.length,first,title,artist);
+        }catch(e){if(e?.code==='cancelled')throw e;throw fault('localEncodeFailed');}
+        finally{clearTimeout(timer);try{if(encoder.state!=='closed')encoder.close();}catch{}}
+      }
+      function create({onChange,canPlay}={}){
+        let settings=normalizeSettings(),buffer=null,fileName='',stage='empty',error=null;
+        let trimStart=0,trimEnd=0,position=0,anchorTime=0,anchorPos=0;
+        let generation=0,transport=0,pendingProbe=null,ctx=null,current=null,tailTimer=0;
+        let exporting=false,starting=false,disposed=false,offlineJob=null;
+        const retiring=new Set(),waveforms=new Map();
+        const duration=()=>buffer?.duration||0;
+        const allowed=()=>{try{return typeof canPlay!=='function'||canPlay()===true;}catch{return false;}};
+        function nowPosition(){
+          if(stage==='playing'&&current?.source&&ctx){
+            return clamp(anchorPos+Math.max(0,ctx.currentTime-anchorTime)*settings.rate,trimStart,trimEnd);
+          }
+          return clamp(position,trimStart,trimEnd);
+        }
+        function getState(){
+          return {
+            status:disposed?'disposed':exporting?'exporting':stage,
+            fileName,duration:duration(),position:nowPosition(),trimStart,trimEnd,
+            playing:stage==='playing',starting,settings:{...settings},error,exporting
+          };
+        }
+        function emit(){if(typeof onChange==='function')try{onChange(getState());}catch{}}
+        function guard(requireBuffer=false){
+          if(disposed)throw fault('disposed');
+          if(requireBuffer&&!buffer)throw fault('empty');
+          if(stage==='loading'||exporting)throw fault('busy');
+        }
+        function assertGeneration(token){if(disposed||generation!==token)throw fault('cancelled');}
+        function clearTail(){clearTimeout(tailTimer);tailTimer=0;}
+        function clearRetiring(){
+          for(const r of retiring){
+            clearTimeout(r.timer);r.graph.destroy();try{r.source?.disconnect();}catch{}
+          }
+          retiring.clear();
+        }
+        function retire(fade=true){
+          clearTail();
+          const p=current;current=null;
+          if(!p)return;
+          if(p.source)p.source.onended=null;
+          if(fade&&ctx?.state==='running'){
+            try{
+              ramp(p.graph.master.gain,0,ctx);
+              p.source?.stop(ctx.currentTime+FADE);
+              p.timer=setTimeout(()=>{
+                p.graph.destroy();try{p.source?.disconnect();}catch{}
+                retiring.delete(p);
+              },Math.ceil((FADE+.04)*1000));
+              retiring.add(p);return;
+            }catch{}
+          }
+          try{p.source?.stop();}catch{}
+          try{p.source?.disconnect();}catch{}
+          p.graph.destroy();
+        }
+        function pauseInternal(fade=true){
+          ++transport;starting=false;
+          if(stage==='playing'){position=nowPosition();stage='paused';}
+          retire(fade);
+          return getState();
+        }
+        function finishPlayback(expected){
+          if(current!==expected||disposed)return;
+          position=trimEnd;stage='paused';
+          retire(true);emit();
+        }
+        function startLive(at){
+          if(!allowed())throw fault('playBlocked');
+          if(!ctx||ctx.state!=='running')throw fault('playFailed');
+          clearRetiring();retire(false);
+          let g,source;
+          try{
+            g=graph(ctx,settings);
+            source=ctx.createBufferSource();source.buffer=buffer;
+            source.playbackRate.setValueAtTime(settings.rate,ctx.currentTime);
+            source.connect(g.input);
+            const running={graph:g,source,timer:0};
+            current=running;
+            position=anchorPos=clamp(at,trimStart,Math.max(trimStart,trimEnd-.000001));
+            anchorTime=ctx.currentTime;
+            source.onended=()=>{
+              if(disposed||current!==running)return;
+              // Natural end may finish a short effect tail from an explicit Play.
+              // Pause/stop/dispose clear this timer and silence the graph.
+              try{source.disconnect();}catch{}
+              running.source=null;position=trimEnd;
+              const tail=tailSeconds(settings);
+              if(tail>.01)tailTimer=setTimeout(()=>finishPlayback(running),tail*1000);
+              else finishPlayback(running);
+            };
+            // Recheck the UI's playback permission immediately before audio starts,
+            // including after the asynchronous AudioContext.resume boundary.
+            if(!allowed())throw fault('playBlocked');
+            source.start(0,position,trimEnd-position);
+            stage='playing';error=null;
+          }catch(e){
+            if(source){source.onended=null;try{source.stop();}catch{}try{source.disconnect();}catch{}}
+            g?.destroy();current=null;
+            if(stage==='playing')stage='paused';
+            throw asFault(e,'playFailed');
+          }
+        }
+        async function loadFile(file){
+          if(disposed)throw fault('disposed');
+          if(exporting)throw fault('busy');
+          validFile(file);
+          if(!OfflineCtor())throw fault('unsupportedBrowser');
+          const token=++generation;
+          pendingProbe?.cancel();pendingProbe=null;
+          pauseInternal(false);clearRetiring();
+          buffer=null;waveforms.clear();fileName=String(file.name||'').slice(0,260);
+          trimStart=trimEnd=position=0;error=null;stage='loading';emit();
+          try{
+            const check=probe(file);pendingProbe=check;
+            await check.promise;assertGeneration(token);
+            if(pendingProbe===check)pendingProbe=null;
+            // ArrayBuffer comes solely from the current local File.
+            let bytes=await file.arrayBuffer();assertGeneration(token);
+            const decoder=new (OfflineCtor())(1,1,RATE);
+            let decoded=await decoder.decodeAudioData(bytes);
+            bytes=null;assertGeneration(token);
+            if(!decoded||!finite(decoded.duration)||decoded.duration<=0)throw fault('decodeFailed');
+            if(decoded.duration>limits.sourceSeconds+.001)throw fault('sourceTooLong');
+            if(decoded.numberOfChannels<1||decoded.numberOfChannels>2||
+              decoded.length*decoded.numberOfChannels*4>limits.decodedBytes)throw fault('decodedTooLarge');
+            buffer=decoded;decoded=null;
+            trimEnd=duration();trimStart=position=0;
+            stage='ready';emit();return getState();
+          }catch(e){
+            const err=asFault(e,'decodeFailed');
+            // A superseded or disposed import never overwrites newer state.
+            if(disposed||generation!==token)throw fault('cancelled');
+            pendingProbe=null;buffer=null;waveforms.clear();trimStart=trimEnd=position=0;
+            error=err.code;stage='error';emit();throw err;
+          }
+        }
+        async function play(){
+          guard(true);
+          if(stage==='playing')return getState();
+          if(starting)throw fault('busy');
+          if(!allowed())throw fault('playBlocked');
+          const C=AudioCtor();if(!C)throw fault('unsupportedBrowser');
+          const token=++transport;
+          starting=true;error=null;emit();
+          try{
+            if(!ctx||ctx.state==='closed')ctx=new C();
+            if(ctx.state!=='running')await ctx.resume();
+            if(disposed||token!==transport)throw fault('cancelled');
+            if(!allowed())throw fault('playBlocked');
+            const at=position>=trimEnd-.000001?trimStart:position;
+            startLive(at);
+            starting=false;emit();return getState();
+          }catch(e){
+            if(disposed||token!==transport)throw fault('cancelled');
+            starting=false;error=asFault(e,'playFailed').code;emit();
+            throw fault(error);
+          }
+        }
+        function pause(){
+          if(disposed)return getState();
+          pauseInternal(true);emit();return getState();
+        }
+        function stop(){
+          if(disposed)return getState();
+          pauseInternal(true);position=trimStart;
+          if(buffer&&!exporting)stage='ready';
+          emit();return getState();
+        }
+        function restartAt(at){
+          const wasPlaying=stage==='playing';
+          pauseInternal(false);position=at;
+          if(wasPlaying&&at<trimEnd-.000001){
+            try{startLive(at);}
+            catch(e){error=asFault(e,'playFailed').code;stage='paused';emit();throw fault(error);}
+          }
+          emit();return getState();
+        }
+        function seek(seconds){
+          guard(true);
+          if(!finite(seconds))throw fault('invalidTrim');
+          return restartAt(clamp(seconds,trimStart,trimEnd));
+        }
+        function setTrim(start,end){
+          guard(true);
+          if(!finite(start)||!finite(end))throw fault('invalidTrim');
+          const lo=clamp(start,0,duration()),hi=clamp(end,0,duration());
+          if(hi-lo<Math.min(.05,duration())-.000001)throw fault('invalidTrim');
+          const at=clamp(nowPosition(),lo,hi);
+          trimStart=lo;trimEnd=hi;
+          return restartAt(at);
+        }
+        function setSettings(partial){
+          guard();
+          const at=nowPosition(),next=normalizeSettings(partial,settings);
+          if(stage==='playing'&&current){
+            // Keep the content-time clock exact even when the linked-pitch
+            // playback rate changes during a preview.
+            if(current.source&&ctx){
+              anchorPos=at;anchorTime=ctx.currentTime;
+              current.source.playbackRate.setValueAtTime(next.rate,ctx.currentTime);
+            }
+            current.graph.tune(next);
+          }
+          settings=next;emit();return getState();
+        }
+        function applyPreset(id){
+          if(typeof id!=='string'||!own(presets,id))return getState();
+          // Keep the user's local output cap when exploring presets.
+          return setSettings({...presets[id],output:settings.output});
+        }
+        function getWaveform(bins=160){
+          if(!buffer||disposed)return [];
+          bins=finite(bins)?Math.round(clamp(bins,16,1024)):160;
+          if(waveforms.has(bins))return waveforms.get(bins).slice();
+          const result=new Array(bins).fill(0);
+          const data=Array.from({length:buffer.numberOfChannels},(_,ch)=>buffer.getChannelData(ch));
+          for(let b=0;b<bins;b++){
+            const a=Math.floor(b*buffer.length/bins),z=Math.min(buffer.length,Math.max(a+1,Math.floor((b+1)*buffer.length/bins)));
+            let peak=0;
+            for(const channel of data)for(let i=a;i<z;i++){
+              const n=channel[i];if(finite(n))peak=Math.max(peak,Math.abs(n));
+            }
+            result[b]=Math.min(1,peak);
+          }
+          if(waveforms.size>=8)waveforms.clear();
+          waveforms.set(bins,result);return result.slice();
+        }
+        async function renderExport(format,meta){
+          guard(true);
+          const Off=OfflineCtor();if(!Off)throw fault('unsupportedBrowser');
+          const token=generation,b=buffer,s={...settings},from=trimStart,to=trimEnd;
+          const seconds=(to-from)/s.rate+tailSeconds(s)+.04;
+          const frames=Math.ceil(seconds*b.sampleRate),channels=b.numberOfChannels;
+          if(!finite(seconds)||seconds>limits.exportSeconds||frames*channels*4>limits.exportBytes)throw fault('exportTooLong');
+          // Stop any preview first. OfflineAudioContext never writes to the
+          // physical destination; no real-time playback accompanies export.
+          pauseInternal(false);clearRetiring();
+          exporting=true;error=null;emit();
+          let g,source;
+          try{
+            const off=new Off(channels,frames,b.sampleRate);
+            g=graph(off,s,true);
+            source=off.createBufferSource();source.buffer=b;source.playbackRate.value=s.rate;
+            source.connect(g.input);
+            offlineJob={source,graph:g};
+            const actualSeconds=frames/b.sampleRate;
+            g.master.gain.setValueAtTime(s.output,Math.max(FADE,actualSeconds-FADE));
+            g.master.gain.linearRampToValueAtTime(0,actualSeconds);
+            source.start(0,from,to-from);
+            const result=await off.startRendering();assertGeneration(token);
+            const blob=format==='m4a'?await localM4a(result,meta,()=>assertGeneration(token)):wav(result);assertGeneration(token);
+            exporting=false;emit();return blob;
+          }catch(e){
+            if(disposed||generation!==token)throw fault('cancelled');
+            exporting=false;error=asFault(e,'exportFailed').code;emit();throw fault(error);
+          }finally{
+            if(offlineJob?.source===source)offlineJob=null;
+            try{source?.disconnect();}catch{}
+            g?.destroy();
+          }
+        }
+        async function dispose(){
+          if(disposed)return;
+          disposed=true;++generation;++transport;starting=false;exporting=false;
+          pendingProbe?.cancel();pendingProbe=null;
+          // OfflineAudioContext has no abort/close method. Disconnect an in-flight
+          // job immediately on disposal and discard its eventual result; no output
+          // or further effects work is requested after the dialog is closed.
+          if(offlineJob){
+            const job=offlineJob;offlineJob=null;
+            try{job.source.stop();}catch{}
+            try{job.source.disconnect();}catch{}
+            job.graph.destroy();
+          }
+          retire(false);clearRetiring();waveforms.clear();buffer=null;
+          fileName='';trimStart=trimEnd=position=0;stage='disposed';error=null;
+          const old=ctx;ctx=null;emit();
+          if(old&&old.state!=='closed')try{await old.close();}catch{}
+        }
+        return {
+          getState,loadFile,getWaveform,play,pause,stop,seek,setTrim,
+          setSettings,applyPreset,exportWav:()=>renderExport('wav'),exportLocalM4a:meta=>renderExport('m4a',meta),dispose
+        };
+      }
+      return Object.freeze({create,defaults,presets,limits,normalizeSettings,localM4aSupported});
+    })();
+    // Local file editor only. The Spotify stream is never an input or a destination.
+    const remixLab=(()=>{
+      const trigger=q('.open-remix-lab'),storeKey=id+':remix-presets:v1';
+      const effectSpecs=[
+        ['rate','Скорость',.65,1.5,.01,'rate'],
+        ['wet','Общий Dry / Wet',0,1,.01,'percent'],
+        ['output','Громкость предпрослушивания',0,.8,.01,'percent'],
+        ['reverb','Реверберация',0,1,.01,'percent'],
+        ['reverbSeconds','Длина хвоста',.2,5,.1,'seconds'],
+        ['delay','Эхо',0,1,.01,'percent'],
+        ['delayMs','Задержка',80,800,10,'ms'],
+        ['feedback','Повторения',0,.55,.01,'percent'],
+        ['lowpassHz','Срез высоких (LP)',400,20000,100,'hz'],
+        ['highpassHz','Срез низких (HP)',20,1600,10,'hz']
+      ];
+      const groups=[['Динамика',['rate','wet','output'],'Скорость связана с высотой тона.'],
+        ['Пространство',['reverb','reverbSeconds','delay','delayMs','feedback'],'Реверберацию и эхо можно сочетать.'],
+        ['Фильтры',['lowpassHz','highpassHz'],'Фильтры применяются ко всему локальному сигналу.']];
+      const builtin=[['clean','Чистый'],['slowed','Slowed'],['spedup','Sped up'],['space','Space'],['echo','Echo'],['dark','Dark']];
+      const iconPlay='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5V18.5L19 12Z" fill="currentColor" stroke="none"/></svg>';
+      const iconPause='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5H10V19H7ZM14 5H17V19H14Z" fill="currentColor" stroke="none"/></svg>';
+      const closeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      const fileIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h4M10 15h5M12 12v6"/></svg>';
+      const errorMessages={
+        invalidFile:'Выбери локальный аудиофайл.',unsupportedFile:'Этот формат аудио не поддерживается.',
+        fileTooLarge:'Файл превышает лимит 64 МБ.',sourceTooLong:'Файл длиннее восьми минут.',
+        decodedTooLarge:'Файл слишком большой после декодирования.',decodeFailed:'Не удалось декодировать аудиофайл.',
+        empty:'Выбери локальный аудиофайл.',busy:'Дождись завершения текущей операции.',disposed:'Редактор закрыт.',
+        unsupportedBrowser:'Обработка локального аудио недоступна в этой версии Spotify.',
+        playFailed:'Не удалось начать предпрослушивание.',playBlocked:'Поставь Spotify на паузу вручную, чтобы слушать локальный файл.',
+        exportTooLong:'Результат слишком длинный для экспорта.',exportFailed:'Не удалось экспортировать WAV.',
+        localTitleMissing:'Введи название ремикса.',localCodecMissing:'В этом клиенте нет AAC-кодера. Сохрани WAV и преобразуй его в MP3 локально.',localEncodeFailed:'Не удалось закодировать M4A. Можно сохранить WAV.',cancelled:'Операция отменена.',invalidTrim:'Не удалось изменить границы фрагмента.'
+      };
+      let view=null,presetSerial=0;
+      function nowPlaying(){return read(()=>player()?.isPlaying())!==false;}
+      const txt=(el,text)=>{if(el&&el.textContent!==String(text))el.textContent=String(text);};
+      const tr=text=>localized(text);
+      function message(d,text,error=false){
+        if(view!==d)return;
+        d.feedback=text;
+        d.find('.remix-status').classList.toggle('error',error);
+        txt(d.find('.remix-status'),tr(text));
+      }
+      function errorText(error,fallback){return errorMessages[error?.code]||fallback;}
+      const finite=n=>typeof n==='number'&&Number.isFinite(n);
+      const bounded=(v,a,b)=>Math.max(a,Math.min(b,v));
+      function clock(n,detail=false){
+        if(!finite(n)||n<0)return '—';
+        const s=Math.floor(n),m=Math.floor(s/60),ss=String(s%60).padStart(2,'0');
+        return m+':'+ss+(detail?'.'+String(Math.floor((n-s)*10)):'');
+      }
+      const units={seconds:'с',ms:'мс',hz:'Гц'};
+      function displayValue(n,kind){
+        if(!finite(n))return '—';
+        if(kind==='rate')return n.toFixed(2)+'×';
+        if(kind==='percent')return Math.round(n*100)+'%';
+        if(kind==='seconds')return n.toFixed(1)+' '+tr(units.seconds);
+        return Math.round(n)+' '+tr(units[kind]);
+      }
+      function controls(){
+        return groups.map(([title,keys,note])=>'<div class="remix-effect-group"><h3>'+title+'</h3>'+keys.map(k=>{
+          const [key,label,min,max,step]=effectSpecs.find(spec=>spec[0]===k);
+          return '<label class="remix-knob"><span>'+label+'</span><output data-remix-value="'+key+'" data-verbatim>—</output>'+
+            '<input type="range" min="'+min+'" max="'+max+'" step="'+step+'" data-remix-setting="'+key+'" aria-label="'+label+'" disabled></label>';
+        }).join('')+'<p class="remix-note">'+note+'</p></div>').join('');
+      }
+      function content(){
+        const mainPresets=builtin.map(([key,label])=>'<button type="button" data-remix-preset="'+key+'" aria-pressed="false" disabled>'+label+'</button>').join('');
+        return '<div class="remix-window"><div class="remix-heading"><div class="remix-title"><span class="remix-kicker">LOCAL AUDIO WORKSPACE</span><h2 id="drp-remix-title">Remix Lab</h2><p>Локальный редактор звука</p></div><div class="remix-header-actions"><span class="remix-private">Только на устройстве</span><button type="button" class="remix-close" aria-label="Закрыть" title="Закрыть">'+closeIcon+'</button></div></div>'+
+          '<div class="remix-scroll"><div class="remix-filebar"><div class="remix-file-info"><span class="remix-file-icon">'+fileIcon+'</span><div><strong class="remix-file-name" data-verbatim>—</strong><small class="remix-file-meta">До 64 МБ · до 8 минут</small></div></div>'+
+          '<input class="remix-file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aiff" aria-label="Локальный аудиофайл" hidden><button type="button" class="remix-import">Открыть файл</button></div>'+
+          '<div class="remix-guard" role="status" hidden>Поставь Spotify на паузу вручную, чтобы слушать локальный файл.</div>'+
+          '<div class="remix-studio"><div class="remix-wave-header"><span class="remix-kicker">WAVEFORM</span><span class="remix-time" data-verbatim>— / —</span></div><div class="remix-wave"><canvas class="remix-waveform" aria-hidden="true"></canvas><p class="remix-wave-empty">Выбери файл, чтобы увидеть форму волны.</p></div>'+
+          '<label class="remix-seek-label"><span class="remix-sr">Позиция</span><input type="range" class="remix-seek" min="0" max="1" step="0.01" value="0" aria-label="Позиция" aria-valuetext="0:00" disabled></label>'+
+          '<div class="remix-transport"><button type="button" class="remix-stop" title="К началу фрагмента" aria-label="К началу фрагмента" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5V19M18 6L9 12l9 6Z"/></svg></button><button type="button" class="remix-play" aria-label="Воспроизвести" title="Воспроизвести" disabled>'+iconPlay+'</button><span class="remix-transport-caption">Предпрослушивание</span><span class="remix-trim-length" data-verbatim>—</span></div>'+
+          '<div class="remix-trim"><div class="remix-trim-heading"><strong>Фрагмент</strong><button class="remix-trim-reset" type="button" disabled>Весь файл</button></div><label class="remix-trim-row"><span>Начало</span><output class="remix-trim-start-value" data-verbatim>—</output><input type="range" class="remix-trim-start" min="0" max="1" step="0.01" aria-label="Начало фрагмента" disabled></label><label class="remix-trim-row"><span>Конец</span><output class="remix-trim-end-value" data-verbatim>—</output><input type="range" class="remix-trim-end" min="0" max="1" step="0.01" aria-label="Конец фрагмента" disabled></label></div></div>'+
+          '<div class="remix-effects-title"><div><span class="remix-kicker">FX CHAIN</span><h3>Эффекты</h3></div><button type="button" class="remix-reset" disabled>Сбросить эффекты</button></div><div class="remix-effects">'+controls()+'</div>'+
+          '<div class="remix-presets"><div class="remix-presets-head"><div><span class="remix-kicker">PRESETS</span><h3>Пресеты</h3></div><span class="remix-note">Пресеты не меняют уровень предпрослушивания.</span></div><div class="remix-builtins" role="group" aria-label="Готовые пресеты">'+mainPresets+'</div><div class="remix-custom"><label><span>Мои пресеты</span><select class="remix-preset-select" aria-label="Мои пресеты"><option value="">—</option></select></label><label><span>Название</span><input class="remix-preset-name" type="text" maxlength="36" placeholder="Название пресета" aria-label="Название пресета" autocomplete="off"></label></div><div class="remix-preset-actions"><button class="remix-preset-save" type="button" disabled>Сохранить новый</button><button class="remix-preset-rename" type="button" disabled>Переименовать</button><button class="remix-preset-delete" type="button" disabled>Удалить</button></div></div><section class="remix-local"><div><span class="remix-kicker">SPOTIFY LOCAL FILES</span><h3>Отдельный трек в Spotify</h3></div><p class="remix-note">Сохрани ремикс своего файла в M4A. Для разных версий задай разные названия.</p><div class="remix-custom"><label><span>Название ремикса</span><input type="text" class="remix-local-title" maxlength="100" autocomplete="off" disabled></label><label><span>Исполнитель (необязательно)</span><input type="text" class="remix-local-artist" maxlength="100" autocomplete="off" disabled></label></div><div class="remix-local-actions"><button type="button" class="remix-local-folder" hidden>Выбрать папку</button><span class="remix-local-target" data-verbatim></span><button type="button" class="remix-local-clear" hidden>Скачать вместо папки</button><button type="button" class="remix-export-local" disabled>Сохранить для Spotify · M4A</button></div><p class="remix-local-codec remix-note" role="status" hidden>В этом клиенте нет AAC-кодера. Сохрани WAV и преобразуй его в MP3 локально.</p><small class="remix-local-result" data-verbatim></small><details class="remix-local-guide"><summary>Как добавить в плейлист</summary><ol><li>Сохрани файл в постоянную папку, например «Музыка / DRP Remixes».</li><li>В настройках Spotify на компьютере включи «Показывать локальные файлы». Нажми «Добавить источник» и выбери эту папку один раз.</li><li>Открой «Моя медиатека → Локальные файлы». В меню трека выбери «Добавить в плейлист». Чтобы перенести его, сначала добавь в новый плейлист, потом убери из старого.</li></ol><p>Это локальный трек, не публикация. Не удаляй файл из папки. Расширение не загружает музыку и не меняет плейлисты.</p></details></section></div>'+
+          '<div class="remix-footer"><div><p class="remix-status" role="status" aria-live="polite">Выбери локальный аудиофайл.</p><small>Без загрузки файлов. Аудио хранится только до закрытия.</small></div><button type="button" class="remix-export" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg>Экспорт WAV</button></div></div>';
+      }
+      function validSettings(s){
+        if(!s||typeof s!=='object')return false;
+        return effectSpecs.every(([k,,min,max])=>finite(s[k])&&s[k]>=min&&s[k]<=max);
+      }
+      function normalized(s){
+        const n=remixLabEngine.normalizeSettings(s);
+        const clean={};for(const [k] of effectSpecs)clean[k]=n[k];
+        return clean;
+      }
+      function readPresets(){
+        const p=read(()=>JSON.parse(localRead(storeKey)),[]);
+        if(!Array.isArray(p))return [];
+        const ids=new Set(),names=new Set(),result=[];
+        for(const entry of p.slice(0,40)){
+          const name=typeof entry?.name==='string'?entry.name.trim():'';
+          if(!name||name.length>36||typeof entry.id!=='string'||!/^p[0-9a-z-]+$/.test(entry.id)||ids.has(entry.id)||names.has(name.toLocaleLowerCase())||!validSettings(entry.settings))continue;
+          ids.add(entry.id);names.add(name.toLocaleLowerCase());result.push({id:entry.id,name,settings:normalized(entry.settings)});
+        }
+        return result;
+      }
+      function persist(d,list){
+        if(!localWrite(storeKey,JSON.stringify(list))){message(d,'Не удалось сохранить пресет на этом устройстве.',true);return false;}
+        d.presets=list;return true;
+      }
+      function selected(d){return d.presets.find(p=>p.id===d.find('.remix-preset-select').value);}
+      function nameOf(d){return d.find('.remix-preset-name').value.trim().slice(0,36);}
+      function uniqueName(d,name,except){return !!name&&!d.presets.some(p=>p.id!==except&&p.name.toLocaleLowerCase()===name.toLocaleLowerCase());}
+      function updatePresetOptions(d,selection){
+        const menu=d.find('.remix-preset-select');
+        const value=selection??menu.value;
+        menu.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='—';menu.append(blank);
+        for(const preset of d.presets){const el=document.createElement('option');el.value=preset.id;el.setAttribute('data-verbatim','');el.textContent=preset.name;menu.append(el);}
+        menu.value=d.presets.some(p=>p.id===value)?value:'';
+      }
+      function resetDelete(d){d.pendingDelete=null;txt(d.find('.remix-preset-delete'),tr('Удалить'));}
+      function savePreset(d){
+        if(view!==d||!d.state||!validSettings(d.state.settings)||d.busy)return;
+        const name=nameOf(d);if(!uniqueName(d,name)){message(d,'Введи новое уникальное название пресета.',true);return;}
+        if(d.presets.length>=40){message(d,'Достигнут лимит сохранённых пресетов.',true);return;}
+        const p={id:'p'+Date.now().toString(36)+'-'+(++presetSerial).toString(36),name,settings:normalized(d.state.settings)};
+        if(persist(d,[...d.presets,p])){updatePresetOptions(d,p.id);resetDelete(d);message(d,'Пресет сохранён.');render(d);}
+      }
+      function renamePreset(d){
+        const old=selected(d),name=nameOf(d);
+        if(!old||!uniqueName(d,name,old.id)){message(d,'Введи новое уникальное название пресета.',true);return;}
+        if(persist(d,d.presets.map(p=>p.id===old.id?{...p,name}:p))){updatePresetOptions(d,old.id);resetDelete(d);message(d,'Пресет переименован.');render(d);}
+      }
+      function deletePreset(d){
+        const p=selected(d);if(!p)return;
+        if(d.pendingDelete!==p.id){d.pendingDelete=p.id;txt(d.find('.remix-preset-delete'),tr('Подтвердить удаление'));return;}
+        if(persist(d,d.presets.filter(x=>x.id!==p.id))){updatePresetOptions(d,'');d.find('.remix-preset-name').value='';resetDelete(d);message(d,'Пресет удалён.');render(d);}
+      }
+      function updateControls(d,s){
+        const loaded=finite(s.duration)&&s.duration>0&&['ready','playing','paused','exporting'].includes(s.status);
+        const idle=!d.busy&&!s.exporting&&s.status!=='loading'&&s.status!=='disposed';
+        const blocked=nowPlaying();d.guardBlocked=blocked;d.find('.remix-guard').hidden=!blocked;
+        d.find('.remix-import').disabled=!idle;
+        d.find('.remix-file').disabled=!idle;
+        d.find('.remix-play').disabled=!loaded||!idle||blocked||d.playPending;
+        for(const el of d.layer.querySelectorAll('.remix-stop,.remix-seek,.remix-trim-start,.remix-trim-end,.remix-trim-reset,.remix-reset,[data-remix-setting],[data-remix-preset]'))el.disabled=!loaded||!idle;
+        // Prevent any local preview start while Spotify is playing or its state is unknown.
+        const playButton=d.find('.remix-play'),playing=String(s.playing===true);if(playButton.dataset.playing!==playing){playButton.dataset.playing=playing;playButton.innerHTML=s.playing?iconPause:iconPlay;}
+        const playLabel=tr(s.playing?'Пауза':'Воспроизвести');d.find('.remix-play').setAttribute('aria-label',playLabel);d.find('.remix-play').title=playLabel;
+        const fileName=s.fileName||'—';txt(d.find('.remix-file-name'),fileName);d.find('.remix-file-name').title=fileName;
+        txt(d.find('.remix-file-meta'),loaded?clock(s.duration)+' · '+tr('Локальный аудиофайл'):tr('До 64 МБ · до 8 минут'));
+        txt(d.find('.remix-time'),loaded?clock(s.position)+' / '+clock(s.duration):'— / —');
+        const trimLen=loaded?Math.max(0,s.trimEnd-s.trimStart):0;
+        txt(d.find('.remix-trim-length'),loaded?clock(trimLen,true):'—');
+        txt(d.find('.remix-trim-start-value'),loaded?clock(s.trimStart,true):'—');txt(d.find('.remix-trim-end-value'),loaded?clock(s.trimEnd,true):'—');
+        d.find('.remix-wave-empty').hidden=loaded;
+        const start=d.find('.remix-trim-start'),end=d.find('.remix-trim-end'),seek=d.find('.remix-seek');
+        start.max=end.max=loaded?String(s.duration):'1';seek.min=loaded?String(s.trimStart):'0';seek.max=loaded?String(s.trimEnd):'1';
+        setRange(start,loaded?s.trimStart:0,loaded?0:0,loaded?s.duration:1,clock(s.trimStart,true));
+        setRange(end,loaded?s.trimEnd:1,0,loaded?s.duration:1,clock(s.trimEnd,true));
+        setRange(seek,loaded?s.position:0,loaded?s.trimStart:0,loaded?s.trimEnd:1,clock(s.position,true));
+        for(const [key,,min,max,,kind] of effectSpecs){const input=d.find('[data-remix-setting="'+key+'"]'),output=d.find('[data-remix-value="'+key+'"]'),n=s.settings?.[key];
+          const val=finite(n)?displayValue(n,kind):'—';txt(output,val);if(finite(n))setRange(input,n,min,max,val);
+        }
+        for(const b of d.layer.querySelectorAll('[data-remix-preset]')){
+          const id=b.dataset.remixPreset,p=remixLabEngine.presets?.[id];
+          const target=p&&typeof p==='object'?normalized(p.settings||p):null;
+          const equal=target&&s.settings&&effectSpecs.every(([k])=>k==='output'||Math.abs(target[k]-s.settings[k])<.000001);
+          b.setAttribute('aria-pressed',String(!!equal));
+        }
+        const p=selected(d),name=nameOf(d);
+        d.find('.remix-preset-select').disabled=!loaded||!idle||!d.presets.length;
+        d.find('.remix-preset-name').disabled=!idle;
+        d.find('.remix-preset-save').disabled=!loaded||!idle||!uniqueName(d,name)||d.presets.length>=40;
+        d.find('.remix-preset-rename').disabled=!idle||!p||name===p.name||!uniqueName(d,name,p.id);
+        d.find('.remix-preset-delete').disabled=!idle||!p;
+        d.find('.remix-local-title').disabled=d.find('.remix-local-artist').disabled=!idle||!loaded;
+        d.find('.remix-export-local').disabled=!loaded||!idle||!d.localCodec||!d.find('.remix-local-title').value.trim();
+        d.find('.remix-local-folder').hidden=typeof window.showDirectoryPicker!=='function';
+        d.find('.remix-local-folder').disabled=!idle;d.find('.remix-local-clear').hidden=!d.folder;d.find('.remix-local-clear').disabled=!idle;
+        d.find('.remix-local-codec').hidden=d.localCodec!==false;
+        d.find('.remix-export').disabled=!loaded||!idle||typeof d.engine.exportWav!=='function';
+        d.layer.classList.toggle('remix-playing',s.playing===true);
+      }
+      function setRange(input,n,min,max,label){
+        if(!finite(n))return;
+        const value=bounded(n,min,max);
+        if(Math.abs(Number(input.value)-value)>.00001)input.value=String(value);
+        input.style.setProperty('--pos',(max>min?bounded((value-min)/(max-min)*100,0,100):0)+'%');
+        input.setAttribute('aria-valuetext',label);
+      }
+      function render(d,state){
+        if(view!==d||!d.engine)return;
+        const s=state||read(()=>d.engine.getState());if(!s)return;
+        const prev=d.state;d.state=s;
+        if(prev?.playing&&!s.playing&&s.position>=s.trimEnd-.001&&s.trimEnd>0&&!d.busy&&!nowPlaying())message(d,'Фрагмент завершён.');
+        updateControls(d,s);draw(d,s);
+      }
+      function draw(d,s){
+        const canvas=d.find('.remix-waveform'),ctx=read(()=>canvas.getContext('2d'));if(!ctx)return;
+        const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
+        const scale=Math.min(2,window.devicePixelRatio||1),w=Math.ceil(rect.width*scale),h=Math.ceil(rect.height*scale);
+        if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+        ctx.clearRect(0,0,w,h);
+        const peaks=d.waveform;if(!peaks?.length||!finite(s.duration)||s.duration<=0)return;
+        const ink=getComputedStyle(canvas).color||'#e4e6ec';
+        const dim='#ffffff42',sp=w/peaks.length,bar=Math.max(scale,sp*.64),start=bounded(s.trimStart/s.duration,0,1),end=bounded(s.trimEnd/s.duration,0,1);
+        for(let i=0;i<peaks.length;i++){
+          const peak=finite(peaks[i])?bounded(peaks[i],0,1):0,amp=Math.max(scale,Math.sqrt(peak)*(h*.44));
+          const x=(i+.5)*sp;ctx.fillStyle=x>=start*w&&x<=end*w?ink:dim;
+          ctx.fillRect(x-bar/2,h/2-amp,bar,amp*2);
+        }
+        ctx.fillStyle='#ffffff10';ctx.fillRect(0,0,start*w,h);ctx.fillRect(end*w,0,w-end*w,h);
+        ctx.fillStyle=ink;ctx.fillRect(bounded(s.position/s.duration,0,1)*w-scale/2,0,scale,h);
+      }
+      function schedule(d){
+        if(view!==d||d.frame)return;
+        d.frame=requestAnimationFrame(()=>{d.frame=0;if(view!==d)return;syncPlayback();render(d);if(d.state?.playing||d.playPending)schedule(d);});
+      }
+      function syncPlayback(){
+        const d=view;if(!d?.engine)return;
+        const blocked=nowPlaying(),changed=blocked!==d.guardBlocked;d.guardBlocked=blocked;
+        if(changed)d.find('.remix-guard').hidden=!blocked;
+        if(blocked&&(d.engine.getState()?.playing||d.engine.getState()?.starting||d.playPending)){
+          d.playPending=false;d.playToken++;
+          try{d.engine.pause();}catch{}
+          message(d,'Предпрослушивание остановлено: пауза Spotify не подтверждена.');render(d);
+        }else if(changed)render(d);
+      }
+      async function load(d,file){
+        if(view!==d||!file||d.busy)return;
+        const token=++d.loadToken;d.busy=true;d.waveform=[];d.playToken++;d.playPending=false;
+        try{d.engine.pause();}catch{}
+        message(d,'Читаю локальный файл…');render(d);
+        try{
+          await d.engine.loadFile(file);
+          if(view!==d||token!==d.loadToken)return;
+          d.waveform=d.engine.getWaveform(180);d.find('.remix-local-title').value=localTitle(file.name);d.find('.remix-local-artist').value='';txt(d.find('.remix-local-result'),'');message(d,'Файл готов. Начни прослушивание вручную.');
+        }catch(error){if(view===d&&token===d.loadToken){d.waveform=read(()=>d.engine.getWaveform(180),[]);message(d,errorText(error,'Не удалось открыть локальный файл.'),true);}}
+        finally{if(view===d&&token===d.loadToken){d.busy=false;render(d);}}
+      }
+      async function playPause(d){
+        if(view!==d||d.busy||d.playPending)return;
+        if(d.engine.getState()?.playing){d.engine.pause();message(d,'Пауза.');render(d);return;}
+        if(nowPlaying()){message(d,'Поставь Spotify на паузу вручную, чтобы слушать локальный файл.',true);syncPlayback();return;}
+        const token=++d.playToken;d.playPending=true;render(d);
+        try{
+          await d.engine.play();
+          if(view!==d||token!==d.playToken||nowPlaying()){try{d.engine.pause();}catch{};return;}
+          message(d,'Локальное предпрослушивание.');schedule(d);
+        }catch(e){if(view===d&&token===d.playToken)message(d,errorText(e,'Не удалось начать предпрослушивание.'),true);}
+        finally{if(view===d&&token===d.playToken){d.playPending=false;syncPlayback();}}
+      }
+      function change(d,changes){
+        if(view!==d||d.busy)return;
+        try{d.engine.setSettings(changes);render(d);}catch(e){message(d,errorText(e,'Не удалось изменить параметры эффектов.'),true);}
+      }
+      function trim(d,side,value){
+        if(view!==d||d.busy)return;const s=d.engine.getState();if(!finite(value)||!finite(s.duration)||!s.duration)return;
+        const epsilon=Math.min(.05,s.duration);
+        const a=side==='start'?bounded(value,0,Math.max(0,s.trimEnd-epsilon)):s.trimStart;
+        const z=side==='end'?bounded(value,Math.min(s.duration,s.trimStart+epsilon),s.duration):s.trimEnd;
+        try{d.engine.setTrim(a,z);render(d);}catch(e){message(d,errorText(e,'Не удалось изменить границы фрагмента.'),true);}
+      }
+      async function exportWav(d){
+        if(view!==d||d.busy||typeof d.engine.exportWav!=='function')return;
+        d.busy=true;d.playToken++;d.playPending=false;
+        try{d.engine.pause();}catch{}
+        message(d,'Подготавливаю WAV…');render(d);
+        let url;
+        try{
+          const blob=await d.engine.exportWav();if(view!==d)return;if(!(blob instanceof Blob)||!blob.size)throw new Error('exportFailed');
+          url=URL.createObjectURL(blob);
+          const a=document.createElement('a');a.href=url;a.download='remix-lab.wav';a.hidden=true;d.layer.append(a);a.click();a.remove();
+          message(d,'WAV подготовлен для скачивания.');
+        }catch(e){if(view===d)message(d,errorText(e,'Не удалось экспортировать WAV.'),true);}
+        finally{if(url){const u=url;setTimeout(()=>URL.revokeObjectURL(u),1200);}if(view===d){d.busy=false;render(d);}}
+      }
+      function localTitle(fileName){
+        const base=String(fileName||'').replace(/^.*[\\/]/,'').replace(/\.[^.]+$/,'').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,68);
+        return (base||'Local track')+' (DRP Remix)';
+      }
+      function exportFileName(title,artist){
+        const clean=(artist?artist+' - ':'')+title;
+        const stem=clean.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim().slice(0,124).replace(/[. ]+$/g,'')||'DRP Remix';
+        return 'DRP - '+stem+'.m4a';
+      }
+      async function pickFolder(d){
+        if(d.busy||view!==d||typeof window.showDirectoryPicker!=='function')return;
+        try{
+          const handle=await window.showDirectoryPicker({id:'drp-remix-export',mode:'readwrite',startIn:'music'});
+          if(view!==d||!handle||handle.kind!=='directory')return;
+          d.folder=handle;txt(d.find('.remix-local-target'),handle.name);render(d);
+        }catch(e){if(view===d&&e?.name!=='AbortError')message(d,'Не удалось выбрать папку. Можно скачать файл и переместить его вручную.',true);}
+      }
+      async function saveToChosenFolder(d,blob,name){
+        const dir=d.folder;
+        // Do not enumerate the user's library. Test only the proposed destination.
+        // Append a fresh nonce and refuse ALL pre-existing names, even empty files.
+        const nonce=Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>v.toString(16).padStart(2,'0')).join('');
+        const filename=name.slice(0,-4)+' ['+nonce+'].m4a';
+        try{await dir.getFileHandle(filename);throw new Error('exists');}catch(e){if(e.name!=='NotFoundError')throw e;}
+        if(view!==d)throw new Error('cancelled');
+        const handle=await dir.getFileHandle(filename,{create:true});
+        if(view!==d)throw new Error('cancelled');
+        const stream=await handle.createWritable();let committed=false;
+        try{
+          if(view!==d)throw new Error('cancelled');
+          await stream.write(blob);if(view!==d)throw new Error('cancelled');
+          await stream.close();committed=true;
+        }finally{if(!committed){try{await stream.abort();}catch{}}}
+        return filename;
+      }
+      async function exportLocal(d){
+        if(view!==d||d.busy||!d.localCodec||!d.engine.getState().duration)return;
+        const title=d.find('.remix-local-title').value.trim(),artist=d.find('.remix-local-artist').value.trim();
+        if(!title)return;
+        d.busy=true;d.playToken++;d.playPending=false;
+        try{d.engine.pause();}catch{}
+        message(d,'Готовлю отдельный трек M4A…');render(d);
+        try{
+          const blob=await d.engine.exportLocalM4a({title,artist});
+          if(view!==d)return;
+          if(blob?.type!=='audio/mp4'||!blob.size)throw new Error('empty');
+          const name=exportFileName(title,artist);
+          if(d.folder){
+            const finalName=await saveToChosenFolder(d,blob,name);
+            if(view!==d)return;
+            txt(d.find('.remix-local-result'),finalName);message(d,'Файл сохранён. Открой «Локальные файлы» в Spotify.');
+          }else{
+            const url=URL.createObjectURL(blob);
+            try{
+              const a=document.createElement('a');a.href=url;a.download=name;a.hidden=true;d.layer.append(a);
+              try{a.click();}finally{a.remove();}
+            }finally{setTimeout(()=>URL.revokeObjectURL(url),1200);}
+            txt(d.find('.remix-local-result'),name);message(d,'Файл передан для скачивания. Помести его в папку-источник Spotify.');
+          }
+          d.find('.remix-local-guide').open=true;
+        }catch(e){if(view===d)message(d,errorText(e,'Не удалось сохранить отдельный трек.'),true);}
+        finally{if(view===d){d.busy=false;render(d);}}
+      }
+      function close(focus=true){
+        const d=view;if(!d)return;view=null;d.loadToken++;d.playToken++;
+        if(d.frame)cancelAnimationFrame(d.frame);d.observer?.disconnect();
+        try{d.engine.pause();}catch{};try{Promise.resolve(d.engine.dispose()).catch(()=>{});}catch{}
+        d.waveform=[];d.state=null;if(d.layer.open)d.layer.close?.();d.layer.remove();trigger?.setAttribute('aria-expanded','false');
+        if(focus&&wide){wakeControls();toolbarAnchor(trigger).focus?.({preventScroll:true});}
+      }
+      function keys(e){
+        if(!view)return;e.stopImmediatePropagation();
+        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)close();return;}
+        if(e.key!=='Tab')return;
+        const tabs=[...view.layer.querySelectorAll('button:enabled,input:enabled,select:enabled,summary')].filter(el=>el.getClientRects().length);
+        const i=tabs.indexOf(root.activeElement);
+        if(i===-1||i===(e.shiftKey?0:tabs.length-1)){e.preventDefault();(e.shiftKey?tabs.at(-1):tabs[0])?.focus();}
+      }
+      function open(){
+        if(view||!trigger||!wide||editing||panelDraft||videoZoom||closingStage||equalizer.opened||lyricShare.opened)return;
+        closeOptions();closeVideoMenu();wakeControls();
+        const layer=document.createElement('dialog');layer.className='remix-layer';layer.setAttribute('aria-labelledby','drp-remix-title');layer.setAttribute('aria-modal','true');layer.innerHTML=content();
+        const find=s=>layer.querySelector(s),d=view={layer,find,engine:null,state:null,presets:readPresets(),waveform:[],frame:0,loadToken:0,playToken:0,busy:false,playPending:false};
+        d.engine=remixLabEngine.create({onChange:s=>{if(view===d&&d.engine){if(nowPlaying()&&s.playing){d.playPending=false;d.playToken++;try{d.engine.pause();}catch{};message(d,'Предпрослушивание остановлено: пауза Spotify не подтверждена.');return;}render(d,s);if(s.playing)schedule(d);}},canPlay:()=>view===d&&!nowPlaying()});
+        translateTree(layer);root.append(layer);updatePresetOptions(d,'');
+        find('.remix-import').onclick=()=>find('.remix-file').click();
+        find('.remix-file').onchange=e=>{const f=e.target.files?.[0];e.target.value='';if(f)load(d,f);};
+        find('.remix-play').onclick=()=>playPause(d);find('.remix-stop').onclick=()=>{d.engine.stop();message(d,'Начало фрагмента.');render(d);};
+        find('.remix-seek').oninput=e=>{try{d.engine.seek(Number(e.target.value));render(d);}catch{}};
+        find('.remix-waveform').onclick=e=>{const s=d.engine.getState();if(s.duration>0&&!d.busy){const r=e.currentTarget.getBoundingClientRect();d.engine.seek(bounded((e.clientX-r.left)/r.width*s.duration,s.trimStart,s.trimEnd));render(d);}};
+        find('.remix-trim-start').oninput=e=>trim(d,'start',Number(e.target.value));find('.remix-trim-end').oninput=e=>trim(d,'end',Number(e.target.value));
+        find('.remix-trim-reset').onclick=()=>{const s=d.engine.getState();if(s.duration>0){d.engine.setTrim(0,s.duration);render(d);}};
+        for(const el of layer.querySelectorAll('[data-remix-setting]'))el.oninput=()=>change(d,{[el.dataset.remixSetting]:Number(el.value)});
+        for(const btn of layer.querySelectorAll('[data-remix-preset]'))btn.onclick=()=>{try{d.engine.applyPreset(btn.dataset.remixPreset);updatePresetOptions(d,'');resetDelete(d);render(d);}catch(e){message(d,errorText(e,'Не удалось применить пресет.'),true);}};
+        find('.remix-reset').onclick=()=>{change(d,{...remixLabEngine.defaults,output:d.engine.getState().settings.output});updatePresetOptions(d,'');resetDelete(d);render(d);message(d,'Эффекты сброшены.');};
+        find('.remix-preset-select').onchange=()=>{const p=selected(d);resetDelete(d);find('.remix-preset-name').value=p?.name||'';if(p)change(d,{...p.settings,output:d.engine.getState().settings.output});render(d);};
+        find('.remix-preset-name').oninput=()=>{resetDelete(d);render(d);};find('.remix-preset-save').onclick=()=>savePreset(d);find('.remix-preset-rename').onclick=()=>renamePreset(d);find('.remix-preset-delete').onclick=()=>deletePreset(d);
+        d.localCodec=null;d.folder=null;remixLabEngine.localM4aSupported().then(ok=>{if(view===d){d.localCodec=ok;render(d);}}).catch(()=>{if(view===d){d.localCodec=false;render(d);}});
+        find('.remix-local-title').oninput=()=>render(d);find('.remix-local-folder').onclick=()=>pickFolder(d);find('.remix-local-clear').onclick=()=>{d.folder=null;txt(d.find('.remix-local-target'),'');render(d);};find('.remix-export-local').onclick=()=>exportLocal(d);
+        find('.remix-export').onclick=()=>exportWav(d);find('.remix-close').onclick=()=>close();layer.oncancel=e=>{e.preventDefault();if(view===d)close();};layer.onclick=e=>{if(e.target===layer&&view===d)close();};
+        // The local file chooser is the sole import surface. No URL, drag of web
+        // media, background audio, or implicit playback is supported.
+        if(typeof ResizeObserver==='function'){d.observer=new ResizeObserver(()=>{if(view===d&&d.state)draw(d,d.state);});d.observer.observe(find('.remix-waveform'));}
+        trigger.setAttribute('aria-expanded','true');if(layer.showModal)layer.showModal();else layer.setAttribute('open','');find('.remix-close').focus({preventScroll:true});render(d);
+      }
+      if(trigger)trigger.onclick=open;
+      return {open,close,keys,syncPlayback,destroy:()=>close(false),get opened(){return !!view;}};
     })();
     // Read-only visualization: never route a source to the speakers or record it.
     // The native desktop app often exposes no HTMLMediaElement. In that case
@@ -16782,7 +18897,7 @@ h3{font-size:15px;margin:19px 0 10px}
       function sync(now){
         const centered=editing&&editorPositions[interfaceTheme]==='center';
         const theme=centered?interfaceTheme:themeFor('player');
-        if(!wide||!flowEnabled||quiet()||videoZoom||lyricShare.opened||equalizer.opened||document.hidden||
+        if(!wide||!flowEnabled||quiet()||videoZoom||lyricShare.opened||equalizer.opened||remixLab.opened||document.hidden||
           theme==='default'||(!centered&&(!look.backdrop||service||look.theme==='black'))){
           if(target)stop();
           return;
@@ -17164,7 +19279,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function tick(now){
         if(!surface)return;
-        if(stopped||!wide||!host.isConnected||document.hidden||videoZoom||lyricShare.opened||equalizer.opened||!flowEnabled||quiet()){
+        if(stopped||!wide||!host.isConnected||document.hidden||videoZoom||lyricShare.opened||equalizer.opened||remixLab.opened||!flowEnabled||quiet()){
           stop();return;
         }
         try{
@@ -17363,7 +19478,7 @@ h3{font-size:15px;margin:19px 0 10px}
         // Browser Esc can leave fullscreen without dispatching a key event.
         const close=!leaving;
         leaving=false;
-        if(close&&wide){if(videoZoom)zoomVideo(false);else if(panelDraft)finishPanel(false);else if(editing)showEditor(false);else closeStage();}
+        if(close&&wide){if(remixLab.opened)remixLab.close();else if(videoZoom)zoomVideo(false);else if(panelDraft)finishPanel(false);else if(editing)showEditor(false);else closeStage();}
       }
       label(full,isFull?'Вернуться в окно (F)':'На весь экран (F)');
       full.setAttribute('aria-pressed',String(isFull));
@@ -17404,7 +19519,7 @@ h3{font-size:15px;margin:19px 0 10px}
       finishSlide();
       closeOptions();
       volumeDrag=false;
-      if(!on){themeFlow.stop();equalizer.close(false);lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
+      if(!on){themeFlow.stop();remixLab.close(false);equalizer.close(false);lyricShare.close(false);songTools.resetSpeed();closeVideoMenu();clearVideo();resetCoverDetail();}
       wide=on;dismissed=!on;revision++;
       heldPointer=null;keyboardNav=false;setControlsHidden(false);
       if(on)wakeControls();
@@ -18325,6 +20440,7 @@ h3{font-size:15px;margin:19px 0 10px}
       syncMotionPreference();
       const now=performance.now(),pos=progressMs();
       const playback=read(()=>player()?.isPlaying()),playing=!!playback;
+      if(remixLab.opened)remixLab.syncPlayback();
       if(pendingPlay&&playback!==null)requestPlayback(null,playback);
       const signal=!!playing&&safeItem();
       if(signal!==signalOn){signalOn=signal;host.classList.toggle('signal-on',signal);}
@@ -18492,6 +20608,7 @@ h3{font-size:15px;margin:19px 0 10px}
       lastFrame=-Infinity;layout();
     }
     const keydown=e=>{
+      if(remixLab.opened){remixLab.keys(e);return;}
       if(equalizer.opened){equalizer.keys(e);return;}
       if(lyricShare.opened){lyricShare.keys(e);return;}
       if(together.keys(e))return;
@@ -18573,7 +20690,9 @@ h3{font-size:15px;margin:19px 0 10px}
     const resize=()=>{if(stopped)return;stopEditorMotion();nextVideoMeasure=0;weatherDirty=true;if(mini){if(!pip)placeMini();measureMini();}if(wide&&shownPanel)positionPanelRow();if(wide)placeTrackOptions();layout();};
     const update=event=>{
       if(stopped)return;
+      if(remixLab.opened)remixLab.syncPlayback();
       audioSignal.sync();
+      equalizer.trackStudioSync?.();
       if(pendingPlay&&!paintVisible())requestPlayback(null);
       if(event?.type==='onplaypause'){
         lastControls=-Infinity;wakePaint();return;
@@ -18609,7 +20728,9 @@ h3{font-size:15px;margin:19px 0 10px}
       pendingPlay=null;
       commitTones();
       audioSignal.dispose();
+      remixLab.destroy();
       equalizer.close(false);
+      equalizer.trackStudioDispose?.();
       lyricShare.close(false);
       disposeSnow();
       songTools.dispose();

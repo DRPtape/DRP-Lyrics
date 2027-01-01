@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.41.0",
+  "version": "0.42.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-OBVPbAX4A4W716lBKW5WJiCA1z1pT2IXxl/oVz7nGv4HIJqqj874cI2C9lbhU/rv",
+  "drpIntegrity": "sha384-nBxF6VHhNq9FhuvBPSf0sztcR9OqM7IDY2L2ImqxBhLvQTlDZZLhYiCQpWZjhVGY",
   "drpNotes": [
-    "DRP - Responsive settings, a customizable toolbar, audio-reactive visuals and optional Spotify Clean mode."
+    "DRP - Track Studio per-song EQ and playlist profiles; Bass Mode; local-file Remix Lab M4A export."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Масштабируемые настройки, быстрый переход между разделами и настраиваемые кнопки плеера.",
-      "Фон и снег реагируют на доступный аудиосигнал; Clean mode и проверка настроек эквалайзера."
+      "Track Studio: EQ для песни или плейлиста, A/B и Bass Mode.",
+      "Remix Lab: отдельный локальный M4A с названием и исполнителем для Spotify Local Files."
     ],
     "en": [
-      "Responsive settings, section navigation and customizable player actions.",
-      "Visuals react to available audio signals; optional Clean mode and verified EQ settings."
+      "Track Studio: song and playlist EQ, A/B comparison and Bass Mode.",
+      "Remix Lab: separate local M4A export with title and artist for Spotify Local Files."
     ],
     "pt": [
-      "Configurações responsivas, navegação por seções e ações personalizáveis.",
-      "Visuais com sinal de áudio disponível, modo Clean opcional e verificação do equalizador."
+      "Track Studio: EQ por faixa e playlist, comparacao A/B e Bass Mode.",
+      "Remix Lab: exportacao local M4A com titulo e artista para Spotify Local Files."
     ],
     "ja": [
-      "レスポンシブ設定、セクション移動、プレーヤーボタンのカスタマイズ。",
-      "利用可能な音声信号に反応するビジュアル、任意のCleanモード、EQ設定の確認。"
+      "Track Studio: EQ for each track and playlist, A/B, Bass Mode.",
+      "Remix Lab: M4A for Spotify Local Files, with title and artist."
     ]
   }
 }
