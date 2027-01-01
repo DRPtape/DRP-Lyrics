@@ -1,7 +1,7 @@
 {
   "name": "DRP Lyrics",
   "description": "Synced lyrics & editor · Синхронные тексты и редактор",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "main": "DRP-Lyrics-Native.js",
   "preview": "card.webp",
   "readme": "README.md",
@@ -23,26 +23,26 @@
     "тексты песен",
     "fullscreen"
   ],
-  "drpIntegrity": "sha384-nBxF6VHhNq9FhuvBPSf0sztcR9OqM7IDY2L2ImqxBhLvQTlDZZLhYiCQpWZjhVGY",
+  "drpIntegrity": "sha384-lGyuJSqtbhupIFgg+MDg7miWAkMp0xHO09sOKhKwOS+Ziqo5C9IvrNQsRg9as7kJ",
   "drpNotes": [
-    "DRP - Track Studio per-song EQ and playlist profiles; Bass Mode; local-file Remix Lab M4A export."
+    "DRP - redesigned Equalizer, Track Studio and Remix Lab; Bass Mode temporarily disabled."
   ],
   "drpNotesByLanguage": {
     "ru": [
-      "Track Studio: EQ для песни или плейлиста, A/B и Bass Mode.",
-      "Remix Lab: отдельный локальный M4A с названием и исполнителем для Spotify Local Files."
+      "Обновлённый интерфейс эквалайзера, Track Studio и Remix Lab.",
+      "Bass Mode временно отключён. Обычный EQ и локальные ремиксы сохранены."
     ],
     "en": [
-      "Track Studio: song and playlist EQ, A/B comparison and Bass Mode.",
-      "Remix Lab: separate local M4A export with title and artist for Spotify Local Files."
+      "Redesigned Equalizer, Track Studio and Remix Lab.",
+      "Bass Mode is temporarily disabled. Regular EQ and local remixes remain available."
     ],
     "pt": [
-      "Track Studio: EQ por faixa e playlist, comparacao A/B e Bass Mode.",
-      "Remix Lab: exportacao local M4A com titulo e artista para Spotify Local Files."
+      "Nova interface do equalizador, Track Studio e Remix Lab.",
+      "Bass Mode temporariamente desativado. EQ normal e remixes locais continuam disponíveis."
     ],
     "ja": [
-      "Track Studio: EQ for each track and playlist, A/B, Bass Mode.",
-      "Remix Lab: M4A for Spotify Local Files, with title and artist."
+      "イコライザー、Track Studio、Remix Lab のデザインを刷新。",
+      "Bass Mode は一時停止中。通常の EQ とローカルリミックスは利用できます。"
     ]
   }
 }

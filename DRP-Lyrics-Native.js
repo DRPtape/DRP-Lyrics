@@ -1,8 +1,8 @@
-// DRP Lyrics Native 0.42.0 · Spicetify extension
+// DRP Lyrics Native 0.43.0 · Spicetify extension
 (() => {
   'use strict';
   const id = 'drp-lyrics-native';
-  const drpVersion='0.42.0';
+  const drpVersion='0.43.0';
   const windowsDownloads='';
   function versionOrder(a,b){
     const valid=s=>typeof s==='string'&&/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(s);
@@ -186,7 +186,7 @@
   // Network adapters. Only the Spotify endpoint uses the player's authenticated client.
   // The caller supplies the network clients so tests can run entirely offline.
   function createLyricsEngine(parseLRC,io){
-    const client='DRP Lyrics/0.42.0 (Spicetify extension; https://spicetify.app/)';
+    const client='DRP Lyrics/0.43.0 (Spicetify extension; https://spicetify.app/)';
     const cache=new Map(), cooldown=new Map();
     // Budget text and timing objects, not just track count. Leave room for
     // many small misses while bounding a session full of syllable-level TTML.
@@ -5031,470 +5031,370 @@
       .quote-layer::backdrop,:host([data-share-theme=apple]) .quote-layer::backdrop{background:#06060be8;backdrop-filter:none}
     }
     .open-eq kbd{font:600 11px/1 var(--body);margin-inline-start:auto;border:1px solid currentColor;opacity:.63;padding:3px 5px;border-radius:5px}
+    /* One small mixing desk. Accents are neutral on the default surface and follow
+       an explicitly pinned player/EQ theme; there are no album-colour status codes. */
     .eq-layer{
-      /* Follow the large player's theme, not Spotify's brand colour, and reuse
-         the existing palette/tint chosen by the user. The white bias keeps gain
-         labels and focus rings legible even for a pitch-black custom tint. */
-      --eq-hue:var(--card-color,#8478c1);
-      --eq-accent:color-mix(in srgb,var(--eq-hue) 44%,white);
-      --eq-ink:#0c0d11;
-      --eq-panel:color-mix(in srgb,var(--eq-hue) 8%,#17171c);
-      --eq-text:#f8f8fa;--eq-dim:color-mix(in srgb,var(--eq-accent) 16%,#c6c6ce);
-      --eq-button:color-mix(in srgb,var(--eq-accent) 8%,var(--eq-panel));
-      --eq-hover:color-mix(in srgb,var(--eq-accent) 18%,var(--eq-panel));
-      --eq-line:color-mix(in srgb,var(--eq-accent) 21%,var(--eq-panel));
-      --eq-border:color-mix(in srgb,var(--eq-accent) 16%,transparent);
-      --eq-radius:24px;
-      --eq-edge:inset 0 0 0 1px var(--eq-border);
-      --eq-button-edge:inset 0 0 0 1px var(--eq-border);
-      --eq-halo:color-mix(in srgb,var(--eq-accent) 8%,transparent);
-      position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;
+      --eq-hue:var(--card-color,#ededed);--eq-accent:color-mix(in srgb,var(--eq-hue) 6%,#fafafa);
+      --eq-panel:#181818;--eq-ink:#121212;--eq-text:#f6f6f6;--eq-dim:#bababa;
+      --eq-button:#242424;--eq-hover:#313131;--eq-line:#414141;--eq-border:#ffffff24;
+      --eq-radius:22px;--eq-edge:inset 0 0 0 1px var(--eq-border);
+      --eq-button-edge:inset 0 0 0 1px var(--eq-border);--eq-halo:transparent;
+      position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;margin:0;
       border:0;background:transparent;color:var(--eq-text);outline:0;overscroll-behavior:contain;
       padding:12px;user-select:none;-webkit-app-region:no-drag
     }
     .eq-layer[open]{display:grid;place-items:center}
-    .eq-layer::backdrop{background:#07090dd4}
+    .eq-layer::backdrop{background:#050505bf}
     :host(:not(:fullscreen)) .eq-layer{padding-top:40px}
-    /* A dedicated EQ area can be pinned independently. Older preference files
-       and builds inherit the large player's theme when no attribute is present. */
     :host(:is([data-eq-theme=apple],:not([data-eq-theme])[data-view-theme=apple])) .eq-layer{
-      --eq-hue:var(--apple-ink,#fff);
-      --eq-panel:var(--glass-well,color-mix(in srgb,var(--apple-tone,#fff) 8%,#080808));
-      --eq-halo:var(--glass-wash,color-mix(in srgb,var(--apple-ink,#fff) 13%,transparent));
-      --eq-radius:32px;
-      --eq-edge:var(--glass-edge,inset 1px 1px 1px #ffffff45,inset 0 0 0 1px #ffffff21);
-      --eq-button-edge:var(--glass-edge,inset 1px 1px 1px #ffffff45,inset 0 0 0 1px #ffffff21);
+      --eq-hue:var(--apple-ink,#fff);--eq-accent:color-mix(in srgb,var(--eq-hue) 32%,#fff);
+      --eq-panel:color-mix(in srgb,var(--apple-tone,#fff) 5%,#141414);
+      --eq-button:color-mix(in srgb,var(--eq-hue) 7%,#222);--eq-hover:color-mix(in srgb,var(--eq-hue) 9%,#303030);
+      --eq-radius:26px;--eq-edge:var(--glass-edge,inset 0 0 0 1px #ffffff30)
     }
     :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-layer{
-      --eq-hue:var(--blou-ink,#d4deed);
-      --eq-panel:color-mix(in srgb,var(--blou-tone,#a4b0c0) 7%,var(--mono-panel,#08080a));
-      --eq-text:var(--mono-text,#fafafa);
-      --eq-radius:22px;
-      --eq-halo:color-mix(in srgb,var(--blou-tone,#a4b0c0) 8%,transparent);
+      --eq-hue:var(--blou-ink,#eee);--eq-accent:color-mix(in srgb,var(--eq-hue) 24%,#fff);
+      --eq-panel:color-mix(in srgb,var(--blou-tone,#ccc) 4%,var(--mono-panel,#111));--eq-text:var(--mono-text,#fafafa);
+      --eq-radius:18px;--eq-edge:inset 0 0 0 1px #ffffff22
     }
     :host([data-card=album]:is([data-eq-theme=default],:not([data-eq-theme])[data-view-theme=default])) .eq-layer{
-      --eq-hue:var(--album-accent,var(--card-color,#8478c1))
+      --eq-hue:var(--album-accent,var(--card-color,#eee))
     }
     .eq-window{
-      width:min(100%,560px);max-height:100%;min-height:0;min-width:0;padding:clamp(16px,4vw,27px);
-      border-radius:var(--eq-radius);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:16px;
-      background:radial-gradient(ellipse at 10% -30%,var(--eq-halo),transparent 68%),var(--eq-panel);
-      box-shadow:var(--eq-edge),0 16px 76px #0007;font:550 14px/1.35 var(--body);text-align:left;letter-spacing:normal
+      display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;
+      width:min(100%,660px);max-height:100%;min-height:0;min-width:0;box-sizing:border-box;padding:clamp(18px,2.4vw,30px);
+      border-radius:var(--eq-radius);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:18px;
+      background:var(--eq-panel);box-shadow:var(--eq-edge),0 20px 70px #0006;font:500 14px/1.45 var(--body);
+      text-align:start;letter-spacing:normal;color:var(--eq-text)
     }
-    .eq-heading,.eq-actions,.eq-presets,.eq-fallback{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .eq-heading{gap:12px}
-    .eq-heading strong{font:800 clamp(18px,4.7vw,25px)/1.2 var(--body);letter-spacing:-.03em}
-    .eq-close{width:34px;height:34px;border-radius:50%;margin-inline-start:auto;background:var(--eq-button);box-shadow:var(--eq-button-edge)}
-    .eq-close svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
-    .eq-power{background:var(--eq-line);box-shadow:var(--eq-button-edge);width:43px;height:25px;border-radius:99px;justify-content:start;padding:4px}
-    .eq-power i{display:block;width:17px;height:17px;background:var(--eq-text);border-radius:50%;transition:transform .16s}
-    .eq-power[aria-checked=true]{background:var(--eq-accent)}
-    .eq-power[aria-checked=true] i{background:var(--eq-ink);transform:translateX(18px)}
-    .eq-message{min-height:1.5em;margin:10px 0 0;color:var(--eq-dim);font-size:13px}
-    .eq-presets{margin:19px 0 24px;gap:6px}
-    .eq-window :is(.eq-actions,.eq-presets,.eq-fallback) button{
-      padding:9px 14px;border-radius:99px;background:var(--eq-button);color:var(--eq-text);box-shadow:var(--eq-button-edge);font-size:13px;line-height:1.35;font-weight:650
-    }
-    .eq-window .eq-presets button{flex:1 1 auto;padding:7px 10px}
-    .eq-window :is(.eq-actions,.eq-fallback,.eq-presets) button:enabled:hover,.eq-close:hover{background:var(--eq-hover)}
-    .eq-window .eq-presets [aria-pressed=true]:enabled,.eq-window .eq-actions .eq-save:enabled,
-    .eq-window .eq-fallback .eq-retry:enabled{color:var(--eq-ink);background:var(--eq-accent);box-shadow:inset 0 1px 0 #ffffff66}
-    .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled:hover{background:color-mix(in srgb,var(--eq-accent) 89%,white)}
-    .eq-window :is(button,input):enabled:focus-visible{outline:2px solid var(--eq-accent);outline-offset:2px}
-    .eq-window button:disabled{opacity:.42}
+    .eq-window [hidden]{display:none!important}
+    .eq-heading{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid var(--eq-border)}
+    .eq-heading-copy{display:grid;align-content:center;gap:4px;min-width:0;margin-inline-end:auto}
+    .eq-wordmark{font:650 10px/1.2 var(--body);color:var(--eq-dim);letter-spacing:.13em}
+    .eq-wordmark i{font-style:normal;opacity:.45;margin:0 2px}
+    .eq-heading strong{font:710 clamp(22px,3vw,30px)/1.14 var(--body);letter-spacing:-.045em;overflow-wrap:anywhere}
+    .eq-window .eq-close,.eq-window .eq-power{position:relative;display:grid;place-items:center;flex:none;margin:0;border:0;cursor:pointer}
+    .eq-window .eq-close{width:34px;height:34px;border-radius:50%;background:var(--eq-button);color:var(--eq-text);box-shadow:none;padding:0}
+    .eq-close svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round}
+    .eq-window .eq-power{width:42px;height:26px;border-radius:99px;background:var(--eq-line);justify-content:start;padding:4px}
+    .eq-power i{display:block;width:18px;height:18px;border-radius:50%;background:var(--eq-text);transition:transform .16s}
+    .eq-window .eq-power[aria-checked=true]{background:var(--eq-accent)}
+    .eq-power[aria-checked=true] i{background:var(--eq-ink);transform:translateX(16px)}
+    .eq-window button:disabled{opacity:.52}
     .eq-window .eq-power:disabled[aria-checked=true]{opacity:.85}
+    .eq-window :is(button,input,select):enabled:focus-visible{outline:2px solid var(--eq-accent);outline-offset:3px}
+    .eq-mixer,.eq-controls,.eq-track-studio{min-width:0}
+    .eq-feedback{display:grid;align-items:center;margin:10px 0;min-width:0}
+    .eq-feedback>p{grid-area:1/1;min-width:0;margin:0;font:500 12px/1.45 var(--body)}
+    .eq-message{min-height:1.35em;color:var(--eq-dim)}
+    /* Reserve exactly the localized warning's line height even while hidden:
+       changing a gain must not move any slider underneath a pointer. */
+    .eq-window .eq-feedback .eq-warning[hidden]{display:block!important;visibility:hidden;pointer-events:none}
+    .eq-feedback.eq-hearing-note .eq-message{visibility:hidden}
     .eq-chart{
-      --lane:clamp(115px,26vh,196px);--tip:18px;--cap:27px;
-      display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;
-      font-variant-numeric:tabular-nums;font-size:13px;text-align:center;transition:opacity .15s
+      --lane:clamp(126px,23.5vh,184px);--tip:15px;--cap:26px;
+      display:grid;grid-template-columns:30px minmax(0,1fr);align-items:stretch;box-sizing:border-box;
+      padding:12px 10px 7px 4px;min-width:0;border:1px solid var(--eq-border);border-radius:14px;
+      background:color-mix(in srgb,var(--eq-panel) 74%,#060606);font-variant-numeric:tabular-nums;font-size:12px;text-align:center
     }
-    .eq-off .eq-chart{opacity:.44}
+    .eq-off .eq-chart{opacity:.55}
     .eq-faders{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
     .eq-scale,.eq-band{display:grid;grid-template-rows:var(--cap) var(--lane) var(--cap);align-items:center;justify-items:center}
-    .eq-scale{font-size:11px;color:var(--eq-dim);justify-items:end;padding-right:6px}
+    .eq-scale{font-size:10px;color:var(--eq-dim);justify-items:end;padding-right:4px}
     .eq-scale i{font-style:normal}
     .eq-scale span{display:flex;flex-direction:column;justify-content:space-between;align-items:end;height:100%}
     .eq-band{position:relative;cursor:pointer;min-width:0}
-    .eq-band output{color:var(--eq-accent);font-weight:700}
-    .eq-band b,.eq-scale b{font-weight:600;color:var(--eq-dim)}
+    .eq-band output{color:var(--eq-accent);font-weight:680;letter-spacing:-.015em}
+    .eq-band b,.eq-scale b{font-weight:560;color:var(--eq-dim)}
     .eq-track{width:100%;height:100%;display:grid;place-items:center;position:relative}
-    .eq-track::before{content:"";position:absolute;inset:9px auto;width:2px;background:var(--eq-line);border-radius:1px}
+    .eq-track::before{content:"";position:absolute;inset:calc(var(--tip)/2) auto;width:1px;background:color-mix(in srgb,var(--eq-line) 62%,transparent)}
     .eq-faders .eq-track input[type=range]{
-      position:relative;writing-mode:vertical-lr;direction:rtl;height:100%;width:100%;max-width:48px;
+      position:relative;writing-mode:vertical-lr;direction:rtl;height:100%;width:100%;max-width:42px;
       --track-h:var(--tip);border-radius:8px;touch-action:none
     }
     .eq-track input[type=range]::-webkit-slider-runnable-track{width:var(--tip);height:100%;background:transparent}
     .eq-track input[type=range]::-webkit-slider-thumb{
-      height:var(--tip);width:var(--tip);margin:0;transform:none;border:3px solid var(--eq-accent);
-      background:var(--eq-panel);box-shadow:0 2px 6px #0007
+      height:var(--tip);width:var(--tip);margin:0;transform:none;border:2px solid var(--eq-panel);
+      border-radius:50%;background:var(--eq-accent);box-shadow:0 0 0 1px var(--eq-accent)
     }
-    .eq-track input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{background:var(--eq-accent)}
+    .eq-track input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{box-shadow:0 0 0 1px var(--eq-accent),0 0 0 4px var(--eq-border)}
     .eq-track input[type=range]:disabled{cursor:default}
-    .eq-graph{position:absolute;inset:calc(var(--cap) + var(--tip)/2) 0;color:var(--eq-accent);
-      background:linear-gradient(to bottom,var(--eq-line) 1px,transparent 1px) 0 0/100% 25%;
-      box-shadow:inset 0 -1px var(--eq-line);pointer-events:none}
+    .eq-graph{
+      position:absolute;inset:calc(var(--cap) + var(--tip)/2) 0;color:var(--eq-accent);pointer-events:none;
+      background:linear-gradient(to bottom,var(--eq-line) 0 1px,transparent 1px) left center/100% 1px no-repeat,
+        linear-gradient(to bottom,var(--eq-border) 1px,transparent 1px) left top/100% 25%;
+      box-shadow:inset 0 -1px var(--eq-border)
+    }
     .eq-graph svg{width:100%;height:100%;overflow:visible}
     .eq-graph .eq-fill{stroke:none}
-    .eq-actions,.eq-fallback{margin-top:22px;justify-content:space-between}
-    @media(max-width:480px){
-      .eq-chart{font-size:12px;grid-template-columns:25px minmax(0,1fr)}
-      .eq-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:15px 0}
-      .eq-window .eq-presets button{padding:7px 3px}
-      .eq-actions button,.eq-fallback button{flex:1 1 auto}
+    .eq-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:12px 0 0;padding:3px;box-sizing:border-box;background:var(--eq-button);border-radius:11px}
+    .eq-window .eq-presets button{
+      display:flex;align-items:center;justify-content:center;min-width:0;min-height:32px;padding:5px 3px;border:0;
+      border-radius:8px;background:var(--eq-button);color:var(--eq-text);box-shadow:none;
+      font:570 12px/1.28 var(--body);text-align:center;white-space:normal;overflow-wrap:anywhere
     }
+    .eq-window :is(.eq-close,.eq-presets button):enabled:hover{background:var(--eq-hover)}
+    .eq-window .eq-presets [aria-pressed=true]:enabled,.eq-window .eq-fallback .eq-retry:enabled,.eq-window .eq-actions .eq-save:enabled{
+      color:var(--eq-ink);background:var(--eq-accent);box-shadow:none
+    }
+    .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled:hover{background:color-mix(in srgb,var(--eq-accent) 90%,white)}
+    .eq-actions,.eq-fallback{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;justify-content:space-between}
+    .eq-window :is(.eq-actions,.eq-fallback) button{
+      display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:34px;padding:6px 11px;
+      border:0;border-radius:8px;background:var(--eq-button);color:var(--eq-text);box-shadow:none;
+      font:600 12px/1.35 var(--body);white-space:normal;overflow-wrap:anywhere;text-align:start
+    }
+    .eq-window .eq-actions .eq-undo{background:transparent;color:var(--eq-dim);padding-inline-start:5px}
+    .eq-window :is(.eq-actions,.eq-fallback) button:enabled:hover{background:var(--eq-hover)}
+    .eq-window .eq-actions .eq-save:enabled:hover,.eq-window .eq-fallback .eq-retry:enabled:hover{background:color-mix(in srgb,var(--eq-accent) 90%,white);color:var(--eq-ink)}
+    .eq-window .eq-action-glyph{display:block;width:15px;height:15px;flex:none;stroke:currentColor}
+    .eq-feedback .eq-warning{padding-inline-start:9px;border-inline-start:2px solid var(--eq-dim);color:var(--eq-text);font:550 12px/1.42 var(--body);overflow-wrap:anywhere}
+    .eq-track-studio{margin-block-start:18px;padding-block-start:14px;border-block-start:1px solid var(--eq-border)}
+    @media(min-width:850px){
+      .eq-window:has(.ts-expanded){width:min(100%,1080px);grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);column-gap:24px}
+      .eq-window:has(.ts-expanded) .eq-track-studio{align-self:stretch;border-block-start:0;margin:16px 0 0;padding:0 0 0 21px;border-inline-start:1px solid var(--eq-border)}
+    }
+    @media(min-width:850px) and (min-height:640px){
+      .eq-window:has(.ts-expanded) .eq-chart{--lane:clamp(210px,34vh,300px)}
+    }
+    @media(max-width:540px){
+      .eq-layer{padding-inline:7px}.eq-window{padding:16px}
+      .eq-heading{padding-bottom:11px;gap:9px}.eq-feedback{margin:9px 0 10px}
+      .eq-chart{--lane:clamp(120px,22vh,150px);--cap:23px;--tip:14px;padding:7px 4px 3px 1px;grid-template-columns:23px minmax(0,1fr)}
+      .eq-track-studio{margin-block-start:13px;padding-block-start:10px}
+    }
+    @media(max-width:480px){.eq-presets{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-height:540px){
-      .eq-window{padding:14px 18px}.eq-chart{--lane:110px;--cap:20px}
-      .eq-presets{margin:9px 0}.eq-actions,.eq-fallback,.eq-message{margin-top:8px}
+      .eq-window{padding:15px}.eq-heading{padding-bottom:10px}.eq-feedback{margin:7px 0 9px}
+      .eq-chart{--lane:113px;--cap:21px;padding-block:4px}.eq-presets,.eq-actions,.eq-fallback{margin-top:8px}
     }
-    @media(prefers-reduced-motion:reduce){
-      .eq-layer .eq-power i,.eq-layer .eq-chart{transition:none}
-    }
-    :host(.calm) .eq-layer .eq-power i,:host(.calm) .eq-layer .eq-chart{transition:none}
+    @media(prefers-reduced-motion:reduce){.eq-layer .eq-power i{transition:none}}
+    :host(.calm) .eq-layer .eq-power i{transition:none}
     @media(forced-colors:active){
       :host([data-view-theme][data-view-tone]) .eq-layer{
         --eq-panel:Canvas;--eq-text:CanvasText;--eq-accent:Highlight;--eq-ink:HighlightText;
         --eq-dim:CanvasText;--eq-line:ButtonText;--eq-button:ButtonFace;--eq-hover:ButtonFace;
-        --eq-edge:inset 0 0 0 1px CanvasText;--eq-button-edge:inset 0 0 0 1px ButtonText;--eq-halo:transparent
+        --eq-edge:inset 0 0 0 1px CanvasText;--eq-border:CanvasText;--eq-button-edge:inset 0 0 0 1px ButtonText;--eq-halo:transparent
       }
       .eq-window .eq-track input[type=range]::-webkit-slider-thumb{border-color:Highlight}
       .eq-window :is(.eq-presets [aria-pressed=true],.eq-save,.eq-retry):enabled,
       .eq-window .eq-power[aria-checked=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}
     }
-
-
-    /* Bass Mode: relative bass shaping, not a loudness meter or an audio animation.
-       Only verified applied state sets eq-bass-active / eq-bass-warning. */
-    .eq-bass-mode{
-      --eq-bass-accent:var(--eq-accent);
-      --eq-bass-warm:#ffc1ab;
-      --eq-bass-warn-ink:#ffd4c3;
-      --eq-bass-rim:color-mix(in srgb,var(--eq-accent) 21%,var(--eq-panel));
-      --eq-bass-intensity:0;
-      position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);
-      gap:10px;min-width:0;margin:18px 0 0;padding:13px 15px;
-      border-radius:calc(var(--eq-radius)*.61);border:1px solid var(--eq-bass-rim);
-      background:color-mix(in srgb,var(--eq-accent) 4%,var(--eq-panel));
-      overflow:hidden;text-align:start
+    /* A flat side rail in the sound editor; all surfaces and ink follow its theme.
+       Container queries also cover the narrow controls column in a wide window. */
+    .eq-window .ts-card{
+      --ts-ink:var(--eq-text,#f4f4f4);--ts-muted:var(--eq-dim,#bbb);
+      --ts-line:color-mix(in srgb,var(--ts-ink) 15%,transparent);
+      --ts-soft:color-mix(in srgb,var(--ts-ink) 6%,transparent);
+      --ts-hover:color-mix(in srgb,var(--ts-ink) 12%,transparent);
+      --ts-active:var(--ts-ink);--ts-contrast:var(--eq-panel,#161616);
+      margin:0;padding:0;min-inline-size:0;color:var(--ts-ink);background:none;
+      text-align:start;container:drp-track / inline-size;
     }
-    .eq-bass-mode[hidden],.eq-bass-confirm[hidden],.eq-warning[hidden]{display:none!important}
-    .eq-bass-mode>*{position:relative;z-index:1;min-width:0}
-    .eq-bass-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
-    .eq-bass-heading strong{font:800 15px/1.2 var(--body);letter-spacing:-.018em;color:var(--eq-text)}
-    .eq-bass-heading p,.eq-bass-confirm p,.eq-bass-note{font-size:12px;line-height:1.42;color:var(--eq-dim);margin:0;overflow-wrap:anywhere}
-    .eq-bass-note{font-size:11px;line-height:1.3;margin-top:-3px}
-    .eq-bass-strength{
-      display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;
-      gap:2px 8px;min-width:0;font:650 12px/1.3 var(--body);color:var(--eq-text)
-    }
-    .eq-bass-strength>span{min-width:0;overflow-wrap:anywhere}
-    .eq-bass-value{
-      display:inline-flex;align-items:center;justify-content:center;min-width:4ch;
-      color:var(--eq-bass-accent);font:800 14px/1.2 var(--body);font-variant-numeric:tabular-nums;
-      letter-spacing:-.025em;text-align:end
-    }
-    .eq-window input.eq-bass-range[type=range]{
-      grid-column:1/-1;display:block;width:100%;height:30px;min-width:0;max-width:none;
-      margin:0;padding:0 1px;--track-h:5px;--played:var(--eq-bass-accent);
-      --remaining:color-mix(in srgb,var(--eq-accent) 28%,var(--eq-panel));
-      border-radius:8px;touch-action:pan-y;cursor:pointer
-    }
-    .eq-window input.eq-bass-range[type=range]::-webkit-slider-runnable-track{
-      height:var(--track-h);border-radius:8px;
-      background:linear-gradient(to right,var(--played) var(--pos,100%),var(--remaining) var(--pos,100%))
-    }
-    .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{
-      appearance:none;width:18px;height:18px;margin-top:calc(var(--track-h)/2 - 9px);
-      border:3px solid var(--eq-bass-accent);background:var(--eq-panel);border-radius:50%;
-      box-shadow:0 1px 5px #0006;transform:none;transition:background .16s
-    }
-    .eq-window input.eq-bass-range[type=range]:enabled:is(:hover,:active,:focus-visible){--played:var(--eq-bass-accent)}
-    .eq-window input.eq-bass-range[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{
-      transform:none;background:var(--eq-bass-accent)
-    }
-    .eq-window input.eq-bass-range[type=range]:disabled{opacity:.45;cursor:default}
-    .eq-bass-actions,.eq-bass-confirm-actions{display:flex;align-items:stretch;gap:7px;flex-wrap:wrap;min-width:0}
-    .eq-window :is(.eq-bass-actions,.eq-bass-confirm-actions) button{
-      width:auto;min-width:0;max-width:100%;min-height:36px;padding:8px 12px;border-radius:11px;
-      font:700 12.5px/1.3 var(--body);text-align:center;white-space:normal;overflow-wrap:anywhere;
-      color:var(--eq-text);background:var(--eq-button);box-shadow:var(--eq-button-edge)
-    }
-    .eq-bass-actions button{flex:1 1 100%}
-    .eq-bass-confirm-actions button{flex:1 1 100px}
-    .eq-window :is(.eq-bass-actions,.eq-bass-confirm-actions) button:enabled:hover{background:var(--eq-hover)}
-    .eq-window .eq-bass-apply:enabled{
-      color:var(--eq-ink);background:var(--eq-bass-accent);box-shadow:inset 0 1px 0 #ffffff66
-    }
-    .eq-window .eq-bass-actions .eq-bass-apply:enabled:hover{background:color-mix(in srgb,var(--eq-bass-accent) 89%,white)}
-    .eq-window .eq-bass-apply[aria-expanded=true]:enabled{
-      color:var(--eq-text);background:var(--eq-button);box-shadow:inset 0 0 0 1px var(--eq-bass-accent)
-    }
-    .eq-bass-confirm{
-      min-width:0;display:grid;gap:9px;padding:10px;border-radius:10px;
-      border:1px solid color-mix(in srgb,var(--eq-bass-warm) 47%,var(--eq-panel));
-      background:color-mix(in srgb,#9a4935 13%,var(--eq-panel))
-    }
-    .eq-bass-confirm p{color:var(--eq-bass-warn-ink);font-weight:550}
-    .eq-window .eq-bass-confirm-yes:enabled{color:var(--eq-ink);background:var(--eq-bass-warm);box-shadow:inset 0 1px 0 #ffffff55}
-    .eq-window .eq-bass-confirm-actions .eq-bass-confirm-yes:enabled:hover{background:color-mix(in srgb,var(--eq-bass-warm) 88%,white)}
-    .eq-window .eq-bass-confirm-no:enabled{color:var(--eq-text)}
-    /* A static, high-contrast warning is always present when the strong profile
-       has actually been applied. No fabricated level readout or strobing. */
-    .eq-warning{
-      min-width:0;margin:12px 0 0;padding:9px 11px;border-radius:8px;
-      color:#ffdacb;font-size:12px;line-height:1.4;font-weight:650;overflow-wrap:anywhere;
-      border:1px solid color-mix(in srgb,#ffb79b 35%,var(--eq-panel));
-      border-inline-start:3px solid #ffc1ab;
-      background:color-mix(in srgb,#9b4936 15%,var(--eq-panel))
-    }
-    .eq-bass-mode.eq-bass-active{
-      --eq-bass-rim:color-mix(in srgb,var(--eq-bass-warm) 36%,var(--eq-panel));
-      --eq-bass-accent:color-mix(in srgb,var(--eq-accent) 70%,var(--eq-bass-warm));
-      box-shadow:inset 0 0 18px color-mix(in srgb,#b85538 10%,transparent),
-        0 0 22px color-mix(in srgb,#c56943 7%,transparent)
-    }
-    /* One restrained entrance ripple; afterwards the treatment is static.
-       The intensity only comes from the verified native profile, never a draft. */
-    .eq-bass-mode.eq-bass-active::before{
-      content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-      background:
-        radial-gradient(ellipse at 99% 0%,color-mix(in srgb,#ec8055 24%,transparent),transparent 60%),
-        radial-gradient(circle at 100% 1%,transparent 24px,#e6a18816 25px 26px,transparent 27px 43px,
-          #e6a18811 44px 45px,transparent 46px 62px,#e6a1880d 63px 64px,transparent 65px);
-      opacity:calc(.21 + .57 * clamp(0,var(--eq-bass-intensity,0),1));
-      animation:eq-bass-shimmer-in .62s cubic-bezier(.22,1,.36,1) both
-    }
-    @keyframes eq-bass-shimmer-in{from{transform:scale(.97);opacity:0}to{transform:scale(1)}}
-    .eq-window.eq-bass-warning .eq-graph{color:color-mix(in srgb,var(--eq-accent) 61%,#ffc1ab)}
-    .eq-window.eq-bass-warning .eq-curve{filter:drop-shadow(0 0 4px #f3986545);stroke-width:2.6px}
-    .eq-window.eq-bass-warning .eq-band output{color:color-mix(in srgb,var(--eq-accent) 69%,#ffc1ab)}
-    /* The blou mono palette retains its actual graph, controls and gains. The
-       warm tint belongs only to the semantic warning/confirmation and halo. */
-    :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-bass-mode.eq-bass-active{
-      --eq-bass-accent:var(--eq-accent)
-    }
-    :host(:is([data-eq-theme=blou],:not([data-eq-theme])[data-view-theme=blou])) .eq-window.eq-bass-warning :is(.eq-graph,.eq-band output){color:var(--eq-accent)}
-    @media(max-width:480px){
-      .eq-bass-mode{margin-top:13px;gap:8px;padding:11px 12px}
-      .eq-bass-heading strong{font-size:14px}
-      .eq-bass-heading p,.eq-bass-confirm p,.eq-warning{font-size:11.5px;line-height:1.42}
-      .eq-bass-confirm-actions button{flex-basis:100%}
-    }
-    @media(max-height:540px){
-      .eq-bass-mode{margin-top:8px;padding:10px 12px;gap:7px}
-      .eq-warning{margin-top:6px;padding:7px 9px}
-    }
-    @media(prefers-reduced-motion:reduce){
-      .eq-bass-mode.eq-bass-active::before,.eq-bass-mode{animation:none}
-      .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{transition:none}
-    }
-    :host(.calm) .eq-bass-mode.eq-bass-active::before{animation:none}
-    :host(.calm) .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{transition:none}
-    @media(forced-colors:active){
-      .eq-bass-mode,.eq-bass-mode.eq-bass-active,.eq-bass-confirm,.eq-warning{
-        border-color:CanvasText;background:Canvas;color:CanvasText;box-shadow:none
-      }
-      .eq-bass-mode.eq-bass-active::before{display:none}
-      .eq-bass-heading strong,.eq-bass-heading p,.eq-bass-confirm p,.eq-bass-note,.eq-bass-value,.eq-window.eq-bass-warning .eq-band output{color:CanvasText}
-      .eq-window .eq-bass-apply:enabled,.eq-window .eq-bass-confirm-yes:enabled{
-        forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none;border:1px solid Highlight
-      }
-      .eq-window input.eq-bass-range[type=range]::-webkit-slider-runnable-track{background:ButtonText}
-      .eq-window input.eq-bass-range[type=range]::-webkit-slider-thumb{border:3px solid Highlight;background:Canvas;box-shadow:none}
-      .eq-window.eq-bass-warning .eq-graph{color:Highlight}
-      .eq-window.eq-bass-warning .eq-curve{filter:none}
-    }
-    /* Inherits the active native DRP EQ theme (default, Apple, blou or custom). */
-    .eq-window .ts-card{margin-top:14px;min-width:0;background:var(--eq-button);color:var(--eq-text);border:1px solid var(--eq-border);border-radius:16px;box-shadow:none;padding:12px}
     .ts-card [hidden]{display:none!important}
-    .ts-card .ts-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap}
-    .ts-card :is(button,input,select){font:inherit;font-size:12px;line-height:1.35;box-sizing:border-box}
-    .ts-card button{min-width:0;min-height:32px;padding:6px 10px;border:0;border-radius:9px;color:var(--eq-text);background:var(--eq-button);box-shadow:var(--eq-button-edge);cursor:pointer}
+    .ts-card *,.ts-card *::before,.ts-card *::after{box-sizing:border-box}
+    .ts-card .ts-icon{display:block;width:17px;height:17px;flex:none}
+    .ts-card .ts-head,.ts-card .ts-open,.ts-card .ts-auto,.ts-card .ts-line,.ts-card .ts-row-actions,.ts-card .ts-caption{display:flex;align-items:center}
+    .ts-card .ts-head{justify-content:space-between;gap:12px}
+    .ts-card :is(button,input,select){font:600 12px/1.35 var(--body,system-ui);letter-spacing:normal}
+    .ts-card button{
+      display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:0;
+      min-height:32px;padding:5px 9px;border:0;border-radius:6px;color:var(--ts-ink);
+      background:transparent;box-shadow:none;cursor:pointer;text-align:center;transition:background .12s;
+    }
+    .ts-card button:enabled:hover{background:var(--ts-hover)}
     .ts-card button:disabled,.ts-card :is(input,select):disabled{cursor:default;opacity:.5}
-    .ts-card button:enabled:hover{background:var(--eq-hover)}
-    .eq-window .ts-card :is(select,input,button):focus-visible{outline:2px solid var(--eq-accent);outline-offset:2px}
-    .ts-card .ts-open{display:flex;align-items:center;gap:8px;flex:1 1 124px;padding:4px 2px;text-align:start;background:none;box-shadow:none}
-    .ts-card .ts-title{display:grid;gap:1px;line-height:1.15}
-    .ts-card .ts-title strong{font:750 17px/1.2 var(--body);color:var(--eq-text);letter-spacing:-.02em}
-    .ts-card .ts-eyebrow,.ts-card .ts-kind{font:650 10px/1.4 var(--body);letter-spacing:.06em;color:var(--eq-dim);text-transform:uppercase}
-    .ts-card .ts-caret{font-size:16px;color:var(--eq-dim);line-height:1}.ts-card.ts-expanded .ts-caret{transform:rotate(180deg)}
-    .ts-card .ts-auto{border-radius:18px;color:var(--eq-dim);padding:7px 11px}
-    .ts-card .ts-auto[aria-checked=true],.ts-card .ts-compare button[aria-pressed=true]{background:var(--eq-accent);color:var(--eq-ink);box-shadow:none}
-    .ts-card .ts-compare button[aria-pressed=true]:disabled{opacity:.94}
-    .ts-card .ts-body{display:grid;min-width:0;gap:10px;padding-top:10px}
-    .ts-card :is(.ts-note,.ts-status,.ts-confirm p){margin:0;color:var(--eq-dim);font:500 12px/1.44 var(--body)}
-    .ts-card .ts-group{display:grid;min-width:0;gap:6px;padding-top:8px;border-top:1px solid var(--eq-border)}
-    .ts-card .ts-section{font:700 13px/1.4 var(--body);color:var(--eq-text)}
-    .ts-card .ts-line{display:flex;gap:6px;min-width:0;flex-wrap:wrap}
-    .ts-card :is(.ts-input,.ts-select){flex:1 1 148px;width:0;min-width:96px;max-width:100%;height:34px;border-radius:8px;color:var(--eq-text);border:1px solid var(--eq-border);padding:5px 8px;background:var(--eq-panel);user-select:text}
-    .ts-card .ts-select{color-scheme:dark;user-select:auto}.ts-card .ts-input::placeholder{color:var(--eq-dim);opacity:.82}
-    .ts-card .ts-bind{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap;border-top:1px solid var(--eq-border);padding-top:8px}
-    .ts-card .ts-bind-label{display:grid;min-width:0;gap:1px;flex:1 1 145px}
-    .ts-card .ts-bind-label strong{font:650 13px/1.4 var(--body);color:var(--eq-text)}
-    .ts-card .ts-bound{font:500 11px/1.45 var(--body);color:var(--eq-dim)}
+    .eq-window .ts-card :is(select,input,button):focus-visible{outline:2px solid var(--eq-accent,var(--ts-ink));outline-offset:2px}
+    .ts-card .ts-open{
+      flex:1 1 124px;min-height:44px;min-width:0;gap:11px;padding:0;text-align:start;
+      justify-content:flex-start;background:none;box-shadow:none;
+    }
+    .ts-card .ts-open:enabled:hover{background:none}.ts-card .ts-open:enabled:hover .ts-caret{color:var(--ts-ink)}
+    .ts-card .ts-mark{
+      display:grid;place-items:center;flex:none;width:34px;height:34px;color:var(--ts-ink);border:1px solid var(--ts-line);border-radius:8px;
+    }
+    .ts-card .ts-mark svg{width:20px;height:20px}
+    .ts-card .ts-title{display:grid;min-width:0;gap:3px}
+    .ts-card .ts-title strong{
+      color:var(--ts-ink);font:730 20px/1.06 var(--body,system-ui);letter-spacing:-.04em;overflow-wrap:anywhere;
+    }
+    .ts-card .ts-eyebrow,.ts-card .ts-kind{
+      font:650 10px/1.2 var(--body,system-ui);letter-spacing:.065em;text-transform:uppercase;color:var(--ts-muted);
+    }
+    .ts-card .ts-caret{width:14px;height:14px;color:var(--ts-muted);transition:transform .15s}
+    .ts-card.ts-expanded .ts-caret{transform:rotate(180deg)}
+    .ts-card .ts-auto{flex:none;gap:7px;min-height:36px;font-weight:600;color:var(--ts-muted);padding:4px 0 4px 6px}
+    .ts-card .ts-auto:enabled:hover{background:none;color:var(--ts-ink)}
+    .ts-card .ts-switch{display:block;width:28px;height:17px;padding:2px;box-shadow:inset 0 0 0 1px var(--ts-line);background:var(--ts-soft);border-radius:12px}
+    .ts-card .ts-switch::after{content:"";display:block;width:13px;height:13px;background:var(--ts-muted);border-radius:50%;transition:transform .15s}
+    .ts-card .ts-auto[aria-checked=true]{color:var(--ts-ink)}
+    .ts-card .ts-auto[aria-checked=true] .ts-switch{background:var(--ts-active)}
+    .ts-card .ts-auto[aria-checked=true] .ts-switch::after{background:var(--ts-contrast);transform:translateX(11px)}
+    .ts-card .ts-body{display:grid;min-width:0;gap:17px;padding-top:12px}
+    .ts-card :is(.ts-note,.ts-help,.ts-status,.ts-confirm p){margin:0;color:var(--ts-muted);font:500 12px/1.5 var(--body,system-ui);overflow-wrap:anywhere}
+    .ts-card .ts-note{max-width:49ch}
+    .ts-card :is(.ts-group,.ts-targets,.ts-compare){display:grid;gap:8px;min-width:0}
+    .ts-card .ts-caption{justify-content:space-between;gap:8px}
+    .ts-card .ts-section{font:670 14px/1.45 var(--body,system-ui);letter-spacing:-.014em;color:var(--ts-ink)}
+    .ts-card .ts-count{font:550 11px/1.2 var(--body,system-ui);color:var(--ts-muted);font-variant-numeric:tabular-nums}
+    .ts-card .ts-line{min-width:0;gap:6px}
+    .ts-card :is(.ts-input,.ts-select){
+      flex:1 1 auto;width:0;min-width:0;max-width:100%;height:35px;padding:6px 10px;
+      border:1px solid var(--ts-line);border-radius:6px;background:var(--ts-soft);color:var(--ts-ink);user-select:text;font-weight:520;
+    }
+    .ts-card .ts-input::placeholder{color:var(--ts-muted);opacity:.83}
+    .ts-card .ts-save{background:var(--ts-active);color:var(--ts-contrast);padding:7px 10px;min-height:35px;flex:none}
+    .ts-card .ts-save .ts-icon{width:14px;height:14px}
+    .ts-card .ts-save:enabled:hover{background:color-mix(in srgb,var(--ts-active) 88%,var(--ts-contrast))}
+    .ts-card .ts-save:disabled{background:var(--ts-soft);color:var(--ts-muted);opacity:.78}
+    .ts-card .ts-pick-field{flex:1 1 auto;min-width:0;position:relative}
+    .ts-card .ts-select{display:block;appearance:none;width:100%;height:32px;cursor:pointer;background:transparent;padding-inline-end:30px;user-select:auto;text-overflow:ellipsis}
+    .ts-card .ts-select option{background:var(--eq-panel);color:var(--ts-ink)}
+    .ts-card .ts-pick-field>.ts-icon{position:absolute;inset-inline-end:9px;top:8px;width:15px;height:15px;pointer-events:none;color:var(--ts-muted)}
+    .ts-card .ts-tool{min-height:32px;min-width:32px;width:32px;height:32px;padding:7px;color:var(--ts-muted)}
+    .ts-card .ts-tool:disabled{opacity:.42}
+    .ts-card .ts-targets{gap:0}
+    .ts-card .ts-targets>.ts-section{margin-bottom:3px}
+    .ts-card .ts-bind{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:9px;min-width:0;padding:9px 0}
+    .ts-card .ts-bind+.ts-bind{border-top:1px solid var(--ts-line)}
+    .ts-card .ts-bind .ts-scope-icon{width:16px;height:16px;color:var(--ts-muted)}
+    .ts-card .ts-bind-label{display:grid;min-width:0;gap:2px}
+    .ts-card .ts-bind-label strong{font:650 14px/1.3 var(--body,system-ui);color:var(--ts-ink)}
+    .ts-card .ts-bound{font:500 11.5px/1.35 var(--body,system-ui);color:var(--ts-muted)}
+    .ts-card .ts-linked .ts-bound{color:var(--ts-ink)}
     .ts-card :is(.ts-bound,.ts-bind-label strong){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
-    .ts-card .ts-row-actions,.ts-card .ts-compare{display:flex;flex-wrap:wrap;gap:5px}
-    .ts-card .ts-minor{color:var(--eq-dim)}
-    .ts-card .ts-compare{border-top:1px solid var(--eq-border);padding-top:9px}.ts-card .ts-compare button{flex:1 1 100px}
-    .ts-card .ts-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;border:1px solid var(--eq-accent);padding:9px;border-radius:10px}
-    .ts-card .ts-confirm p{flex:1 1 100%;color:var(--eq-text)}.ts-card .ts-status{color:var(--eq-accent);overflow-wrap:anywhere}
-    @media (max-width:380px){.eq-window .ts-card{padding:9px}.ts-card .ts-row-actions{width:100%}.ts-card .ts-line button{flex:1 1 100%}}
-    @media (forced-colors:active){.eq-window .ts-card,.ts-card :is(.ts-line,.ts-group,.ts-bind,.ts-compare,.ts-confirm){border-color:CanvasText}.ts-card :is(button,input,select){border:1px solid ButtonText}.ts-card .ts-auto[aria-checked=true],.ts-card .ts-compare button[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
-    /* Remix Lab: a private local-file workstation inside the DRP shadow root. */
+    .ts-card .ts-empty .ts-bind-label strong{color:var(--ts-muted);font-weight:500;white-space:normal}
+    .ts-card .ts-row-actions{gap:1px}
+    .ts-card .ts-bind-button{font-size:11.5px;color:var(--ts-ink);padding:4px 6px}
+    .ts-card .ts-bind-button>.ts-icon{width:14px;height:14px}
+    .ts-card .ts-compare{border-top:1px solid var(--ts-line);padding-top:12px}
+    .ts-card .ts-ab{border:1px solid var(--ts-line);background:var(--ts-soft);border-radius:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:2px}
+    .ts-card .ts-ab button{height:32px;padding:3px 4px;gap:7px;border-radius:5px;line-height:1.15;overflow-wrap:anywhere}
+    .ts-card .ts-letter{font-size:10px;font-weight:680;opacity:.75}
+    .ts-card .ts-ab button[aria-pressed=true]:disabled{color:var(--ts-contrast);background:var(--ts-active);opacity:1}
+    .ts-card .ts-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 12px;background:var(--ts-soft);border-inline-start:2px solid var(--ts-ink);border-radius:0 6px 6px 0}
+    .ts-card .ts-confirm p{flex:1 1 100%;color:var(--ts-ink)}
+    .ts-card .ts-confirm button:first-of-type{background:var(--ts-active);color:var(--ts-contrast)}
+    .ts-card .ts-status{color:var(--ts-ink);font-size:12px;border-inline-start:2px solid var(--ts-line);padding-inline-start:8px}
+    @container drp-track (max-width:300px){
+      .ts-card .ts-head{gap:5px}.ts-card .ts-open{gap:7px}.ts-card .ts-mark{width:28px;height:28px}
+      .ts-card .ts-title strong{font-size:18px}.ts-card .ts-auto{gap:4px}
+      .ts-card .ts-body{gap:14px}.ts-card .ts-bind{column-gap:5px}
+      .ts-card .ts-bind-button{gap:4px}
+    }
+    @container drp-track (max-width:238px){
+      .ts-card .ts-mark,.ts-card .ts-bind-button>.ts-icon{display:none}
+      .ts-card .ts-save{padding-inline:6px}.ts-card .ts-auto>span{display:none}
+      .ts-card .ts-bind{grid-template-columns:1fr auto}.ts-card .ts-bind .ts-scope-icon{display:none}
+    }
+    @media (prefers-reduced-motion:reduce){.ts-card *,.ts-card *::after{transition:none!important}}
+    :host(.calm) .ts-card *,:host(.calm) .ts-card *::after{transition:none!important}
+    @media (forced-colors:active){
+      .ts-card{--ts-line:CanvasText;--ts-ink:CanvasText;--ts-muted:CanvasText;--ts-active:Highlight;--ts-contrast:HighlightText}
+      .ts-card :is(button,input,select){border:1px solid ButtonText}
+      .ts-card .ts-ab button[aria-pressed=true],.ts-card .ts-auto[aria-checked=true] .ts-switch,.ts-card .ts-switch::after{forced-color-adjust:none}
+    }
+    /* Remix Lab — a local-only, two-state audio workbench. All chrome is scoped to the dialog. */
     .remix-layer{
-      --remix-hue:var(--card-color,#a0a0a8);--remix-accent:color-mix(in srgb,var(--remix-hue) 36%,white);
-      --remix-ink:#111216;--remix-bg:color-mix(in srgb,var(--remix-hue) 6%,#18191d);
-      --remix-panel:color-mix(in srgb,var(--remix-hue) 4%,#101116);--remix-text:#f8f8fa;
-      --remix-dim:#aeb1bb;--remix-line:color-mix(in srgb,var(--remix-accent) 15%,transparent);
-      --remix-tile:color-mix(in srgb,var(--remix-accent) 7%,var(--remix-bg));
-      --remix-hover:color-mix(in srgb,var(--remix-accent) 14%,var(--remix-bg));
-      --remix-edge:inset 0 0 0 1px var(--remix-line);--remix-radius:25px;
-      --remix-wave-ink:color-mix(in srgb,var(--remix-accent) 72%,white);--remix-ok:#abdfbd;--remix-warn:#ffd0bc;
-      position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:14px;
-      background:transparent;border:0;color:var(--remix-text);overscroll-behavior:contain;
-      user-select:none;outline:0;-webkit-app-region:no-drag;overflow:hidden
+      --remix-bg:#171717;--remix-panel:#101010;--remix-text:#f6f6f5;--remix-dim:#adadae;--remix-accent:#f0f0ee;--remix-ink:#151515;
+      --remix-line:#ffffff24;--remix-soft:#ffffff0b;--remix-hover:#ffffff16;--remix-warn:#ffceba;--remix-radius:18px;
+      --remix-mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+      box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;
+      border:0;background:transparent;color:var(--remix-text);overscroll-behavior:contain;user-select:none;outline:0;-webkit-app-region:no-drag;overflow:hidden;color-scheme:dark
     }
     :host(:not(:fullscreen)) .remix-layer{padding-top:40px}
+    :host([data-view-theme=blou]) .remix-layer{--remix-bg:var(--mono-panel,#111);--remix-panel:#0b0b0b;--remix-accent:color-mix(in srgb,var(--blou-ink,#fff) 20%,#eee)}
+    :host([data-view-theme=apple]) .remix-layer{--remix-bg:color-mix(in srgb,var(--glass-well,#202021) 65%,#191919);--remix-panel:#141414;--remix-radius:22px;--remix-accent:color-mix(in srgb,var(--apple-ink,#fff) 18%,#eee)}
     .remix-layer[open]{display:grid;place-items:center}
-    .remix-layer::backdrop{background:#050609d5;backdrop-filter:blur(8px)}
-    :host([data-view-theme=blou]) .remix-layer{
-      --remix-hue:var(--blou-ink,#ececef);--remix-accent:color-mix(in srgb,var(--blou-ink,#eee) 44%,white);
-      --remix-bg:color-mix(in srgb,var(--blou-tone,#b3b3b7) 5%,var(--mono-panel,#08080a));
-      --remix-panel:var(--mono-panel,#08080a);--remix-tile:color-mix(in srgb,var(--remix-accent) 7%,var(--remix-bg));
-      --remix-radius:22px
-    }
-    :host([data-view-theme=apple]) .remix-layer{
-      --remix-hue:var(--apple-ink,#fff);--remix-bg:var(--glass-well,#202126);--remix-panel:color-mix(in srgb,var(--apple-tone,#fff) 5%,#0a0b0e);
-      --remix-edge:var(--glass-edge,inset 0 0 0 1px #ffffff30);--remix-radius:32px
-    }
-    .remix-window{
-      display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0;
-      width:min(100%,1000px);height:min(100%,790px);overflow:hidden;
-      font:500 13px/1.35 var(--body);color:var(--remix-text);text-align:left;letter-spacing:normal;
-      background:radial-gradient(ellipse at 2% -25%,color-mix(in srgb,var(--remix-accent) 10%,transparent),transparent 68%),var(--remix-bg);
-      border-radius:var(--remix-radius);box-shadow:var(--remix-edge),0 25px 100px #0008
-    }
-    .remix-heading,.remix-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
-    .remix-heading{padding:18px 23px 15px;border-bottom:1px solid var(--remix-line)}
-    .remix-title{min-width:0}.remix-title h2{margin:2px 0 1px;font:800 clamp(22px,3vw,30px)/1.13 var(--body);letter-spacing:-.04em}
-    .remix-title p{margin:0;color:var(--remix-dim);font-size:12px}
-    .remix-kicker{font:750 9.5px/1.25 var(--body);letter-spacing:.13em;color:var(--remix-dim);white-space:nowrap}
-    .remix-header-actions{display:flex;gap:9px;align-items:center;flex:none}
-    .remix-private{padding:5px 8px;border-radius:20px;box-shadow:var(--remix-edge);font-size:10px;font-weight:650;color:var(--remix-dim)}
-    .remix-window :is(button,input,select){font:inherit;color:inherit;min-width:0;max-width:100%;-webkit-app-region:no-drag}
-    .remix-window button{min-height:34px;padding:7px 12px;border-radius:10px;color:var(--remix-text);background:var(--remix-tile);box-shadow:var(--remix-edge);font-size:12px;font-weight:680;line-height:1.28;text-align:center;white-space:normal;overflow-wrap:anywhere;gap:6px;cursor:pointer}
+    .remix-layer::backdrop{background:#080808cc;backdrop-filter:blur(8px)}
+    .remix-window,.remix-window *{box-sizing:border-box}
+    .remix-window{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;width:min(100%,1000px);height:min(100%,790px);overflow:hidden;
+      color:var(--remix-text);font:500 13px/1.45 var(--body,system-ui);letter-spacing:normal;text-align:start;background-color:var(--remix-bg);border:1px solid var(--remix-line);border-radius:var(--remix-radius);box-shadow:0 20px 80px #0007}
+    .remix-window h2,.remix-window h3,.remix-window h4,.remix-window p{margin:0}
+    .remix-heading,.remix-footer,.remix-header-actions,.remix-section-heading,.remix-section-heading>div,.remix-transport,.remix-file-info,.remix-filebar,.remix-local-actions,.remix-preset-actions,.remix-private{display:flex;align-items:center}
+    .remix-heading,.remix-footer{min-width:0;gap:14px;justify-content:space-between}
+    .remix-heading{padding:18px 26px 15px;border-bottom:1px solid var(--remix-line)}
+    .remix-title{min-width:0}.remix-title h2{margin-top:3px;font:730 clamp(23px,3vw,34px)/1.07 var(--body,system-ui);letter-spacing:-.055em}
+    .remix-kicker,.remix-index,.remix-format,.remix-empty-route i{font:600 10px/1.35 var(--remix-mono);letter-spacing:.085em;color:var(--remix-dim)}
+    .remix-header-actions{gap:14px;flex-shrink:0}.remix-private{gap:7px;color:var(--remix-dim);font-size:11px;font-weight:550}.remix-private i{width:6px;height:6px;border-radius:50%;background:currentColor}
+    .remix-window :is(button,input,select){min-width:0;max-width:100%;font:inherit;color:inherit;-webkit-app-region:no-drag}
+    .remix-window button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:7px 12px;border:1px solid var(--remix-line);border-radius:7px;box-shadow:none;background:transparent;color:var(--remix-text);font-size:12px;font-weight:620;line-height:1.28;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
     .remix-window button:enabled:hover{background:var(--remix-hover)}
-    .remix-window button:disabled,.remix-window input:disabled,.remix-window select:disabled{opacity:.42;cursor:default}
-    .remix-window :is(button,input,select):focus-visible{outline:2px solid var(--remix-accent);outline-offset:2px}
-    .remix-window .remix-close{width:35px;height:35px;min-height:35px;padding:0;border-radius:50%;flex:none}
-    .remix-window .remix-close svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round}
-    .remix-scroll{
-      display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
-      grid-template-areas:'file file' 'guard guard' 'studio effect-title' 'studio effects' 'presets effects';
-      grid-template-rows:auto auto auto auto auto;gap:12px;align-content:start;align-items:start;
-      min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-      scrollbar-color:color-mix(in srgb,var(--remix-accent) 23%,transparent) transparent;padding:17px 23px 19px;scroll-padding:12px
-    }
-    .remix-filebar{grid-area:file;display:flex;align-items:center;justify-content:space-between;gap:11px;min-width:0;padding:9px 10px 9px 13px;border-radius:12px;background:var(--remix-panel);box-shadow:var(--remix-edge)}
-    .remix-file-info{display:flex;align-items:center;gap:9px;min-width:0;flex:1}.remix-file-info>div{min-width:0}
-    .remix-file-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:var(--remix-tile);color:var(--remix-accent);flex:none}.remix-file-icon svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
-    .remix-file-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:740;user-select:text}
-    .remix-file-meta{display:block;margin-top:3px;color:var(--remix-dim);font-size:11px}
-    .remix-window .remix-import:enabled,.remix-window .remix-export:enabled,.remix-window .remix-play:enabled,.remix-window .remix-preset-save:enabled{
-      color:var(--remix-ink);background:var(--remix-accent);box-shadow:inset 0 1px 0 #ffffff66
-    }
-    .remix-window :is(.remix-import,.remix-export,.remix-play,.remix-preset-save):enabled:hover{background:color-mix(in srgb,var(--remix-accent) 88%,white)}
-    .remix-guard{grid-area:guard;margin:-4px 0 0;padding:9px 12px;color:var(--remix-warn);font-size:12px;font-weight:650;line-height:1.37;border-inline-start:3px solid #ffc1a8;border-radius:7px;background:color-mix(in srgb,#a24a35 14%,var(--remix-panel))}
-    .remix-guard[hidden],.remix-wave-empty[hidden],.remix-file[hidden]{display:none!important}
-    .remix-studio,.remix-effect-group,.remix-presets{min-width:0;background:var(--remix-panel);box-shadow:var(--remix-edge);border-radius:16px;padding:13px}
-    .remix-studio{grid-area:studio;display:grid;gap:8px;align-content:start}
-    .remix-wave-header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
-    .remix-time{font-size:13px;font-weight:750;color:var(--remix-text);font-variant-numeric:tabular-nums;white-space:nowrap}
-    .remix-wave{position:relative;min-width:0;overflow:hidden;border-radius:10px;box-shadow:var(--remix-edge);background:
-      linear-gradient(to right,var(--remix-line) 1px,transparent 1px) 0 0/12.5% 100%,
-      linear-gradient(to bottom,transparent 49.6%,var(--remix-line) 49.6%,var(--remix-line) 50.4%,transparent 50.4%),
-      radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--remix-accent) 5%,transparent),transparent 85%),var(--remix-bg)
-    }
-    .remix-waveform{display:block;width:100%;height:116px;color:var(--remix-wave-ink);cursor:pointer}
-    .remix-wave-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:10px;text-align:center;color:var(--remix-dim);font:650 12px/1.4 var(--body);pointer-events:none}
-    .remix-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-    .remix-seek-label{min-width:0;display:block}
-    .remix-window input[type=range]{
-      appearance:none;display:block;width:100%;height:24px;min-width:0;max-width:none;--track-h:4px;margin:0;padding:0 1px;
-      --played:var(--remix-accent);--remaining:color-mix(in srgb,var(--remix-accent) 21%,var(--remix-panel));
-      background:transparent;border-radius:6px;cursor:pointer;touch-action:pan-y
-    }
-    .remix-window input[type=range]::-webkit-slider-runnable-track{height:var(--track-h);border-radius:8px;background:linear-gradient(to right,var(--played) var(--pos,0%),var(--remaining) var(--pos,0%))}
-    .remix-window input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;border-radius:50%;border:2px solid var(--remix-accent);background:var(--remix-panel);margin-top:calc(var(--track-h)/2 - 7.5px);box-shadow:0 1px 4px #0006;transform:none;transition:background .12s}
-    .remix-window input[type=range]:enabled:is(:hover,:active,:focus-visible){--played:var(--remix-accent)}
-    .remix-window input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{transform:none;background:var(--remix-accent)}
-    .remix-window .remix-seek{--track-h:5px;height:24px}.remix-window .remix-seek::-webkit-slider-thumb{width:17px;height:17px;margin-top:calc(var(--track-h)/2 - 8.5px)}
-    .remix-transport{display:flex;align-items:center;gap:8px;min-width:0;padding-bottom:7px;border-bottom:1px solid var(--remix-line)}
-    .remix-window .remix-stop,.remix-window .remix-play{border-radius:50%;padding:0;flex:none}.remix-window .remix-stop{width:33px;height:33px;min-height:33px}.remix-window .remix-play{width:44px;height:44px;min-height:44px}
-    .remix-window .remix-play svg{width:25px;height:25px;stroke:none;fill:currentColor}.remix-window .remix-stop svg{width:18px;height:18px;stroke-width:1.8;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
-    .remix-transport-caption{font-size:11px;font-weight:650;color:var(--remix-dim);min-width:0;overflow-wrap:anywhere}.remix-trim-length{margin-inline-start:auto;white-space:nowrap;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--remix-accent)}
-    .remix-trim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;min-width:0}
-    .remix-trim-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:5px}
-    .remix-trim-heading strong{font:740 13px/1.25 var(--body)}.remix-window .remix-trim-reset{min-height:28px;padding:4px 8px;font-size:11px}
-    .remix-trim-row,.remix-knob{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:0 7px;align-items:center;min-width:0;font:630 12px/1.25 var(--body)}
-    .remix-trim-row>span,.remix-knob>span{min-width:0;overflow-wrap:anywhere;color:var(--remix-text)}
-    .remix-trim-row output,.remix-knob output{font:760 12px/1.25 var(--body);color:var(--remix-accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+    .remix-window button:disabled,.remix-window input:disabled,.remix-window select:disabled{opacity:.48;cursor:default}
+    .remix-window :is(button,input,select,summary):focus-visible{outline:2px solid var(--remix-accent);outline-offset:3px}
+    .remix-window .remix-close{width:34px;height:34px;min-height:34px;padding:0;flex:none;border-radius:50%;background:var(--remix-soft);border-color:transparent}
+    .remix-window button svg,.remix-file-icon svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    .remix-scroll{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-behavior:auto;scrollbar-width:thin;scrollbar-color:#555 transparent;padding:0 26px 24px;scroll-padding:14px}
+    .remix-filebar{padding:14px 0;gap:14px;min-width:0;border-bottom:1px solid var(--remix-line);justify-content:space-between}
+    .remix-source,.remix-file-info,.remix-file-info>div{min-width:0}
+    .remix-file-info{gap:11px}.remix-file-icon{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--remix-line);border-radius:7px;color:var(--remix-accent);flex:none}
+    .remix-file-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:640;user-select:text}
+    .remix-file-meta{display:block;margin-top:1px;color:var(--remix-dim);font-size:11px}
+    .remix-import{flex-shrink:0}.remix-guard{margin-top:14px;padding:8px 12px;border-inline-start:2px solid currentColor;background:var(--remix-soft);font-size:12px;color:var(--remix-warn)}
+    .remix-window [hidden]{display:none!important}.remix-sleeve,.remix-empty-copy,.remix-empty-route{display:none}
+    .remix-work{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);align-items:start;gap:24px;padding-top:21px}
+    .remix-fx-column,.remix-source-column,.remix-studio,.remix-presets,.remix-local,.remix-effects{min-width:0}
+    .remix-fx-column{border-inline-start:1px solid var(--remix-line);padding-inline-start:22px}
+    .remix-section-heading{gap:10px;justify-content:space-between;margin-bottom:12px;min-width:0}.remix-section-heading>div{gap:8px;min-width:0}
+    .remix-section-heading h3{font:675 18px/1.2 var(--body,system-ui);letter-spacing:-.035em;overflow-wrap:anywhere}
+    .remix-index{letter-spacing:0;font-size:10px;color:var(--remix-dim)}
+    .remix-time,.remix-trim-length,.remix-format{font:550 11px/1.35 var(--remix-mono);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--remix-dim)}
+    .remix-wave{position:relative;overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),var(--remix-soft) calc(12.5% - 1px) 12.5%),linear-gradient(to bottom,transparent 49.5%,var(--remix-line) 50%,transparent 50.5%),var(--remix-panel);border:1px solid var(--remix-line);border-radius:7px}
+    .remix-waveform{width:100%;height:113px;display:block;color:var(--remix-accent);cursor:pointer}
+    .remix-wave-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--remix-dim);pointer-events:none}
+    .remix-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+    .remix-seek-label{display:block}.remix-window input[type=range]{appearance:none;display:block;width:100%;height:23px;margin:0;max-width:none;min-width:0;padding:0 1px;--track-h:3px;background:transparent;cursor:pointer;touch-action:pan-y}
+    .remix-window input[type=range]::-webkit-slider-runnable-track{height:var(--track-h);border-radius:3px;background:linear-gradient(to right,var(--remix-accent) var(--pos,0%),#525252 var(--pos,0%))}
+    .remix-window input[type=range]::-webkit-slider-thumb{appearance:none;transform:none;width:11px;height:11px;margin-top:calc(var(--track-h)/2 - 5.5px);border:0;border-radius:50%;background:var(--remix-accent);box-shadow:none;transition:none}
+    .remix-window input[type=range]:enabled:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{transform:none;outline:2px solid #ffffff36;outline-offset:2px}
+    .remix-transport{gap:8px;margin:2px 0 12px}.remix-window :is(.remix-stop,.remix-play){height:34px;min-height:34px;width:34px;padding:0;flex:none;border-radius:50%}
+    .remix-window .remix-stop{border:0}.remix-window .remix-play{background:var(--remix-soft)}.remix-window .remix-play svg{width:18px;height:18px}
+    .remix-transport-caption,.remix-window .remix-note,.remix-window .remix-local-guide{color:var(--remix-dim);font-size:12px;line-height:1.45;font-weight:460;overflow-wrap:anywhere}
+    .remix-trim-length{margin-inline-start:auto}
+    .remix-trim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:11px;align-items:center;border-block:1px solid var(--remix-line);padding:11px 0 7px}
+    .remix-trim-row,.remix-knob{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 5px;min-width:0;font:550 12px/1.3 var(--body,system-ui)}
+    .remix-trim-row output,.remix-knob output{font:550 11px/1.3 var(--remix-mono);color:var(--remix-dim);white-space:nowrap}
     .remix-trim-row input,.remix-knob input{grid-column:1/-1}
-    .remix-effects-title{grid-area:effect-title;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-    .remix-effects-title h3,.remix-presets-head h3{margin:2px 0 0;font:800 17px/1.1 var(--body);letter-spacing:-.019em}
-    .remix-effects{grid-area:effects;display:grid;gap:8px;min-width:0}
-    .remix-effect-group{display:grid;gap:3px;padding:11px 13px;border-radius:13px}
-    .remix-effect-group h3{margin:0 0 3px;color:var(--remix-accent);font:750 13.5px/1.2 var(--body)}
-    .remix-effect-group .remix-note{margin:2px 0 0;padding-top:4px;border-top:1px solid var(--remix-line)}
-    .remix-effect-group:nth-child(2){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 11px}
-    .remix-effect-group:nth-child(2) h3,.remix-effect-group:nth-child(2) .remix-note{grid-column:1/-1}
-    .remix-note{color:var(--remix-dim);font-size:10.5px;line-height:1.4;font-weight:500;overflow-wrap:anywhere}
-    .remix-presets{grid-area:presets;display:grid;gap:10px}
-    .remix-presets-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-    .remix-presets-head .remix-note{text-align:end;max-width:50%}
-    .remix-builtins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0}
-    .remix-window .remix-builtins button{min-height:30px;padding:6px 5px;font-size:11.5px;border-radius:8px}
-    .remix-window .remix-builtins [aria-pressed=true]:enabled{color:var(--remix-ink);background:var(--remix-accent)}
-    .remix-custom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-    .remix-custom label{display:grid;gap:4px;min-width:0;color:var(--remix-dim);font-size:11px;font-weight:650}
-    .remix-custom :is(input,select){width:100%;min-height:33px;border:1px solid var(--remix-line);padding:6px 7px;border-radius:8px;color:var(--remix-text);background:var(--remix-bg);font-size:12px}
-    .remix-custom input::placeholder{color:var(--remix-dim)}
-    .remix-custom select option{background:var(--remix-bg);color:var(--remix-text)}
-    .remix-preset-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-    .remix-window .remix-preset-actions button{flex:1 1 95px;min-width:0;font-size:11.5px;min-height:31px;padding:6px 7px}
-    .remix-footer{padding:12px 23px 14px;border-top:1px solid var(--remix-line);background:var(--remix-bg);gap:12px;min-width:0}
-    .remix-footer>div{min-width:0;flex:1}.remix-status{margin:0;font-size:12px;line-height:1.35;color:var(--remix-text);font-weight:680;overflow-wrap:anywhere}.remix-status.error{color:var(--remix-warn)}
-    .remix-footer small{display:block;color:var(--remix-dim);font-size:10.5px;line-height:1.3;margin-top:3px}
-    .remix-window .remix-export{min-height:39px;border-radius:12px;flex:none;padding:8px 13px;white-space:nowrap}
-    .remix-window .remix-export svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
-    @media (max-width:810px){
-      .remix-scroll{grid-template-columns:100%;grid-template-areas:'file' 'guard' 'studio' 'effect-title' 'effects' 'presets';padding:13px 15px 16px;gap:9px}
-      .remix-heading{padding:13px 15px 11px}.remix-footer{padding:10px 15px}
-      .remix-effects{grid-template-columns:repeat(2,minmax(0,1fr))}.remix-effect-group:nth-child(2){grid-row:span 2;grid-template-columns:100%}.remix-effect-group:nth-child(3){grid-column:1}
-    }
-    @media(max-width:520px){
-      .remix-layer{padding-left:8px;padding-right:8px;padding-bottom:8px}
-      :host(:not(:fullscreen)) .remix-layer{padding-top:25px}
-      .remix-heading{padding:12px 12px 10px}.remix-header-actions{gap:4px}.remix-private{display:none}
-      .remix-scroll{padding:11px 11px 14px;gap:8px}.remix-studio,.remix-effect-group,.remix-presets{padding:10px;border-radius:12px}
-      .remix-title p{font-size:11px}.remix-waveform{height:84px}.remix-filebar{padding:7px 8px;gap:7px}.remix-file-icon{display:none}.remix-file-meta{font-size:10px}.remix-window .remix-import{padding:7px 9px;font-size:11px}
-      .remix-effects{grid-template-columns:100%}.remix-effect-group:nth-child(2){grid-row:auto;grid-template-columns:repeat(2,minmax(0,1fr))}
-      .remix-footer{padding:9px 11px}.remix-footer small{font-size:9.5px}.remix-window .remix-export{padding:7px 9px;font-size:11px}.remix-window .remix-export svg{width:14px;height:14px}
-    }
-    @media(max-width:360px){.remix-effect-group:nth-child(2){grid-template-columns:100%}.remix-custom{grid-template-columns:100%}.remix-footer{align-items:flex-start}.remix-transport-caption{font-size:10px}.remix-trim{gap:4px 8px}.remix-window button{padding-inline:7px}}
-    @media(max-height:520px){.remix-heading{padding-block:9px}.remix-title h2{font-size:21px}.remix-waveform{height:75px}.remix-footer{padding-block:8px}}
-    @keyframes remix-lab-enter{from{opacity:0;transform:translateY(7px) scale(.99)}to{opacity:1;transform:none}}
-    @media(prefers-reduced-motion:no-preference){:host(:not(.calm)) .remix-window{animation:remix-lab-enter .23s cubic-bezier(.22,1,.36,1)}}
-    @media(prefers-reduced-motion:reduce){.remix-window input[type=range]::-webkit-slider-thumb{transition:none}.remix-window{animation:none}}
-    :host(.calm) .remix-window input[type=range]::-webkit-slider-thumb{transition:none}
-    @media(forced-colors:active){
-      .remix-layer{--remix-bg:Canvas;--remix-panel:Canvas;--remix-text:CanvasText;--remix-dim:CanvasText;--remix-accent:Highlight;--remix-ink:HighlightText;--remix-line:CanvasText;--remix-tile:ButtonFace;--remix-hover:ButtonFace;--remix-warn:CanvasText;--remix-wave-ink:CanvasText;--remix-edge:inset 0 0 0 1px CanvasText}
-      .remix-window :is(.remix-import,.remix-export,.remix-play,.remix-preset-save,.remix-builtins [aria-pressed=true]):enabled{background:Highlight;color:HighlightText;forced-color-adjust:none}
-      .remix-window input[type=range]::-webkit-slider-runnable-track{background:ButtonText}.remix-window input[type=range]::-webkit-slider-thumb{background:Canvas;border:2px solid Highlight;box-shadow:none}
-      .remix-guard{background:Canvas;border:1px solid CanvasText;color:CanvasText}
-    }
-
-    .remix-local{margin-top:12px;padding:14px;border:1px solid var(--remix-line);background:var(--remix-panel);border-radius:14px;display:grid;gap:8px;min-width:0}
-    .remix-local h3,.remix-local p,.remix-local ol{margin:0}.remix-local h3{margin-top:2px}.remix-local .remix-note,.remix-local-guide{color:var(--remix-dim);line-height:1.45}.remix-local-guide{font-size:12px}.remix-local-guide ol{padding:7px 0 7px 20px}.remix-local-guide li+li{margin-top:3px}.remix-local-guide summary{cursor:pointer;color:var(--remix-text)}.remix-local-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.remix-local-target,.remix-local-result{overflow-wrap:anywhere;min-width:0;max-width:100%;font-size:11px;color:var(--remix-dim)}.remix-local button.remix-export-local{background:var(--remix-accent);color:var(--remix-ink)}.remix-local button[hidden],.remix-local p[hidden]{display:none}
+    .remix-window :is(.remix-trim-reset,.remix-reset,.remix-preset-rename,.remix-preset-delete,.remix-local-clear){background:transparent;border-color:transparent;color:var(--remix-dim);font-size:11px;padding-inline:5px}
+    .remix-presets{padding-top:20px}.remix-builtins{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:13px}.remix-window .remix-builtins button{border-radius:50px;min-height:29px;font-size:11px;padding:5px 11px}
+    .remix-window .remix-builtins [aria-pressed=true]:enabled{background:var(--remix-accent);color:var(--remix-ink);border-color:transparent}
+    .remix-custom,.remix-bank{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px}
+    .remix-custom label{display:grid;gap:5px;min-width:0;color:var(--remix-dim);font-size:11px;line-height:1.3}
+    .remix-custom :is(input,select){height:35px;width:100%;border:1px solid var(--remix-line);border-radius:6px;background:var(--remix-panel);color:var(--remix-text);padding:5px 9px;font-size:12px}
+    .remix-custom input::placeholder{color:var(--remix-dim)}.remix-custom select option{background:var(--remix-panel);color:var(--remix-text)}
+    .remix-preset-actions,.remix-local-actions{gap:6px;flex-wrap:wrap;margin:9px 0 7px}
+    .remix-bank{column-gap:15px;row-gap:2px}.remix-bank .remix-knob:first-child:last-of-type{grid-column:1/-1}
+    .remix-effect-group+.remix-effect-group{border-top:1px solid var(--remix-line);padding-top:11px;margin-top:10px}
+    .remix-effect-group h4{margin-bottom:8px;font-size:13px;font-weight:670;letter-spacing:-.01em}
+    .remix-effect-group .remix-note{margin-top:2px;font-size:11px}
+    .remix-local{margin-top:23px;padding-top:18px;border-top:1px solid var(--remix-line)}
+    .remix-local>.remix-note{margin:-4px 0 12px}
+    .remix-local .remix-export-local{margin-inline-start:auto}.remix-window .remix-export-local:enabled,.remix-layer:not(.remix-ready) .remix-import:enabled{background:var(--remix-accent);color:var(--remix-ink);border-color:transparent}
+    .remix-window .remix-export-local:enabled:hover,.remix-layer:not(.remix-ready) .remix-import:enabled:hover{background:#fff;color:#161616}
+    .remix-local-target,.remix-local-result{overflow-wrap:anywhere;min-width:0;max-width:100%;font-size:11px;color:var(--remix-dim)}
+    .remix-local-result:empty{display:none}.remix-local-guide{padding-top:6px}.remix-local-guide summary{width:fit-content;cursor:pointer}
+    .remix-local-guide :is(ol,p){max-width:80ch;margin:7px 0}.remix-local-guide ol{padding-inline-start:19px}.remix-local-guide li+li{margin-top:5px}
+    .remix-footer{padding:11px 26px;background:var(--remix-panel);border-top:1px solid var(--remix-line);gap:7px}
+    .remix-footer>div{min-width:0;flex:1}.remix-status{font-size:12px;line-height:1.4;font-weight:550;overflow-wrap:anywhere}.remix-status.error{color:var(--remix-warn)}
+    .remix-footer small{display:block;color:var(--remix-dim);font-size:10.5px;margin-top:2px}.remix-footer :is(.remix-jump,.remix-export){flex:none}
+    .remix-layer:not(.remix-ready) .remix-window{width:min(100%,800px);height:min(100%,490px)}
+    .remix-layer:not(.remix-ready) .remix-scroll{display:flex;flex-direction:column;justify-content:safe center;padding-block:12px;gap:14px}
+    .remix-layer:not(.remix-ready) :is(.remix-work,.remix-local,.remix-guard,.remix-jump,.remix-export,.remix-file-name,.remix-file-icon){display:none}
+    .remix-layer:not(.remix-ready) .remix-filebar{display:grid;position:relative;grid-template-columns:minmax(0,1fr) minmax(110px,32%);grid-template-rows:auto auto;gap:12px 10px;align-content:center;align-items:center;min-height:200px;padding:23px clamp(14px,3.8vw,40px);overflow:hidden;border:1px solid var(--remix-line);border-radius:10px;background:var(--remix-panel)}
+    .remix-layer:not(.remix-ready) .remix-empty-copy{display:block}
+    .remix-empty-copy h3{max-width:16ch;margin-top:6px;font:670 clamp(25px,3.3vw,41px)/1.07 var(--body,system-ui);letter-spacing:-.045em;overflow-wrap:break-word}
+    .remix-layer:not(.remix-ready) .remix-file-meta{margin-top:9px}
+    .remix-layer:not(.remix-ready) .remix-sleeve{grid-column:2;grid-row:1/3;display:block;width:100%;height:auto;aspect-ratio:170/150;max-height:180px;stroke:none;fill:none;overflow:visible;color:#ccc;justify-self:end}
+    .remix-layer:not(.remix-ready) .remix-source{grid-row:1;grid-column:1}
+    .remix-layer:not(.remix-ready) .remix-import{grid-column:1;grid-row:2;justify-self:start;min-height:37px;padding-inline:15px}
+    .remix-layer:not(.remix-ready) .remix-empty-route{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .remix-empty-route span{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere;color:var(--remix-dim);font-size:11px}.remix-empty-route i{font-style:normal}.remix-empty-route b{font:inherit}
+    @media(max-width:800px){.remix-work{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.remix-fx-column{padding-inline-start:15px}.remix-heading,.remix-footer{padding-inline:17px}.remix-scroll{padding-inline:17px}.remix-trim{grid-template-columns:repeat(2,minmax(0,1fr))}.remix-trim-reset{grid-column:1/-1;justify-self:start}.remix-bank{grid-template-columns:1fr}}
+    @media(max-width:650px){.remix-work{display:block}.remix-fx-column{border:0;border-top:1px solid var(--remix-line);padding:16px 0 0;margin-top:18px}.remix-bank{grid-template-columns:repeat(2,minmax(0,1fr))}.remix-footer small{display:none}.remix-private{display:none}.remix-layer{padding-inline:8px}.remix-window{border-radius:12px}}
+    @media(max-width:450px){.remix-heading,.remix-footer{padding:10px 12px}.remix-scroll{padding-inline:12px}.remix-work{padding-top:14px}.remix-trim{gap:7px}.remix-waveform{height:84px}.remix-filebar{gap:7px}.remix-file-info{gap:6px}.remix-file-icon{width:27px;height:29px}.remix-footer :is(.remix-jump,.remix-export){padding:6px 7px;font-size:11px}.remix-footer .remix-export svg{display:none}.remix-status{font-size:11px}.remix-layer:not(.remix-ready) .remix-filebar{grid-template-columns:minmax(0,1fr) 78px;padding-inline:13px;min-height:174px}.remix-layer:not(.remix-ready) .remix-empty-route{gap:4px}.remix-empty-route span{display:block;font-size:10px}.remix-empty-route i{display:block;margin-bottom:2px}.remix-section-heading{margin-bottom:10px}.remix-local-actions .remix-export-local{margin-inline-start:0}}
+    @media(max-width:360px){.remix-custom{grid-template-columns:1fr}.remix-header-actions{gap:4px}.remix-trim-length{font-size:10px}.remix-section-heading h3{font-size:16px}}
+    @media(max-height:500px){.remix-layer{padding-block-end:6px}:host(:not(:fullscreen)) .remix-layer{padding-top:26px}.remix-heading,.remix-footer{padding-block:7px}.remix-title h2{font-size:21px}.remix-title .remix-kicker{display:none}.remix-waveform{height:74px}.remix-layer:not(.remix-ready) .remix-filebar{min-height:135px;padding-block:10px}.remix-layer:not(.remix-ready) .remix-sleeve{max-height:105px}.remix-layer:not(.remix-ready) .remix-empty-route{display:none}}
+    @media(forced-colors:active){.remix-layer,.remix-layer[open]{--remix-bg:Canvas;--remix-panel:Canvas;--remix-text:CanvasText;--remix-dim:CanvasText;--remix-line:ButtonBorder;--remix-accent:Highlight;--remix-ink:HighlightText;--remix-warn:CanvasText}.remix-window input[type=range]::-webkit-slider-runnable-track{background:ButtonText}.remix-window input[type=range]::-webkit-slider-thumb{border:2px solid Highlight;background:Canvas}.remix-window button:focus-visible{outline:2px solid Highlight}}
     /* Album tones are available independently of the two fixed theme palettes.
        The cover, lyric ink, light on the playback dot and snow stay untouched. */
     .album-light{display:none}
@@ -7665,6 +7565,8 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Пауза": "Pause",
   "Ещё": "More",
   "Слушать вместе": "Listen together",
+  "Закрой Remix Lab перед обновлением, чтобы не потерять черновик.": "Close Remix Lab before updating to keep your draft.",
+  "Закрой эквалайзер перед обновлением.": "Close the equalizer before updating.",
   "Выйди из комнаты перед обновлением.": "Leave the listening room before updating.",
   "Действия с треком": "Track actions",
   "Открыть альбом": "Open album",
@@ -8599,6 +8501,8 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Пауза": "Pausar",
   "Ещё": "Mais",
   "Слушать вместе": "Ouvir juntos",
+  "Закрой Remix Lab перед обновлением, чтобы не потерять черновик.": "Feche o Remix Lab antes de atualizar para preservar o rascunho.",
+  "Закрой эквалайзер перед обновлением.": "Feche o equalizador antes de atualizar.",
   "Выйди из комнаты перед обновлением.": "Saia da sala antes de atualizar.",
   "Действия с треком": "Ações da faixa",
   "Открыть альбом": "Abrir álbum",
@@ -9596,6 +9500,8 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
   "Пауза": "一時停止",
   "Ещё": "その他",
   "Слушать вместе": "一緒に聴く",
+  "Закрой Remix Lab перед обновлением, чтобы не потерять черновик.": "下書きを失わないよう、更新前に Remix Lab を閉じてください。",
+  "Закрой эквалайзер перед обновлением.": "更新前にイコライザーを閉じてください。",
   "Выйди из комнаты перед обновлением.": "アップデートの前にルームを退出してください。",
   "Действия с треком": "曲の操作",
   "Открыть альбом": "アルバムを開く",
@@ -10799,7 +10705,7 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     // Updates are limited to the public DRP Marketplace distribution.
     const releaseCheck=q('.release-check'),releaseInstall=q('.release-install'),releaseReload=q('.release-reload');
     const releaseStatus=q('.release-status'),releaseNotes=q('.release-notes');
-    const installedNotes={"ru": ["Track Studio: EQ для песни или плейлиста, A/B и Bass Mode.", "Remix Lab: отдельный локальный M4A с названием и исполнителем для Spotify Local Files."], "en": ["Track Studio: song and playlist EQ, A/B comparison and Bass Mode.", "Remix Lab: separate local M4A export with title and artist for Spotify Local Files."], "pt": ["Track Studio: EQ por faixa e playlist, comparacao A/B e Bass Mode.", "Remix Lab: exportacao local M4A com titulo e artista para Spotify Local Files."], "ja": ["Track Studio: EQ for each track and playlist, A/B, Bass Mode.", "Remix Lab: M4A for Spotify Local Files, with title and artist."]};
+    const installedNotes={"ru": ["Обновлённый интерфейс эквалайзера, Track Studio и Remix Lab.", "Bass Mode временно отключён. Обычный EQ и локальные ремиксы сохранены."], "en": ["Redesigned Equalizer, Track Studio and Remix Lab.", "Bass Mode is temporarily disabled. Regular EQ and local remixes remain available."], "pt": ["Nova interface do equalizador, Track Studio e Remix Lab.", "Bass Mode temporariamente desativado. EQ normal e remixes locais continuam disponíveis."], "ja": ["イコライザー、Track Studio、Remix Lab のデザインを刷新。", "Bass Mode は一時停止中。通常の EQ とローカルリミックスは利用できます。"]};
     const noteTitles={ru:['В этой версии','В обновлении'],en:['In this version','Coming in'],pt:['Nesta versão','Na atualização'],ja:['このバージョンの新機能','アップデート内容']};
     const releasePeriod=15*60*1000, reloadKey=id+':marketplace-reload', rejectedKey=id+':failed-update';
     const modeKey=id+':updates:'+(windowsDownloads?'windows':'marketplace');
@@ -10841,6 +10747,8 @@ html[data-drp-clean~="duplicates"]:not(:fullscreen):not(:has(:fullscreen)) #main
     syncReleaseLanguage();
 
     function releaseBlocker(){
+      if(remixLab.opened)return 'Закрой Remix Lab перед обновлением, чтобы не потерять черновик.';
+      if(equalizer.opened)return 'Закрой эквалайзер перед обновлением.';
       if(together.busy())return 'Выйди из комнаты перед обновлением.';
       if(panelDraft)return 'Сохрани или отмени изменения панели перед обновлением.';
       if(drafts.size)return 'Сохрани или сбрось черновики текста перед обновлением.';
@@ -16844,6 +16752,20 @@ h3{font-size:15px;margin:19px 0 10px}
       const clean=(x,n=120)=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,n):'';
       const curve=x=>Array.isArray(x)&&x.length===6&&x.every(v=>Number.isFinite(v)&&Math.abs(v)<=12);
       const same=(a,b)=>curve(a)&&curve(b)&&a.every((x,i)=>Math.abs(x-b[i])<.00001);
+      // 0.42 saved six gains without their origin. Only the exact, non-flat legacy
+      // Bass Mode signature (allowing native float rounding) is parked. A name,
+      // high low-frequency boost, or resemblance to that curve is not evidence.
+      // Never apply this classification to current native device state. New manual
+      // saves have an explicit EQ origin, so users can keep any chosen curve.
+      const legacyBass=v=>{
+        if(!curve(v)||v[3]>=0)return false;
+        const strength=Math.round(-v[3]/12*100);
+        if(strength<1||strength>100)return false;
+        const frac=strength/100,round=x=>Math.round(x*10)/10;
+        const upper=round(-12*frac),mid=round(-10*frac);
+        return same(v,[0,0,mid,upper,upper,upper]);
+      };
+      const parked=p=>!!p&&(p.origin==='bass-mode'||(!p.origin&&legacyBass(p.values)));
       const trackKey=s=>typeof s==='string'&&s.length<=1024&&(/^spotify:track:[A-Za-z0-9]+$/.test(s)||/^spotify:local:[^\s\x00-\x1f]+$/.test(s))?s:'';
       const listKey=s=>typeof s==='string'&&s.length<=200&&/^spotify:playlist:[A-Za-z0-9]+$/.test(s)?s:'';
       const pid=x=>typeof x==='string'&&/^ts-[A-Za-z0-9-]{1,60}$/.test(x);
@@ -16858,7 +16780,9 @@ h3{font-size:15px;margin:19px 0 10px}
           const used=new Set();
           for(const p of (Array.isArray(j.presets)?j.presets:[]).slice(0,128)){
             if(!pid(p?.id)||used.has(p.id)||!clean(p.name,64)||!curve(p.values))continue;
-            used.add(p.id);cfg.presets.push({id:p.id,name:clean(p.name,64),values:p.values.slice()});
+            const preset={id:p.id,name:clean(p.name,64),values:p.values.slice()};
+            if(p.origin==='eq'||p.origin==='bass-mode')preset.origin=p.origin;
+            used.add(p.id);cfg.presets.push(preset);
           }
           for(const [kind,ok] of [['tracks',trackKey],['playlists',listKey]]){
             for(const [k,v] of Object.entries(object(j[kind])?j[kind]:{}).slice(0,1500)){
@@ -16887,13 +16811,19 @@ h3{font-size:15px;margin:19px 0 10px}
           typeof d.native.readNativeFilters==='function'&&typeof d.api?.subscribeToEnabledState==='function'?d:null;
       }
       function idleEditor(){try{return !busyEditor()}catch{return false}}
-      function targets(){return cfg.presets.find(p=>p.id===(cfg.tracks[ctx.trackUri]||cfg.playlists[ctx.playlistUri]));}
+      const profile=id=>id?cfg.presets.find(p=>p.id===id):null;
+      // A parked track binding is an explicit choice: do not fall through and
+      // silently substitute a different playlist sound. A lease is reconciled
+      // normally, restoring a verified baseline only if we still own its gains.
+      function targets(){const p=profile(cfg.tracks[ctx.trackUri]||cfg.playlists[ctx.playlistUri]);return parked(p)?null:p;}
       function state(){
         const available=!!endpoint&&power===true&&!disposed;
         const busy=pendingHandoff||step||actionBusy||!!runner;
         return {enabled:cfg.enabled,available,busy,canSave:available&&!busy&&idleEditor(),...ctx,
           trackPreset:cfg.tracks[ctx.trackUri]||'',playlistPreset:cfg.playlists[ctx.playlistUri]||'',
-          presets:cfg.presets.map(p=>({id:p.id,name:p.name,values:p.values.slice()})),active,
+          trackSuspended:parked(profile(cfg.tracks[ctx.trackUri])),playlistSuspended:parked(profile(cfg.playlists[ctx.playlistUri])),
+          effectivePreset:targets()?.id||'',
+          presets:cfg.presets.filter(p=>!parked(p)).map(p=>({id:p.id,name:p.name,values:p.values.slice()})),active,
           status:status||(!endpoint?'unavailable':power!==true?'power-off':'ready'),message:uiError};
       }
       function emit(){if(!listeners.size)return;const s=state();for(const f of [...listeners])try{f(s)}catch{}}
@@ -17034,7 +16964,7 @@ h3{font-size:15px;margin:19px 0 10px}
               const name=clean(arg,64);if(!name||!peek(which)||!idleEditor()||next.presets.length>=128)break;
               const s=await snapshot(which);if(!s||!unchanged()||!peek(which)||!idleEditor())break;
               const random=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-              next.presets.push({id:'ts-'+random,name,values:s.values.slice()});
+              next.presets.push({id:'ts-'+random,name,values:s.values.slice(),origin:'eq'});
               const l=next.leases[which.id];
               const manual=l&&!same(s.values,l.last)&&!same(s.values,l.next);
               // Keep the new native setting intact: saving only names a snapshot.
@@ -17051,7 +16981,7 @@ h3{font-size:15px;margin:19px 0 10px}
               ok=store(next);if(ok){blocked=false;bypass=false}break;
             case 'track':case 'playlist':{
               const k=action==='track'?intent.trackUri:intent.playlistUri,d=action==='track'?next.tracks:next.playlists;
-              if(!k||typeof arg!=='string'||(arg&&(!pid(arg)||!next.presets.some(x=>x.id===arg))))break;
+              if(!k||typeof arg!=='string'||(arg&&(!pid(arg)||!next.presets.some(x=>x.id===arg&&!parked(x)))))break;
               if(arg){
                 if(!peek(which)||!idleEditor()||(!own(d,k)&&Object.keys(d).length>=1500))break;
                 d[k]=arg;
@@ -17093,45 +17023,67 @@ h3{font-size:15px;margin:19px 0 10px}
     function mountTrackStudioUI(host, api) {
       const keys = 'tag title expand collapse auto off on note track playlist noTrack noPlaylist original preset compare library name save choose attach detach inherited none remove prompt confirm cancel warning delPrompt local failed busy saved assigned detached removed enabled disabled applied baseline noPresets emptyName'.split(' ');
       const strings = {
-        ru:['EQ • ДЛЯ ТРЕКОВ','Track Studio','Открыть Track Studio','Свернуть Track Studio','Автоприменение','Выкл.','Вкл.','Сначала настрой EQ или Bass Mode выше и сохрани звук. Затем назначь пресет треку или текущему плейлисту. Пресет трека важнее плейлиста.','Трек','Плейлист','Нет подходящего трека','Не из плейлиста','A · Исходный','B · С пресетом','Сравнение с исходным EQ','Мои пресеты','Имя нового пресета','Сохранить текущий EQ','Выбери пресет','Назначить','Отвязать','Из плейлиста','Без привязки','Удалить пресет','Подтверждение','Подтвердить','Отмена','В этом пресете сильно выделен бас. Снизь громкость перед применением.','Удалить выбранный пресет и его привязки?','Для настройки выбери этот компьютер в Spotify Connect и проверь, что EQ доступен.','Не получилось подтвердить действие. Настройки звука не считаются применёнными.','Проверяем…','Пресет сохранён на этом устройстве.','Привязка сохранена.','Привязка снята.','Пресет удалён.','Автоприменение включено.','Автоприменение выключено.','Выбран звук с пресетом.','Выбран исходный звук.','Пока нет пресетов','Назови пресет'],
-        en:['PER-TRACK EQ','Track Studio','Open Track Studio','Collapse Track Studio','Apply automatically','Off','On','Adjust EQ or Bass Mode above and save the sound. Assign the preset to a track or its current playlist. A track assignment takes priority.','Track','Playlist','No supported track','Not playing from a playlist','A · Original','B · Preset','Compare with original EQ','My presets','New preset name','Save current EQ','Choose a preset','Assign','Unlink','From playlist','Not assigned','Delete preset','Confirmation','Confirm','Cancel','This preset strongly emphasizes bass. Turn the volume down before applying it.','Delete this preset and its assignments?','Choose this computer in Spotify Connect and check that its EQ is available.','The action was not confirmed. Sound changes are not marked as applied.','Checking…','Preset saved on this device.','Assignment saved.','Assignment removed.','Preset deleted.','Automatic apply is on.','Automatic apply is off.','Preset sound selected.','Original sound selected.','No presets yet','Name your preset'],
-        pt:['EQ POR FAIXA','Track Studio','Abrir Track Studio','Recolher Track Studio','Aplicar automaticamente','Desl.','Lig.','Ajuste o EQ ou Bass Mode acima e salve o som. Atribua o perfil à faixa ou à playlist atual. A faixa tem prioridade.','Faixa','Playlist','Nenhuma faixa compatível','Fora de uma playlist','A · Original','B · Perfil','Comparar com o EQ original','Meus perfis','Nome do novo perfil','Salvar EQ atual','Escolha um perfil','Atribuir','Desvincular','Da playlist','Sem vínculo','Excluir perfil','Confirmação','Confirmar','Cancelar','Este perfil enfatiza os graves. Reduza o volume antes de aplicar.','Excluir este perfil e seus vínculos?','Selecione este computador no Spotify Connect e verifique se o EQ está disponível.','A ação não foi confirmada. As mudanças de som não foram marcadas como aplicadas.','Verificando…','Perfil salvo neste dispositivo.','Vínculo salvo.','Vínculo removido.','Perfil excluído.','Aplicação automática ativada.','Aplicação automática desativada.','Som do perfil selecionado.','Som original selecionado.','Ainda não há perfis','Dê um nome ao perfil'],
-        ja:['トラック別 EQ','Track Studio','Track Studio を開く','Track Studio を閉じる','自動適用','オフ','オン','上の EQ または Bass Mode を調整して保存し、曲または再生中のプレイリストに割り当てます。曲の設定が優先されます。','曲','プレイリスト','対象の曲がありません','プレイリスト外','A · 元の音','B · プリセット','元の EQ と比較','マイプリセット','新しいプリセット名','現在の EQ を保存','プリセットを選択','割り当て','解除','プレイリストから','未設定','プリセットを削除','確認','確定','キャンセル','低音が強い設定です。適用する前に音量を下げてください。','このプリセットと割り当てを削除しますか？','Spotify Connect でこのパソコンを選び、EQ を利用できるか確認してください。','操作を確認できませんでした。サウンド変更は適用済みではありません。','確認中…','この端末に保存しました。','割り当てを保存しました。','割り当てを解除しました。','削除しました。','自動適用はオンです。','自動適用はオフです。','プリセットの音を選択しました。','元の音を選択しました。','プリセットはありません','名前を入力']
+        ru:['EQ • ДЛЯ ТРЕКОВ','Track Studio','Открыть Track Studio','Свернуть Track Studio','Автоприменение','Выкл.','Вкл.','Сохрани свой EQ для трека или плейлиста. Настройка трека важнее.','Трек','Плейлист','Нет подходящего трека','Не из плейлиста','A · Исходный','B · С пресетом','Сравнение с исходным EQ','Мои пресеты','Имя нового пресета','Сохранить текущий EQ','Выбери пресет','Назначить','Отвязать','Из плейлиста','Без привязки','Удалить пресет','Подтверждение','Подтвердить','Отмена','В этом пресете сильно выделен бас. Снизь громкость перед применением.','Удалить выбранный пресет и его привязки?','Для настройки выбери этот компьютер в Spotify Connect и проверь, что EQ доступен.','Не получилось подтвердить действие. Настройки звука не считаются применёнными.','Проверяем…','Пресет сохранён на этом устройстве.','Привязка сохранена.','Привязка снята.','Пресет удалён.','Автоприменение включено.','Автоприменение выключено.','Выбран звук с пресетом.','Выбран исходный звук.','Пока нет пресетов','Назови пресет'],
+        en:['PER-TRACK EQ','Track Studio','Open Track Studio','Collapse Track Studio','Apply automatically','Off','On','Save your EQ for a track or playlist. Track settings take priority.','Track','Playlist','No supported track','Not playing from a playlist','A · Original','B · Preset','Compare with original EQ','My presets','New preset name','Save current EQ','Choose a preset','Assign','Unlink','From playlist','Not assigned','Delete preset','Confirmation','Confirm','Cancel','This preset strongly emphasizes bass. Turn the volume down before applying it.','Delete this preset and its assignments?','Choose this computer in Spotify Connect and check that its EQ is available.','The action was not confirmed. Sound changes are not marked as applied.','Checking…','Preset saved on this device.','Assignment saved.','Assignment removed.','Preset deleted.','Automatic apply is on.','Automatic apply is off.','Preset sound selected.','Original sound selected.','No presets yet','Name your preset'],
+        pt:['EQ POR FAIXA','Track Studio','Abrir Track Studio','Recolher Track Studio','Aplicar automaticamente','Desl.','Lig.','Salve o EQ para uma faixa ou playlist. O ajuste da faixa tem prioridade.','Faixa','Playlist','Nenhuma faixa compatível','Fora de uma playlist','A · Original','B · Perfil','Comparar com o EQ original','Meus perfis','Nome do novo perfil','Salvar EQ atual','Escolha um perfil','Atribuir','Desvincular','Da playlist','Sem vínculo','Excluir perfil','Confirmação','Confirmar','Cancelar','Este perfil enfatiza os graves. Reduza o volume antes de aplicar.','Excluir este perfil e seus vínculos?','Selecione este computador no Spotify Connect e verifique se o EQ está disponível.','A ação não foi confirmada. As mudanças de som não foram marcadas como aplicadas.','Verificando…','Perfil salvo neste dispositivo.','Vínculo salvo.','Vínculo removido.','Perfil excluído.','Aplicação automática ativada.','Aplicação automática desativada.','Som do perfil selecionado.','Som original selecionado.','Ainda não há perfis','Dê um nome ao perfil'],
+        ja:['トラック別 EQ','Track Studio','Track Studio を開く','Track Studio を閉じる','自動適用','オフ','オン','EQ を保存して曲やプレイリストに割り当てます。曲の設定が優先されます。','曲','プレイリスト','対象の曲がありません','プレイリスト外','A · 元の音','B · プリセット','元の EQ と比較','マイプリセット','新しいプリセット名','現在の EQ を保存','プリセットを選択','割り当て','解除','プレイリストから','未設定','プリセットを削除','確認','確定','キャンセル','低音が強い設定です。適用する前に音量を下げてください。','このプリセットと割り当てを削除しますか？','Spotify Connect でこのパソコンを選び、EQ を利用できるか確認してください。','操作を確認できませんでした。サウンド変更は適用済みではありません。','確認中…','この端末に保存しました。','割り当てを保存しました。','割り当てを解除しました。','削除しました。','自動適用はオンです。','自動適用はオフです。','プリセットの音を選択しました。','元の音を選択しました。','プリセットはありません','名前を入力']
       };
       const labels = strings[typeof uiLanguage==='string'?uiLanguage:'ru'] || strings.en;
       const t = Object.fromEntries(keys.map((k,i)=>[k,labels[i]]));
+      const captions={
+        ru:['Студия звука','Авто','Сохранить','Применять к','Сравнение','Исходный','Пресет','Чтобы сравнить, назначь пресет и включи автоприменение.','Без привязки'],
+        en:['Sound studio','Auto','Save','Apply to','Compare','Original','Preset','Assign a preset and enable Auto to compare.','Not linked'],
+        pt:['Estúdio de som','Auto','Salvar','Aplicar a','Comparar','Original','Perfil','Atribua um perfil e ative o modo automático para comparar.','Sem vínculo'],
+        ja:['サウンドスタジオ','自動','保存','適用先','比較','元の音','プリセット','プリセットを割り当て、自動適用をオンにすると比較できます。','未設定']
+      };
+      const [studioLabel,autoLabel,saveLabel,applyLabel,compareLabel,originalLabel,presetLabel,compareHint,notLinked]=captions[typeof uiLanguage==='string'?uiLanguage:'ru']||captions.en;
       const make=(tag,cls,txt)=>{const e=host.ownerDocument.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e};
       const button=(name,action,cls='')=>{const b=make('button',cls,name);b.type='button';b.dataset.tsAction=action;return b};
       const put=(e,str)=>{str=String(str??'');if(e.textContent!==str)e.textContent=str};
-      const shell=make('section','ts-card'), head=make('div','ts-head'), opener=button('','expand','ts-open'), badge=make('small','ts-eyebrow',t.tag), title=make('strong','',t.title), caret=make('span','ts-caret','⌄'), auto=button('','auto','ts-auto');
-      shell.setAttribute('data-verbatim','');shell.setAttribute('aria-label',t.title);
-      opener.setAttribute('aria-controls','drp-track-studio-body');caret.setAttribute('aria-hidden','true');auto.setAttribute('role','switch');auto.setAttribute('aria-label',t.auto);
-      const titleBox=make('span','ts-title');titleBox.append(badge,title);opener.append(titleBox,caret);head.append(opener,auto);
+      // The line icons are bundled with the extension; they never request outside assets.
+      const paths={studio:'M3 7h3m5 0h10M3 17h10m5 0h3 M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm7 10a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',down:'m6 9 6 6 6-6',add:'M12 5v14M5 12h14',remove:'M5 7h14m-11 0 .7 12.5c0 .8.6 1.5 1.4 1.5h3.8c.8 0 1.4-.7 1.4-1.5L16 7m-6-3h4',track:'M9 17V6l10-2v11M9 9l10-2 M9 17c0 1.6-1.5 2.8-3.4 2.8-1.5 0-2.6-.8-2.6-2s1.5-2.7 3.4-2.7c1.5 0 2.6.7 2.6 1.9Zm10-2c0 1.6-1.5 2.8-3.4 2.8-1.5 0-2.6-.8-2.6-2s1.5-2.7 3.4-2.7c1.5 0 2.6.7 2.6 1.9Z',playlist:'M3 5h16M3 10h12M3 15h7m3-2 7 4-7 4z',link:'m10 13.5 4-4m-6 2-1.4 1.4a3.3 3.3 0 0 0 4.7 4.7l2.4-2.4m-3.3-6 2.4-2.4a3.3 3.3 0 0 1 4.7 4.7L16 13',unlink:'m6 6 12 12M6 18 18 6'};
+      function icon(key,cls=''){
+        const ns='http://www.w3.org/2000/svg',svg=host.ownerDocument.createElementNS(ns,'svg'),p=host.ownerDocument.createElementNS(ns,'path');
+        svg.setAttribute('class','ts-icon '+cls);svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');p.setAttribute('d',paths[key]);svg.append(p);return svg;
+      }
+      const shell=make('div','ts-card'), head=make('div','ts-head'), opener=button('','expand','ts-open'), title=make('strong','',t.title), caret=icon('down','ts-caret'), auto=button('','auto','ts-auto');
+      shell.setAttribute('data-verbatim','');shell.setAttribute('role','region');shell.setAttribute('aria-label',t.title);
+      opener.setAttribute('aria-controls','drp-track-studio-body');auto.setAttribute('role','switch');auto.setAttribute('aria-label',t.auto);
+      const mark=make('span','ts-mark'),titleBox=make('span','ts-title'),autoTrack=make('i','ts-switch');
+      mark.append(icon('studio'));titleBox.append(make('small','ts-eyebrow',studioLabel),title);opener.append(mark,titleBox,caret);autoTrack.setAttribute('aria-hidden','true');auto.append(make('span','',autoLabel),autoTrack);head.append(opener,auto);
       const body=make('div','ts-body');body.id='drp-track-studio-body';
-      const note=make('p','ts-note',t.note);
-      const saveGroup=make('div','ts-group'), libTitle=make('strong','ts-section',t.library), saveRow=make('div','ts-line'), input=make('input','ts-input'), save=button(t.save,'save');
+      const saveGroup=make('div','ts-group'), libTitle=make('strong','ts-section',t.library), libBar=make('div','ts-caption'), presetCount=make('span','ts-count'), saveRow=make('div','ts-line'), input=make('input','ts-input'), save=button('','save','ts-save');
+      libBar.append(libTitle,presetCount);presetCount.setAttribute('aria-hidden','true');
       input.type='text';input.maxLength=48;input.autocomplete='off';input.spellcheck=false;input.placeholder=t.name;input.setAttribute('aria-label',t.name);input.dataset.tsField='name';
-      saveRow.append(input,save);
-      const chooseRow=make('div','ts-line'), select=make('select','ts-select'), del=button(t.remove,'delete','ts-minor');
-      select.setAttribute('aria-label',t.choose);select.dataset.tsField='preset';chooseRow.append(select,del);saveGroup.append(libTitle,saveRow,chooseRow);
+      save.setAttribute('aria-label',t.save);save.title=t.save;save.append(icon('add'),make('span','',saveLabel));saveRow.append(input,save);
+      const chooseRow=make('div','ts-line ts-picker'), fieldBox=make('div','ts-pick-field'), select=make('select','ts-select'), del=button('','delete','ts-tool');
+      select.setAttribute('aria-label',t.choose);select.dataset.tsField='preset';del.title=t.remove;del.setAttribute('aria-label',t.remove);del.append(icon('remove'));fieldBox.append(select,icon('down'));chooseRow.append(fieldBox,del);saveGroup.append(libBar,saveRow,chooseRow);
       function binding(kind){
         const row=make('div','ts-bind'), label=make('div','ts-bind-label'), scope=make('small','ts-kind',t[kind]), identity=make('strong'), profile=make('span','ts-bound');
         identity.dataset.tsIdentity=kind;profile.dataset.tsBound=kind;label.append(scope,identity,profile);
-        const buttons=make('div','ts-row-actions'), bind=button(t.attach,'bind-'+kind), clear=button(t.detach,'clear-'+kind,'ts-minor');buttons.append(bind,clear);row.append(label,buttons);
-        return {row,identity,profile,bind,clear};
+        const buttons=make('div','ts-row-actions'), bind=button('','bind-'+kind,'ts-bind-button'), clear=button('','clear-'+kind,'ts-tool ts-unlink');
+        bind.setAttribute('aria-label',t.attach+': '+t[kind]);bind.title=t.attach+': '+t[kind];bind.append(icon('link'),make('span','',t.attach));
+        clear.setAttribute('aria-label',t.detach+': '+t[kind]);clear.title=t.detach+': '+t[kind];clear.append(icon('unlink'));
+        buttons.append(bind,clear);row.append(icon(kind,'ts-scope-icon'),label,buttons);return {row,identity,profile,bind,clear};
       }
-      const track=binding('track'),playlist=binding('playlist');
+      const track=binding('track'),playlist=binding('playlist'),targets=make('div','ts-targets');
+      const targetTitle=make('strong','ts-section',applyLabel);targets.append(targetTitle,track.row,playlist.row);
       const compare=make('div','ts-compare'); compare.setAttribute('role','group');compare.setAttribute('aria-label',t.compare);
-      const A=button(t.original,'original'),B=button(t.preset,'preset');compare.append(A,B);
+      const A=button('','original'),B=button('','preset'),compareBar=make('div','ts-ab'),compareTitle=make('strong','ts-section',compareLabel),compareHelp=make('p','ts-help',compareHint);
+      for(const [b,key,label,full] of [[A,'A',originalLabel,t.original],[B,'B',presetLabel,t.preset]]){
+        const letter=make('b','ts-letter',key);letter.setAttribute('aria-hidden','true');b.setAttribute('aria-label',full);b.append(letter,make('span','',label));
+      }
+      compareBar.append(A,B);compareHelp.id='drp-ts-compare-help';compare.append(compareTitle,compareBar,compareHelp);
       const confirm=make('div','ts-confirm'), hint=make('p'), yes=button(t.confirm,'confirm'),no=button(t.cancel,'cancel');confirm.hidden=true;confirm.setAttribute('role','group');confirm.setAttribute('aria-label',t.prompt);hint.id='drp-ts-confirm-hint';yes.setAttribute('aria-describedby',hint.id);confirm.append(hint,yes,no);
       const status=make('p','ts-status');status.dataset.tsStatus='';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
-      body.append(note,saveGroup,track.row,playlist.row,compare,confirm,status);shell.append(head,body);host.append(shell);
+      const note=make('p','ts-note',t.note);body.append(note,saveGroup,targets,compare,confirm,status);shell.append(head,body);host.append(shell);
       let live=true,opened=false,lock=false,pending=null,s={},selectionKey=null,feedback='',unsub=null;
       const itemId=v=>String(v&&typeof v==='object'?v.id||'':v||'');
       const list=()=>Array.isArray(s.presets)?s.presets:[];
       const byId=id=>list().find(p=>String(p.id)===id);
       const hot=p=>{const v=p?.values;return Array.isArray(v)&&v.length===6&&(Math.max(v[0],v[1])>=8||((v[0]+v[1])/2-(v[2]+v[3]+v[4]+v[5])/4)>=8)};
-      const target=()=>itemId(s.trackPreset)||itemId(s.playlistPreset);
+      const suspendedLabel=({ru:'Привязка приостановлена',en:'Assignment paused',pt:'Vínculo pausado',ja:'割り当てを一時停止中'})[typeof uiLanguage==='string'?uiLanguage:'ru']||'Assignment paused';
+      const target=()=>s.effectivePreset ?? (itemId(s.trackPreset)||itemId(s.playlistPreset));
       const signature=()=>JSON.stringify([s.trackUri,s.playlistUri,s.deviceId??'',s.available,s.enabled,s.active,s.busy,itemId(s.trackPreset),itemId(s.playlistPreset),select.value,list().map(p=>[p.id,p.values])]);
       const announce=x=>typeof x==='string'?x:'';
       const diagnostics={
@@ -17154,7 +17106,7 @@ h3{font-size:15px;margin:19px 0 10px}
         if(pending&&pending.sig!==signature())pending=null;
         const ask=!!pending, selected=select.value, linked=target();
         shell.classList.toggle('ts-expanded',opened);body.hidden=!opened;opener.setAttribute('aria-expanded',String(opened));opener.setAttribute('aria-label',opened?t.collapse:t.expand);
-        auto.setAttribute('aria-checked',String(enabled));put(auto,t.auto+' · '+(enabled?t.on:t.off));auto.disabled=busy||ask||(!enabled&&!available);
+        put(presetCount,options.length);auto.setAttribute('aria-checked',String(enabled));auto.title=t.auto+': '+(enabled?t.on:t.off);auto.disabled=busy||ask||(!enabled&&!available);
         input.disabled=busy||ask||!available;save.disabled=busy||ask||s.canSave!==true||!available||!input.value.trim();
         select.disabled=busy||ask||!options.length;del.disabled=busy||ask||!selected;
         for(const [kind,row] of [['track',track],['playlist',playlist]]){
@@ -17162,11 +17114,12 @@ h3{font-size:15px;margin:19px 0 10px}
           const context=uri?(s[kind+'Title']||t[kind]):kind==='track'?t.noTrack:t.noPlaylist;
           put(row.identity,context);row.identity.title=String(context);
           const inherited=kind==='track'&&!!s.trackUri&&!own&&byId(itemId(s.playlistPreset));
-          put(row.profile,p?p.name:inherited?t.inherited+': '+inherited.name:t.none);
+          put(row.profile,s[kind+'Suspended']?suspendedLabel:p?p.name:inherited?t.inherited+': '+inherited.name:notLinked);row.profile.hidden=!uri;row.profile.title=row.profile.textContent;row.row.classList.toggle('ts-empty',!uri);row.row.classList.toggle('ts-linked',!!(p||inherited));row.clear.hidden=!own;
           row.bind.disabled=busy||ask||!available||!uri||!selected||selected===own;
           row.clear.disabled=busy||ask||!uri||!own;
         }
         const canCompare=available&&enabled&&!!s.trackUri&&!!linked&&!busy&&!ask;
+        compareHelp.hidden=!available||!!linked&&enabled;compare.setAttribute('aria-describedby',compareHelp.hidden?'':compareHelp.id);
         const readbackOK=!diagnostics[s.status]&&available;
         A.setAttribute('aria-pressed',String(readbackOK&&enabled&&s.active==='original'));B.setAttribute('aria-pressed',String(readbackOK&&enabled&&s.active==='preset'));
         A.disabled=!canCompare||(readbackOK&&s.active==='original');B.disabled=!canCompare||(readbackOK&&s.active==='preset');
@@ -17239,17 +17192,6 @@ h3{font-size:15px;margin:19px 0 10px}
       const near=(a,b)=>Math.abs(a-b)<1e-7;
       const same=(a,b)=>a&&b&&a.every((v,i)=>near(v,b[i]));
       const round=v=>Math.round(clamp(v,-12,12)*10)/10;
-      // Stronger relative bass without asking the player's EQ for positive gain.
-      // Never extrapolate native gain limits or claim a limiter/peak meter.
-      function bassProfile(strength){
-        const s=clamp(strength,0,100)/100;
-        return s===0?[0,0,0,0,0,0]:[0,0,round(-10*s),round(-12*s),round(-12*s),round(-12*s)];
-      }
-      function bassStrengthOf(values){
-        if(!valid(values))return 0;
-        const strength=Math.round(clamp(-values[3]/12*100,0,100));
-        return strength>0&&bassProfile(strength).every((v,i)=>Math.abs(v-values[i])<.0001)?strength:0;
-      }
       function strongBass(values){
         if(!valid(values))return false;
         const low=(values[0]+values[1])/2;
@@ -17260,7 +17202,6 @@ h3{font-size:15px;margin:19px 0 10px}
       const unavailable='Эквалайзер недоступен в этой версии Spotify.';
       const elsewhere='Для настройки звука выбери этот компьютер в Spotify Connect.';
       const problem='Spotify не подтвердил изменения. Проверь настройки звука.';
-      const bassChanged='Настройки Spotify изменились. Проверь их и подтверди Bass Mode заново.';
       let view=null;
       function studioContext(){
         const item=trackInfo()||{},p=player(),uri=item.uri;
@@ -17278,7 +17219,7 @@ h3{font-size:15px;margin:19px 0 10px}
       }
       function studioEditorBusy(){
         const d=view;
-        return !!d&&!d.error&&(d.busy||!!d.queue.size||d.switching!=null||d.bassChecking||
+        return !!d&&!d.error&&(d.busy||!!d.queue.size||d.switching!=null||
           (!!d.native&&!d.confirmedValues));
       }
       const studioKey=id+':track-studio:v1',handoffKey=Symbol.for('drp-lyrics.track-studio-settlement.v1');
@@ -17311,88 +17252,60 @@ h3{font-size:15px;margin:19px 0 10px}
             '<b data-verbatim>'+label+'</b></label>';
         }).join('');
         const chips=Object.entries(presets).map(([key,[name]])=>'<button data-eq-preset="'+key+'">'+name+'</button>').join('');
+        const lineIcon=path=>'<svg class="eq-action-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
         return '<div class="eq-window">'+
-          '<div class="eq-heading"><strong id="drp-eq-title">Эквалайзер</strong>'+
+          '<div class="eq-heading"><div class="eq-heading-copy"><span class="eq-wordmark" aria-hidden="true" data-verbatim>DRP <i>/</i> AUDIO</span><strong id="drp-eq-title">Эквалайзер</strong></div>'+
           '<button class="eq-power" type="button" role="switch" aria-checked="false" aria-label="Эквалайзер" disabled><i></i></button>'+
           '<button class="eq-close" aria-label="Закрыть" title="Закрыть" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'+
-          '<p class="eq-message" role="status"></p>'+
+          '<div class="eq-mixer"><div class="eq-feedback"><p class="eq-message" role="status"></p>'+
+          '<p class="eq-warning" role="status" hidden>На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.</p>'+
+          '</div>'+
           '<div class="eq-controls" hidden>'+
-          '<div class="eq-presets" role="group" aria-label="Профили звука">'+chips+'<button data-eq-preset="mine">Мой</button></div>'+
           '<div class="eq-chart" dir="ltr"><div class="eq-scale" aria-hidden="true"><b>'+db+'</b><span><i>+12</i><i>0</i><i>−12</i></span><b>'+unit+'</b></div>'+
           '<div class="eq-faders"><div class="eq-graph" aria-hidden="true"><svg viewBox="0 0 600 240" preserveAspectRatio="none">'+
-          '<defs><linearGradient id="eq-wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>'+
+          '<defs><linearGradient id="eq-wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".14"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>'+
           '<path class="eq-fill" fill="url(#eq-wash)"/><path class="eq-curve" stroke="currentColor" fill="none" stroke-width="2.25" vector-effect="non-scaling-stroke"/></svg></div>'+bands+'</div></div>'+
-          '<p class="eq-warning" role="status" hidden>На высокой громкости сильный акцент на басе может звучать резко. Начни с тихой громкости.</p>'+
-          '<section class="eq-bass-mode" aria-labelledby="drp-eq-bass-title">'+
-          '<div class="eq-bass-heading"><strong id="drp-eq-bass-title">Bass Mode</strong><p>Ослабляет средние и высокие, чтобы бас звучал заметнее. Регулятор громкости не меняется.</p></div>'+
-          '<label class="eq-bass-strength"><span>Интенсивность</span><output class="eq-bass-value" data-verbatim>100%</output>'+
-          '<input class="eq-bass-range" data-eq-strength type="range" min="0" max="100" step="1" value="100" aria-label="Интенсивность" aria-describedby="drp-eq-bass-note" disabled></label>'+
-          '<p class="eq-bass-note" id="drp-eq-bass-note">Настройки Bass Mode изменятся только после подтверждения.</p>'+
-          '<div class="eq-bass-actions"><button class="eq-bass-apply" type="button" aria-expanded="false" aria-controls="drp-eq-bass-confirm" disabled>Применить Bass Mode</button></div>'+
-          '<div class="eq-bass-confirm" id="drp-eq-bass-confirm" hidden><p>Перед применением снизь громкость вручную. Низкие частоты не поднимутся выше 0 дБ, но ранее ослабленные НЧ могут вернуться к 0 дБ.</p>'+
-          '<div class="eq-bass-confirm-actions"><button class="eq-bass-confirm-yes" type="button">Подтвердить</button><button class="eq-bass-confirm-no" type="button">Отмена</button></div></div></section>'+
-          '<div class="eq-actions"><button class="eq-undo">Вернуть исходные</button><button class="eq-save">Сохранить как «Мой»</button></div></div>'+
-          '<div class="eq-track-studio"></div>'+
-          '<div class="eq-fallback" hidden><button class="eq-settings">Настройки Spotify</button><button class="eq-retry">Повторить</button></div></div>';
+          '<div class="eq-presets" role="group" aria-label="Профили звука">'+chips+'<button data-eq-preset="mine">Мой</button></div>'+
+          '<div class="eq-actions"><button class="eq-undo" type="button">'+lineIcon('M4 10h10a5 5 0 0 1 0 10h-2M8 6l-4 4 4 4')+'<span>Вернуть исходные</span></button><button class="eq-save" type="button">'+lineIcon('M6.5 4.5h11v15l-5.5-3.5-5.5 3.5z')+'<span>Сохранить как «Мой»</span></button></div></div>'+
+          '<div class="eq-fallback" hidden><button class="eq-settings">Настройки Spotify</button><button class="eq-retry">Повторить</button></div></div>'+
+          '<div class="eq-track-studio"></div></div>';
       }
-      function message(d,text){
+      function hearingNote(d){
+        const show=!!(d.hintVisible&&d.enabled&&strongBass(d.confirmedValues));
+        d.find('.eq-warning').hidden=!show;
+        d.find('.eq-feedback').classList.toggle('eq-hearing-note',show);
+      }
+      function message(d,text,hintVisible=false){
+        d.hintVisible=hintVisible;
         d.find('.eq-message').textContent=localized(text);
+        hearingNote(d);
       }
       function hint(d){
         if(d.error)return;
-        message(d,d.enabled?'Бас регулируют 60 и 150 Гц. Двойной щелчок сбрасывает полосу.':'Включи эквалайзер для настройки звука.');
+        message(d,d.enabled?'Бас регулируют 60 и 150 Гц. Двойной щелчок сбрасывает полосу.':'Включи эквалайзер для настройки звука.',true);
       }
-      // Warning and active-mode indication are based only on native readback,
-      // never on a draft intensity or an optimistic write in flight.
+      // Base hearing-safety messaging on actual native gain readback, not a draft.
       function accept(d,state){
         Object.assign(d,state);
         d.confirmedValues=state.values.slice();
-      }
-      function renderBass(d,off){
-        const active=d.enabled?bassStrengthOf(d.confirmedValues):0;
-        const warning=d.enabled&&strongBass(d.confirmedValues);
-        const section=d.find('.eq-bass-mode');
-        section.classList.toggle('eq-bass-active',active>0);
-        section.style.setProperty('--eq-bass-intensity',String(active/100));
-        d.find('.eq-window').classList.toggle('eq-bass-warning',warning);
-        d.find('.eq-warning').hidden=!warning;
-        if(!d.bassInitial){
-          d.bassInitial=true;
-          const detected=bassStrengthOf(d.confirmedValues);
-          if(detected)d.bassStrength=detected;
-        }
-        const slider=d.find('.eq-bass-range');
-        slider.value=String(d.bassStrength);
-        slider.style.setProperty('--pos',d.bassStrength+'%');
-        slider.setAttribute('aria-valuetext',d.bassStrength+'%');
-        d.find('.eq-bass-value').textContent=d.bassStrength+'%';
-        const blocked=off||d.busy||!!d.queue.size;
-        if(d.bassPending&&(blocked||d.revision!==d.bassPending.revision||!same(d.confirmedValues,d.bassPending.from)))d.bassPending=null;
-        slider.disabled=blocked;
-        const apply=d.find('.eq-bass-apply');
-        apply.disabled=blocked||!!same(d.confirmedValues,bassProfile(d.bassStrength));
-        apply.setAttribute('aria-expanded',String(!!d.bassPending));
-        d.find('.eq-bass-confirm').hidden=!d.bassPending;
-        d.find('.eq-bass-confirm-yes').disabled=blocked||!d.bassPending;
-        d.find('.eq-bass-confirm-no').disabled=blocked||!d.bassPending;
       }
       function render(d){
         if(view!==d||d.error||typeof d.enabled!=='boolean'||!d.values)return;
         // getFilters() may return Spotify's cached preset before the device has
         // reported its gains. Keep the baseline live until the first manual edit.
         if(!d.edited)d.original={enabled:d.enabled,values:d.values.slice()};
-        if(d.switching==null&&!d.bassChecking)clearTimeout(d.timeout);
+        if(d.switching==null)clearTimeout(d.timeout);
         // Dismiss immediately when idle; if an edit is in flight, finish only that
         // user-requested edit (including the power part of Undo) before detaching.
         if(d.closeAfterWrite&&!d.busy&&!d.queue.size&&d.switching==null&&d.restorePower==null){close();return;}
         const studioBusy=studio.state().busy;
-        const off=!d.enabled||d.switching!=null||!!d.closeAfterWrite||d.bassChecking||studioBusy;
+        const off=!d.enabled||d.switching!=null||!!d.closeAfterWrite||studioBusy;
         const power=d.find('.eq-power');
-        power.disabled=studioBusy||!!d.closeAfterWrite||d.switching!=null||d.busy||!!d.queue.size||d.bassChecking;
+        power.disabled=studioBusy||!!d.closeAfterWrite||d.switching!=null||d.busy||!!d.queue.size;
         power.setAttribute('aria-checked',String(d.enabled));
         d.find('.eq-controls').hidden=false;
         d.find('.eq-window').classList.toggle('eq-off',off);
-        renderBass(d,off);
+        hearingNote(d);
         const mine=same(d.values,d.saved);
         for(const btn of d.buttons){
           const key=btn.dataset.eqPreset;
@@ -17419,7 +17332,7 @@ h3{font-size:15px;margin:19px 0 10px}
         path+=' H600';
         d.find('.eq-curve').setAttribute('d',path);
         d.find('.eq-fill').setAttribute('d',path+' V240 H0 Z');
-        d.find('.eq-undo').disabled=studioBusy||!!d.closeAfterWrite||d.busy||d.switching!=null||d.bassChecking||
+        d.find('.eq-undo').disabled=studioBusy||!!d.closeAfterWrite||d.busy||d.switching!=null||
           (same(d.values,d.original.values)&&d.original.enabled===d.enabled);
         d.find('.eq-save').disabled=off||d.busy||!!d.queue.size||!!same(d.values,d.saved);
       }
@@ -17427,8 +17340,6 @@ h3{font-size:15px;margin:19px 0 10px}
         clearTimeout(d.timer);d.timer=0;clearTimeout(d.timeout);clearTimeout(d.writing);clearTimeout(d.refresh);
         for(const cancel of d.subs.splice(0))read(cancel);
         d.queue.clear();
-        d.bassPending=null;
-        d.bassChecking=false;
       }
       function fail(d,text){
         if(view!==d||d.error)return;
@@ -17483,10 +17394,10 @@ h3{font-size:15px;margin:19px 0 10px}
         clearTimeout(d.refresh);
         const revision=d.revision;
         d.refresh=setTimeout(async()=>{
-          if(view!==d||d.busy||d.bassChecking||d.queue.size||d.revision!==revision||!checkDevice())return;
+          if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
           try{
             const state=unpack(await deviceFilters(d));
-            if(view!==d||d.busy||d.bassChecking||d.queue.size||d.revision!==revision||!checkDevice())return;
+            if(view!==d||d.busy||d.queue.size||d.revision!==revision||!checkDevice())return;
             if(!state){fail(d,unavailable);return;}
             accept(d,state);render(d);
           }catch{fail(d,unavailable);}
@@ -17513,7 +17424,6 @@ h3{font-size:15px;margin:19px 0 10px}
           if(typeof api.subscribeToPresetChange==='function'){
             trackSubscription(d,api.subscribeToPresetChange(preset=>{
               if(view!==d||d.error||d.busy||d.queue.size)return;
-              if(d.bassChecking){d.bassChanged=true;return;}
               const state=unpack(preset?.filters);
               // A live push during the initial read supersedes its older snapshot.
               // An immediate cached push on subscription does not.
@@ -17533,8 +17443,8 @@ h3{font-size:15px;margin:19px 0 10px}
         }catch{fail(d,unavailable);}
       }
       function power(d,wanted){
-        if(view!==d||studio.state().busy||!checkDevice()||d.switching!=null||d.busy||d.bassChecking||wanted===d.enabled)return;
-        d.bassPending=null;d.edited=true;d.switching=wanted;
+        if(view!==d||studio.state().busy||!checkDevice()||d.switching!=null||d.busy||wanted===d.enabled)return;
+        d.edited=true;d.switching=wanted;
         d.timeout=setTimeout(()=>fail(d,problem),4000);
         render(d);
         try{Promise.resolve(d.api.setEnabledState(wanted)).catch(()=>fail(d,problem));}
@@ -17578,8 +17488,8 @@ h3{font-size:15px;margin:19px 0 10px}
         }catch{fail(d,problem);}
       }
       function adjust(d,changes,immediate=false,restore=false){
-        if(view!==d||studio.state().busy||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||d.bassChecking||!d.values)return;
-        d.bassPending=null;d.revision++;d.edited=true;d.restorePower=restore?d.original.enabled:null;
+        if(view!==d||studio.state().busy||!checkDevice()||(!d.enabled&&!restore)||d.switching!=null||!d.values)return;
+        d.revision++;d.edited=true;d.restorePower=restore?d.original.enabled:null;
         for(const [i,n] of changes){
           const gain=clamp(n,-12,12);
           if(!Number.isFinite(gain)||near(gain,d.values[i]))continue;
@@ -17590,44 +17500,6 @@ h3{font-size:15px;margin:19px 0 10px}
         if(restore&&!d.queue.size){d.restorePower=null;power(d,d.original.enabled);return;}
         if(immediate)flush(d);
         else if(!d.timer)d.timer=setTimeout(()=>{d.timer=0;flush(d);},75);
-      }
-      function requestBass(d){
-        if(view!==d||studio.state().busy||!checkDevice()||!d.enabled||d.switching!=null||d.closeAfterWrite||d.busy||d.bassChecking||d.queue.size||!valid(d.confirmedValues))return;
-        const target=bassProfile(d.bassStrength);
-        if(same(target,d.confirmedValues))return;
-        if(d.bassPending){d.bassPending=null;render(d);return;}
-        d.bassPending={target,from:d.confirmedValues.slice(),keys:d.keys.slice(),revision:d.revision};
-        render(d);
-        d.find('.eq-bass-confirm-yes').focus?.({preventScroll:true});
-      }
-      async function confirmBass(d){
-        const pending=d.bassPending;
-        if(!pending||view!==d||!checkDevice()||!d.enabled||d.switching!=null||d.closeAfterWrite||d.busy||d.bassChecking||d.queue.size)return;
-        d.bassPending=null;
-        d.bassChecking=true;d.bassChanged=false;
-        render(d);
-        d.timeout=setTimeout(()=>fail(d,problem),5000);
-        try{
-          // Refresh immediately before writing. A different native preset must not
-          // silently turn an old relative-gain confirmation into a new one.
-          const state=unpack(await deviceFilters(d));
-          if(view!==d||!checkDevice())return;
-          clearTimeout(d.timeout);
-          d.bassChecking=false;
-          if(!state){fail(d,problem);return;}
-          const unchanged=d.enabled&&d.switching==null&&!d.busy&&!d.queue.size&&!d.bassChanged&&
-            d.revision===pending.revision&&same(state.values,pending.from)&&
-            state.keys.every((key,i)=>key===pending.keys[i]);
-          accept(d,state);
-          render(d);
-          if(!unchanged){message(d,bassChanged);return;}
-          // For older builds that only support individual setters, all reductions
-          // (largest cuts first) occur before recovering any previously cut bands.
-          // Modern builds still receive one checked, device-scoped native batch.
-          const changes=[...pending.target.entries()].sort((a,b)=>
-            (a[1]-state.values[a[0]])-(b[1]-state.values[b[0]]));
-          adjust(d,changes,true);
-        }catch{fail(d,problem);}
       }
       function close(focus=true){
         const d=view;
@@ -17664,8 +17536,7 @@ h3{font-size:15px;margin:19px 0 10px}
         const find=s=>layer.querySelector(s),list=s=>Array.from(layer.querySelectorAll(s));
         const saved=read(()=>JSON.parse(localRead(storeKey)));
         const d=view={layer,find,inputs:list('[data-eq-band]'),outputs:list('.eq-band output'),buttons:list('[data-eq-preset]'),
-          saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false,
-          bassStrength:100,bassInitial:false,bassPending:null,bassChecking:false,bassChanged:false};
+          saved:valid(saved)?saved:null,api:read(()=>window.Spicetify.Platform.EqualizerAPI),subs:[],queue:new Map(),busy:false};
         d.revision=0;d.native=nativeGains(d.api);
         d.originTrack=studioContext().trackUri;
         d.studioUI=mountTrackStudioUI(find('.eq-track-studio'),studio);
@@ -17680,21 +17551,6 @@ h3{font-size:15px;margin:19px 0 10px}
           const key=button.dataset.eqPreset;
           const values=key==='mine'?d.saved:presets[key][1];
           if(values)adjust(d,values.entries(),true);
-        };
-        const bassSlider=find('.eq-bass-range');
-        const changeStrength=()=>{
-          if(view!==d||!checkDevice()||bassSlider.disabled)return;
-          const n=Number(bassSlider.value);
-          if(!Number.isFinite(n))return;
-          d.bassStrength=Math.round(clamp(n,0,100));d.bassPending=null;
-          render(d);
-        };
-        bassSlider.oninput=changeStrength;
-        bassSlider.onchange=changeStrength;
-        find('.eq-bass-apply').onclick=()=>requestBass(d);
-        find('.eq-bass-confirm-yes').onclick=()=>confirmBass(d);
-        find('.eq-bass-confirm-no').onclick=()=>{
-          d.bassPending=null;render(d);find('.eq-bass-apply').focus?.({preventScroll:true});
         };
         find('.eq-undo').onclick=()=>adjust(d,d.original.values.entries(),true,true);
         find('.eq-save').onclick=()=>{
@@ -18351,27 +18207,41 @@ h3{font-size:15px;margin:19px 0 10px}
         if(kind==='seconds')return n.toFixed(1)+' '+tr(units.seconds);
         return Math.round(n)+' '+tr(units[kind]);
       }
+      // Static record sleeve in the empty state, never a simulated waveform or level meter.
+      function sleeve(){
+        const rings=[18,21,24,27,30,33,36,39,42,45,48,51,54,57,60];
+        return '<svg class="remix-sleeve" viewBox="0 0 170 150" fill="none" aria-hidden="true" focusable="false"><g transform="translate(85 75) rotate(-23)">'+
+          '<ellipse rx="65" ry="61" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".5"/>'+
+          rings.map((r,i)=>'<ellipse rx="'+r+'" ry="'+(r*.935).toFixed(2)+'" stroke="currentColor" stroke-width="'+(i%4===0?'.85':'.55')+'" stroke-opacity="'+(i%4===0?'.55':'.32')+'"/>').join('')+
+          '<ellipse rx="15" ry="14" fill="currentColor" fill-opacity=".86"/><ellipse rx="3.1" ry="2.9" fill="var(--remix-bg)"/>'+
+          '<path d="M-59 24a64 59 0 0 1 32-78M55-30a61 56 0 0 1 7 28" stroke="currentColor" stroke-width="1.7"/></g></svg>';
+      }
       function controls(){
-        return groups.map(([title,keys,note])=>'<div class="remix-effect-group"><h3>'+title+'</h3>'+keys.map(k=>{
+        return groups.map(([title,keys,note])=>'<div class="remix-effect-group"><h4>'+title+'</h4><div class="remix-bank">'+keys.map(k=>{
           const [key,label,min,max,step]=effectSpecs.find(spec=>spec[0]===k);
           return '<label class="remix-knob"><span>'+label+'</span><output data-remix-value="'+key+'" data-verbatim>—</output>'+
             '<input type="range" min="'+min+'" max="'+max+'" step="'+step+'" data-remix-setting="'+key+'" aria-label="'+label+'" disabled></label>';
-        }).join('')+'<p class="remix-note">'+note+'</p></div>').join('');
+        }).join('')+'</div><p class="remix-note">'+note+'</p></div>').join('');
       }
       function content(){
         const mainPresets=builtin.map(([key,label])=>'<button type="button" data-remix-preset="'+key+'" aria-pressed="false" disabled>'+label+'</button>').join('');
-        return '<div class="remix-window"><div class="remix-heading"><div class="remix-title"><span class="remix-kicker">LOCAL AUDIO WORKSPACE</span><h2 id="drp-remix-title">Remix Lab</h2><p>Локальный редактор звука</p></div><div class="remix-header-actions"><span class="remix-private">Только на устройстве</span><button type="button" class="remix-close" aria-label="Закрыть" title="Закрыть">'+closeIcon+'</button></div></div>'+
-          '<div class="remix-scroll"><div class="remix-filebar"><div class="remix-file-info"><span class="remix-file-icon">'+fileIcon+'</span><div><strong class="remix-file-name" data-verbatim>—</strong><small class="remix-file-meta">До 64 МБ · до 8 минут</small></div></div>'+
+        const sectionHead=(n,title,action='')=>'<div class="remix-section-heading"><div><span class="remix-index" aria-hidden="true" data-verbatim>'+n+'</span><h3>'+title+'</h3></div>'+action+'</div>';
+        return '<div class="remix-window"><div class="remix-heading"><div class="remix-title"><span class="remix-kicker" data-verbatim>DRP / AUDIO</span><h2 id="drp-remix-title" data-verbatim>Remix Lab</h2></div><div class="remix-header-actions"><span class="remix-private"><i aria-hidden="true"></i>Только на устройстве</span><button type="button" class="remix-close" aria-label="Закрыть" title="Закрыть">'+closeIcon+'</button></div></div>'+
+          '<div class="remix-scroll"><div class="remix-filebar">'+sleeve()+'<div class="remix-source"><div class="remix-empty-copy"><span class="remix-kicker" data-verbatim>INPUT / 01</span><h3>Локальный редактор звука</h3></div><div class="remix-file-info"><span class="remix-file-icon">'+fileIcon+'</span><div><strong class="remix-file-name" data-verbatim>—</strong><small class="remix-file-meta">До 64 МБ · до 8 минут</small></div></div></div>'+
           '<input class="remix-file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aiff" aria-label="Локальный аудиофайл" hidden><button type="button" class="remix-import">Открыть файл</button></div>'+
+          '<div class="remix-empty-route"><span><i data-verbatim>01</i>Локальный аудиофайл</span><span><i data-verbatim>02</i>Эффекты</span><span><i data-verbatim>03</i><b data-verbatim>WAV / M4A</b></span></div>'+
           '<div class="remix-guard" role="status" hidden>Поставь Spotify на паузу вручную, чтобы слушать локальный файл.</div>'+
-          '<div class="remix-studio"><div class="remix-wave-header"><span class="remix-kicker">WAVEFORM</span><span class="remix-time" data-verbatim>— / —</span></div><div class="remix-wave"><canvas class="remix-waveform" aria-hidden="true"></canvas><p class="remix-wave-empty">Выбери файл, чтобы увидеть форму волны.</p></div>'+
+          '<div class="remix-work"><div class="remix-source-column"><div class="remix-studio">'+sectionHead('01','Фрагмент','<span class="remix-time" data-verbatim>— / —</span>')+
+          '<div class="remix-wave"><canvas class="remix-waveform" aria-hidden="true"></canvas><p class="remix-wave-empty">Выбери файл, чтобы увидеть форму волны.</p></div>'+
           '<label class="remix-seek-label"><span class="remix-sr">Позиция</span><input type="range" class="remix-seek" min="0" max="1" step="0.01" value="0" aria-label="Позиция" aria-valuetext="0:00" disabled></label>'+
           '<div class="remix-transport"><button type="button" class="remix-stop" title="К началу фрагмента" aria-label="К началу фрагмента" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5V19M18 6L9 12l9 6Z"/></svg></button><button type="button" class="remix-play" aria-label="Воспроизвести" title="Воспроизвести" disabled>'+iconPlay+'</button><span class="remix-transport-caption">Предпрослушивание</span><span class="remix-trim-length" data-verbatim>—</span></div>'+
-          '<div class="remix-trim"><div class="remix-trim-heading"><strong>Фрагмент</strong><button class="remix-trim-reset" type="button" disabled>Весь файл</button></div><label class="remix-trim-row"><span>Начало</span><output class="remix-trim-start-value" data-verbatim>—</output><input type="range" class="remix-trim-start" min="0" max="1" step="0.01" aria-label="Начало фрагмента" disabled></label><label class="remix-trim-row"><span>Конец</span><output class="remix-trim-end-value" data-verbatim>—</output><input type="range" class="remix-trim-end" min="0" max="1" step="0.01" aria-label="Конец фрагмента" disabled></label></div></div>'+
-          '<div class="remix-effects-title"><div><span class="remix-kicker">FX CHAIN</span><h3>Эффекты</h3></div><button type="button" class="remix-reset" disabled>Сбросить эффекты</button></div><div class="remix-effects">'+controls()+'</div>'+
-          '<div class="remix-presets"><div class="remix-presets-head"><div><span class="remix-kicker">PRESETS</span><h3>Пресеты</h3></div><span class="remix-note">Пресеты не меняют уровень предпрослушивания.</span></div><div class="remix-builtins" role="group" aria-label="Готовые пресеты">'+mainPresets+'</div><div class="remix-custom"><label><span>Мои пресеты</span><select class="remix-preset-select" aria-label="Мои пресеты"><option value="">—</option></select></label><label><span>Название</span><input class="remix-preset-name" type="text" maxlength="36" placeholder="Название пресета" aria-label="Название пресета" autocomplete="off"></label></div><div class="remix-preset-actions"><button class="remix-preset-save" type="button" disabled>Сохранить новый</button><button class="remix-preset-rename" type="button" disabled>Переименовать</button><button class="remix-preset-delete" type="button" disabled>Удалить</button></div></div><section class="remix-local"><div><span class="remix-kicker">SPOTIFY LOCAL FILES</span><h3>Отдельный трек в Spotify</h3></div><p class="remix-note">Сохрани ремикс своего файла в M4A. Для разных версий задай разные названия.</p><div class="remix-custom"><label><span>Название ремикса</span><input type="text" class="remix-local-title" maxlength="100" autocomplete="off" disabled></label><label><span>Исполнитель (необязательно)</span><input type="text" class="remix-local-artist" maxlength="100" autocomplete="off" disabled></label></div><div class="remix-local-actions"><button type="button" class="remix-local-folder" hidden>Выбрать папку</button><span class="remix-local-target" data-verbatim></span><button type="button" class="remix-local-clear" hidden>Скачать вместо папки</button><button type="button" class="remix-export-local" disabled>Сохранить для Spotify · M4A</button></div><p class="remix-local-codec remix-note" role="status" hidden>В этом клиенте нет AAC-кодера. Сохрани WAV и преобразуй его в MP3 локально.</p><small class="remix-local-result" data-verbatim></small><details class="remix-local-guide"><summary>Как добавить в плейлист</summary><ol><li>Сохрани файл в постоянную папку, например «Музыка / DRP Remixes».</li><li>В настройках Spotify на компьютере включи «Показывать локальные файлы». Нажми «Добавить источник» и выбери эту папку один раз.</li><li>Открой «Моя медиатека → Локальные файлы». В меню трека выбери «Добавить в плейлист». Чтобы перенести его, сначала добавь в новый плейлист, потом убери из старого.</li></ol><p>Это локальный трек, не публикация. Не удаляй файл из папки. Расширение не загружает музыку и не меняет плейлисты.</p></details></section></div>'+
-          '<div class="remix-footer"><div><p class="remix-status" role="status" aria-live="polite">Выбери локальный аудиофайл.</p><small>Без загрузки файлов. Аудио хранится только до закрытия.</small></div><button type="button" class="remix-export" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg>Экспорт WAV</button></div></div>';
+          '<div class="remix-trim"><label class="remix-trim-row"><span>Начало</span><output class="remix-trim-start-value" data-verbatim>—</output><input type="range" class="remix-trim-start" min="0" max="1" step="0.01" aria-label="Начало фрагмента" disabled></label><label class="remix-trim-row"><span>Конец</span><output class="remix-trim-end-value" data-verbatim>—</output><input type="range" class="remix-trim-end" min="0" max="1" step="0.01" aria-label="Конец фрагмента" disabled></label><button class="remix-trim-reset" type="button" disabled>Весь файл</button></div></div>'+
+          '<div class="remix-presets">'+sectionHead('02','Пресеты')+'<div class="remix-builtins" role="group" aria-label="Готовые пресеты">'+mainPresets+'</div><div class="remix-custom"><label><span>Мои пресеты</span><select class="remix-preset-select" aria-label="Мои пресеты"><option value="">—</option></select></label><label><span>Название</span><input class="remix-preset-name" type="text" maxlength="36" placeholder="Название пресета" aria-label="Название пресета" autocomplete="off"></label></div><div class="remix-preset-actions"><button class="remix-preset-save" type="button" disabled>Сохранить новый</button><button class="remix-preset-rename" type="button" disabled>Переименовать</button><button class="remix-preset-delete" type="button" disabled>Удалить</button></div><p class="remix-note">Пресеты не меняют уровень предпрослушивания.</p></div></div>'+
+          '<div class="remix-fx-column">'+sectionHead('03','Эффекты','<button type="button" class="remix-reset" disabled>Сбросить эффекты</button>')+'<div class="remix-effects">'+controls()+'</div></div></div>'+
+          '<div class="remix-local">'+sectionHead('04','Отдельный трек в Spotify','<span class="remix-format" data-verbatim>AAC / M4A</span>')+'<p class="remix-note">Сохрани ремикс своего файла в M4A. Для разных версий задай разные названия.</p><div class="remix-custom"><label><span>Название ремикса</span><input type="text" class="remix-local-title" maxlength="100" autocomplete="off" disabled></label><label><span>Исполнитель (необязательно)</span><input type="text" class="remix-local-artist" maxlength="100" autocomplete="off" disabled></label></div><div class="remix-local-actions"><button type="button" class="remix-local-folder" hidden>Выбрать папку</button><span class="remix-local-target" data-verbatim></span><button type="button" class="remix-local-clear" hidden>Скачать вместо папки</button><button type="button" class="remix-export-local" disabled>Сохранить для Spotify · M4A</button></div><p class="remix-local-codec remix-note" role="status" hidden>В этом клиенте нет AAC-кодера. Сохрани WAV и преобразуй его в MP3 локально.</p><small class="remix-local-result" data-verbatim></small><details class="remix-local-guide"><summary>Как добавить в плейлист</summary><ol><li>Сохрани файл в постоянную папку, например «Музыка / DRP Remixes».</li><li>В настройках Spotify на компьютере включи «Показывать локальные файлы». Нажми «Добавить источник» и выбери эту папку один раз.</li><li>Открой «Моя медиатека → Локальные файлы». В меню трека выбери «Добавить в плейлист». Чтобы перенести его, сначала добавь в новый плейлист, потом убери из старого.</li></ol><p>Это локальный трек, не публикация. Не удаляй файл из папки. Расширение не загружает музыку и не меняет плейлисты.</p></details></div></div>'+
+          '<div class="remix-footer"><div><p class="remix-status" role="status" aria-live="polite">Выбери локальный аудиофайл.</p><small>Без загрузки файлов. Аудио хранится только до закрытия.</small></div><button type="button" class="remix-jump" aria-label="Отдельный трек в Spotify" title="Отдельный трек в Spotify" disabled><span data-verbatim>M4A ↓</span></button><button type="button" class="remix-export" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg>Экспорт WAV</button></div></div>';
       }
+
       function validSettings(s){
         if(!s||typeof s!=='object')return false;
         return effectSpecs.every(([k,,min,max])=>finite(s[k])&&s[k]>=min&&s[k]<=max);
@@ -18427,6 +18297,9 @@ h3{font-size:15px;margin:19px 0 10px}
       function updateControls(d,s){
         const loaded=finite(s.duration)&&s.duration>0&&['ready','playing','paused','exporting'].includes(s.status);
         const idle=!d.busy&&!s.exporting&&s.status!=='loading'&&s.status!=='disposed';
+        // Keep unavailable tools out of the empty editor; move focus only on explicit navigation.
+        d.layer.classList.toggle('remix-ready',loaded);
+        d.find('.remix-jump').disabled=!loaded||!idle;
         const blocked=nowPlaying();d.guardBlocked=blocked;d.find('.remix-guard').hidden=!blocked;
         d.find('.remix-import').disabled=!idle;
         d.find('.remix-file').disabled=!idle;
@@ -18650,6 +18523,7 @@ h3{font-size:15px;margin:19px 0 10px}
         d.engine=remixLabEngine.create({onChange:s=>{if(view===d&&d.engine){if(nowPlaying()&&s.playing){d.playPending=false;d.playToken++;try{d.engine.pause();}catch{};message(d,'Предпрослушивание остановлено: пауза Spotify не подтверждена.');return;}render(d,s);if(s.playing)schedule(d);}},canPlay:()=>view===d&&!nowPlaying()});
         translateTree(layer);root.append(layer);updatePresetOptions(d,'');
         find('.remix-import').onclick=()=>find('.remix-file').click();
+        find('.remix-jump').onclick=()=>{const t=find('.remix-local-title');if(!t.disabled){find('.remix-local').scrollIntoView({block:'start'});t.focus({preventScroll:true});}};
         find('.remix-file').onchange=e=>{const f=e.target.files?.[0];e.target.value='';if(f)load(d,f);};
         find('.remix-play').onclick=()=>playPause(d);find('.remix-stop').onclick=()=>{d.engine.stop();message(d,'Начало фрагмента.');render(d);};
         find('.remix-seek').oninput=e=>{try{d.engine.seek(Number(e.target.value));render(d);}catch{}};
